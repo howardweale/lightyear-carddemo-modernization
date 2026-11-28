@@ -188,6 +188,6 @@ class _QualifiedEvaluator:
         return b2.compare_all(frames,engine.run_case,end)
 
 
-def evaluate_private(raw,expected,evidence,host,age_binary):
+def evaluate_private(raw,expected,evidence,host,age_binary,*,paid_intent=None):
     # No arbitrary backend, factory or mode from the caller. The independent approval pins both route documents.
-    return b1.run_once(raw,expected,evidence,host,age_binary,_QualifiedEvaluator(host))
+    return b1.run_once(raw,expected,evidence,host,age_binary,_QualifiedEvaluator(host),paid_intent=paid_intent)

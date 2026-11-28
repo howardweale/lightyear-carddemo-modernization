@@ -26,4 +26,4 @@ jobs:
       - name: Check only public synthetic fixtures
         shell: bash
         run: |
-          python -B -c "import sys, unittest; sys.path[:0]=['src','.','tests']; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_stage2_admission', 'test_h3_custody_channel']); assert suite.countTestCases()==18; sys.exit(0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1)"
+          python -B -c "import sys, unittest; sys.path[:0]=['src','.','tests']; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_stage2_admission', 'test_h3_custody_channel', 'test_stage2_dual_host']); assert suite.countTestCases()==32; sys.exit(0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1)"

@@ -18,6 +18,9 @@ from tools import intcalc_private_reference_host as h1
 PINS = ("result binding closure provider_closed jar build public_eval stage1_approval host_qualification "
         "custody image_binding image_manifest image_config licences native_qualification runtime_policy "
         "route_qualification source_manifest").split()
+V1 = "private-stage2-approval/1"
+V2 = "private-stage2-approval/2"
+V2_PINS = (set(PINS) - {"host_qualification"}) | {"h2_origin_host", "verifier_host"}
 RECEIVER_KEYS = ("operation_id stage1_sha256 jar_sha256 completion_sha256 bindings_sha256 "
                  "input_sha256 age_sha256 source_manifest_sha256 count plaintext_cap")
 
@@ -40,16 +43,22 @@ def ledger_row(raw):
 def approve(raw, expected, evidence, now):
     check(type(raw) is bytes and len(raw)<=65536 and ctl.hash_ok(expected) and ctl.sha(raw)==expected)
     row=rx.strict(raw,65536)
-    rx.shape(row,"schema operator mode operation_id valid_from expires_at source_commit source_tree "
-             "host_profile_sha256 h2_operation_id receiver pins usb_mount_id usb_device")
-    check(row["schema"]=="private-stage2-approval/1" and row["operator"]=="Howard"
+    check(type(row) is dict and row.get("schema") in (V1, V2))
+    fields = ("schema operator mode operation_id valid_from expires_at source_commit source_tree "
+              "host_profile_sha256 h2_operation_id receiver pins usb_mount_id usb_device")
+    pins = set(PINS)
+    if row["schema"] == V2:
+        fields += " h2_origin_bindings paid_source publication_observation"
+        pins = V2_PINS
+    rx.shape(row, fields)
+    check(row["operator"]=="Howard"
           and row["mode"]=="EXACT_SELECTED_JAR_ONCE" and ctl.hash_ok(row["operation_id"])
           and ctl.hash_ok(row["host_profile_sha256"]) and ctl.hash_ok(row["h2_operation_id"])
           and all(admission.oid(row[k]) for k in ("source_commit","source_tree"))
           and type(row["usb_mount_id"]) is int and row["usb_mount_id"]>0
           and type(row["usb_device"]) is str and re.fullmatch(r"[0-9]+:[0-9]+",row["usb_device"]))
-    check(set(row["pins"])==set(evidence)==set(PINS))
-    for name in PINS:
+    check(type(row["pins"]) is dict and set(row["pins"])==set(evidence)==pins)
+    for name in pins:
         data=evidence[name]
         check(type(data) is bytes and 0<len(data)<=(staged.JAR_BYTES if name=="jar" else 4194304)
               and row["pins"][name]==ctl.sha(data))
@@ -78,7 +87,50 @@ class PublicMaterial:
     route_qualification: bytes
 
 
-def join(row, e, host):
+def check_continuity(row, evidence, intent_raw, binding, authority):
+    """Authenticate historical H2 and the paid source independently of the execution host."""
+    origin = row["h2_origin_bindings"]
+    receiver = row["receiver"]
+    check(rx.writer.checked_binding(origin) == receiver["bindings_sha256"])
+    historical_hash = admission.host_qualification(evidence["h2_origin_host"])
+    historical = admission.record(evidence["h2_origin_host"])
+    current = admission.record(evidence["verifier_host"])
+    check(historical_hash == origin["host_qualification_sha256"]
+          and historical_hash != row["pins"]["verifier_host"]
+          and origin["profile_sha256"] != row["host_profile_sha256"])
+    check(all(historical[k] == origin[k] for k in ("source_commit", "source_tree", "profile_sha256")))
+    check(all(current[k] == row[k] for k in ("source_commit", "source_tree")))
+    check(origin["input_commitment_sha256"] == receiver["input_sha256"]
+          and origin["encryptor_sha256"] == receiver["age_sha256"])
+    manifest = rx.strict(evidence["source_manifest"], 4194304)
+    check(manifest["generator_sha256"] == origin["generator_sha256"]
+          and rx.writer.canonical(manifest) == evidence["source_manifest"])
+
+    # The original approval pins the exact separate INTENT bytes. It is not a twentieth evidence member.
+    intent = admission.record(intent_raw)
+    admission.fields(intent, "schema source_commit source_tree modules_sha256 binding_intent_sha256 "
+                     "key_release_sha256 host_qualification_sha256 publication proofs rates holds_microdollars")
+    paid = row["paid_source"]
+    rx.shape(paid, "operation_id source_commit source_tree modules_sha256")
+    check(intent["schema"] == "graph-off-admission-intent/1" and ctl.canonical(intent) == intent_raw
+          and ctl.sha(intent_raw) == authority["intent_sha256"]
+          and ctl.hash_ok(paid["operation_id"]) and paid["operation_id"] == authority["operation_id"]
+          and all(admission.oid(paid[k]) and paid[k] == intent[k] for k in ("source_commit", "source_tree"))
+          and ctl.hash_ok(paid["modules_sha256"])
+          and paid["modules_sha256"] == intent["modules_sha256"] == binding["implementation_sha256"]
+          and intent["host_qualification_sha256"] == historical_hash
+          and binding["approval_timestamp"] == authority["approved_at"])
+    unsigned = {k: v for k, v in binding.items() if k != "authority_sha256"}
+    check(ctl.digest(unsigned) == intent["binding_intent_sha256"])
+
+    # Reproduce the original two-field published asset (including LF) and its sealed observation offline.
+    asset = ctl.canonical(dict(schema="heldout-public-commitment/1",
+                               commitment_sha256=receiver["completion_sha256"])) + b"\n"
+    admission.verify_publication(intent["publication"], binding["pre_run_commitment"], asset,
+                                 row["publication_observation"], staged.instant(authority["approved_at"]))
+
+
+def join(row, e, host, paid_intent=None):
     binding=staged.strict(e["binding"])
     result=ledger_row(e["result"])
     closure=ledger_row(e["closure"])
@@ -112,12 +164,18 @@ def join(row, e, host):
                                 e["image_config"],e["licences"])
     check((host.p["source_commit"],host.p["source_tree"])==(row["source_commit"],row["source_tree"])
           and h1.sha(h1.canonical(host.p))==row["host_profile_sha256"]==image.host_profile)
-    admission.host_qualification(e["host_qualification"])
-    check(staged.strict(e["host_qualification"])["profile_sha256"]==image.host_profile)
+    current_host = "host_qualification"
+    if row["schema"] == V2:
+        check_continuity(row, e, paid_intent, binding, original)
+        current_host = "verifier_host"
+    else:
+        check(paid_intent is None)
+    admission.host_qualification(e[current_host])
+    check(staged.strict(e[current_host])["profile_sha256"]==image.host_profile)
     observed=h1.strict(e["custody"])
     h1.custody(observed,row["operation_id"],image.host_profile,row["source_commit"],row["source_tree"])
     check(observed["public_host_qualification"]=="PASSED"
-          and observed["qualification_receipt_sha256"]==row["pins"]["host_qualification"]
+          and observed["qualification_receipt_sha256"]==row["pins"][current_host]
           and staged.instant(row["valid_from"])<=staged.instant(observed["observed_at_with_offset"])
           <=datetime.now(timezone.utc))
     q=staged.strict(e["native_qualification"])
@@ -149,15 +207,15 @@ def decision(value):
     return {"status":"PASS" if value else "FAIL"}
 
 
-def run_once(raw, expected, evidence, host, age_binary, evaluator):
+def run_once(raw, expected, evidence, host, age_binary, evaluator, *, paid_intent=None):
     """evaluator.preflight(material), then evaluator.compare(frames, material, end) -> exact bool."""
     try:
-        return _run(raw,expected,dict(evidence),host,age_binary,custody.terminal_note,custody.terminal_removal,evaluator)
+        return _run(raw,expected,dict(evidence),host,age_binary,custody.terminal_note,custody.terminal_removal,evaluator,paid_intent)
     except (Exception,KeyboardInterrupt):
         raise Refused("stage2-refused") from None
 
 
-def _run(raw, expected, evidence, host, age_binary, announce, confirm, evaluator):
+def _run(raw, expected, evidence, host, age_binary, announce, confirm, evaluator, paid_intent=None):
     base=time.monotonic()
     row,remaining=approve(raw,expected,evidence,datetime.now(timezone.utc))
     end=base+remaining
@@ -166,7 +224,7 @@ def _run(raw, expected, evidence, host, age_binary, announce, confirm, evaluator
     h1.profile(host.p)
     h1.source_identity(host.commands,host.p)
     host.observe()
-    material=join(row,evidence,host)
+    material=join(row,evidence,host,paid_intent)
     check(evaluator.preflight(material) is True)
     before()
     root=h1.private_directory(host.p["private_root"])
@@ -189,8 +247,9 @@ def _run(raw, expected, evidence, host, age_binary, announce, confirm, evaluator
         digest=store.record("claim",info)
         check(digest==ctl.sha(ctl.canonical(info)+b"\n"))
         return digest
+    origin_host = "h2_origin_host" if row["schema"] == V2 else "host_qualification"
     broker=custody.CustodyBroker(root/("answers-"+row["h2_operation_id"]),"encrypted",age_binary,
-                                  row["usb_mount_id"],row["usb_device"],projection,row["pins"]["host_qualification"],claim,announce,confirm)
+                                  row["usb_mount_id"],row["usb_device"],projection,row["pins"][origin_host],claim,announce,confirm)
     try:
         handoff=rx.Receiver().receive(projection,rx.strict(evidence["source_manifest"],4194304),broker,end)
         before()

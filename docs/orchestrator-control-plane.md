@@ -1,6 +1,6 @@
 # Factory control plane for parallel attested workers
 
-**Design for review.** Howard approves a bounded plan for a set of jobs. The orchestrator dispatches its eligible jobs to at most N attested workers and records what happened. A separate verifier issues the verdict against the exact candidate and evidence. The proposed first implementation would use synthetic public fixtures, a local queue and a fake worker transport, with zero provider calls and zero spend.
+**Design for review.** Howard approves a bounded plan for a set of jobs. The orchestrator dispatches its eligible jobs to at most N attested workers and records what happened. A separate verifier issues the verdict against the exact candidate and evidence. The proposed prototype uses one synthetic public fixture, a local scheduler and a fake worker transport.
 
 ## Ownership
 
@@ -20,13 +20,25 @@ Store canonical versioned records by SHA-256. The journal assigns a monotonicall
 
 | Record | Required bindings |
 |---|---|
-| Plan and job | Run ID, source commit/tree, work-order hash, fixed job IDs/dependencies, input hashes and lengths, allowed outputs, visibility, runtime and verifier pins, required gates, deadlines, per-job limits, global N and aggregate limits. Reject cycles, unknown dependencies and conflicting output ownership. |
+| Plan and job | Run ID, source commit/tree, work-order hash, fixed job IDs/dependencies, input hashes and lengths, allowed outputs, visibility, runtime and verifier pins, required gates, deadlines, per-job provider-spend caps, global N, run provider-spend cap and resource limits. Reject cycles, unknown dependencies and conflicting output ownership. |
 | Decision | Original Howard decision reference/digest, authenticated issuer and scope, plan hash, permitted actions, attempt limits, inclusive start and exclusive expiry. Recheck at claim and dispatch. A Tower display state carries no execution authority. |
 | Attempt | Run/job ID, unique attempt ID and fencing token, decision hash, slot and budget reservation, dispatch key, challenge nonce, lease deadline, worker identity and immutable input manifest. |
 | Attestation | Issuer and trust-policy version, measured worker/runtime identity, challenge, attempt and fencing token, input manifest, evidence time/expiry and authenticated evidence. Reject stale challenges, replay, wrong measurements and mismatched scope. A self-reported digest alone cannot establish worker identity. |
 | Result and verdict | Original attempt, hashes and lengths of outputs, closure/cleanup and termination evidence. Gate receipts bind source, policy, exact output, attestation and required checks. The run receipt names every required job and attempt selected under the approved plan. |
 
 The deployment choice for attestation roots, issuer revocation and evidence retention needs a separate review before real workers can register. A fixture issuer would be accepted only by the synthetic profile. Decisions for private data, keys, operator actions, spend or merging code remain separately scoped.
+
+## Held-out data and the verdict boundary
+
+Only the verdict side holds hidden or held-out cases, inputs, answers and per-case outcomes. They never enter **any worker or model context**, including planner, builder, analysis or repair. This applies to prompts, retrieval, tool results, environment variables, mounts, caches, feedback, logs, exception messages and retries. Workers receive an explicit allowlist of reviewed public objects, verified by digest before dispatch. A caller-supplied visibility label cannot admit arbitrary bytes. The verdict side receives the selected immutable candidate through a one-way handoff. Only an approved aggregate verdict and its public receipt reference may leave that side; neither feeds a repair round. The scheduler and Tower see only that approved disclosure. A missing or ambiguous classification blocks admission.
+
+## Provider spend is a hard admission limit
+
+Howard’s decision binds a **per-job cap and a per-run cap** in integer microdollars, the allowed roles and providers, pinned prices, request bounds and permitted attempts. Default provider authority is zero. Price every proposed send at its conservative maximum, including allowed output and any chargeable counting call. An unknown price, unbounded request or missing authority stops before send.
+
+Atomically reserve the worst-case cost against **both** balances. At each scope the invariant is settled charges plus outstanding reservations at or below its approved cap. Two workers cannot each spend the same remainder. Before each send, debit its maximum from the attempt’s reserved envelope and persist a unique send intent. Unused reservations return only after a definitive no-send or verified final accounting and closure. On an uncertain send or non-final bill, retain the maximum liability. At an exhausted cap, stop further chargeable dispatches and sends for that scope. A retry, lease expiry, new worker or scheduler restart cannot reset a balance. Exceeding the reservation or losing trustworthy accounting blocks the affected job and run for Howard. Tower displays reserved, settled and remaining amounts separately.
+
+For example, under a run cap of 10 units with 8 reserved by A, B cannot reserve 5 even if B has 5 left in its job budget. A job that already incurred 10 under a cap of 19 cannot reserve another 10 after a replacement is authorized. The prototype uses synthetic units and an immutable fixture quote. It has no provider client.
 
 ## State transitions and concurrency
 

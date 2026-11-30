@@ -1,0 +1,59 @@
+name: Session 6 r2 isolated synthetic review
+on:
+  push:
+    branches: [codex/session6-r2-isolated-ci-20261130]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            .ci/session6
+            src
+            spec
+            tests
+            tools
+      - name: Isolate review code and restore frozen verifier
+        shell: bash
+        run: |
+          set -eu -o pipefail
+          mkdir "$RUNNER_TEMP/session6-review"
+          cp .ci/session6/{session6.py,test_session6.py} "$RUNNER_TEMP/session6-review/"
+          (cd "$RUNNER_TEMP/session6-review"; sha256sum session6.py test_session6.py)
+          test "$(git rev-parse HEAD^)" = e2dcf33c294b8517eedcdf7d920c8ec466d8a166
+          git checkout -q --detach e2dcf33c294b8517eedcdf7d920c8ec466d8a166
+          test "$(git rev-parse 'HEAD^{tree}')" = de3213a69dee288a9c1b8f77fc7bfafd42dffe45
+          test -z "$(git status --porcelain)"
+      - name: Run original six and independent origin-mismatch regression
+        shell: bash
+        run: |
+          set -eu -o pipefail
+          shopt -s nullglob
+          versions=("$RUNNER_TOOL_CACHE"/Python/3.13.*/x64/bin/python3.13)
+          test "${#versions[@]}" -gt 0
+          "${versions[0]}" -I -B -S - "$RUNNER_TEMP/session6-review" <<'PY'
+          import pathlib, sys, unittest
+          root = pathlib.Path.cwd()
+          sys.path.extend(map(str, (root, root/"src", root/"tests", pathlib.Path(sys.argv[1]))))
+          import test_session6 as test
+          loader = unittest.defaultTestLoader
+          extra = "test_changed_origin_with_self_consistent_receiver_refuses_before_prompt"
+          original = loader.loadTestsFromTestCase(test.MetadataTests)
+          for name in loader.getTestCaseNames(test.LaunchTests):
+              if name != extra:
+                  original.addTest(test.LaunchTests(name))
+          print(sys.version, flush=True)
+          runner = unittest.TextTestRunner(verbosity=2)
+          def verify(suite, count):
+              assert suite.countTestCases() == count
+              result = runner.run(suite)
+              assert result.testsRun == count and result.wasSuccessful() and not result.skipped
+          verify(original, 6)
+          verify(unittest.TestSuite([test.LaunchTests(extra)]), 1)
+          PY

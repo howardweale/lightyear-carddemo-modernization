@@ -1,6 +1,6 @@
 # Factory control plane for parallel attested workers
 
-**Design for review.** Howard approves a bounded plan for a set of jobs. The orchestrator dispatches its eligible jobs to at most N attested workers and records what happened. A separate verifier issues the verdict against the exact candidate and evidence. The proposed prototype uses one synthetic public fixture, a local scheduler and a fake worker transport.
+**Design for review.** Howard approves a bounded plan for a set of jobs. The orchestrator dispatches its eligible jobs to at most N attested workers and records what happened. A separate verifier issues the verdict against the exact candidate and evidence. This branch includes a synthetic prototype with one public fixture, a local scheduler and a fake worker transport.
 
 ## Ownership
 
@@ -58,3 +58,11 @@ For example, with N=2 and independent jobs A and B feeding C, A and B may run to
 - **Restart.** Reconstruct reservations and outbox state before dispatch resumes. A current plan revision or a new worker identity cannot silently inherit an earlier approval. Each transition uses a compare-and-set on the previous state and records its cause.
 
 For implementation review, demonstrate N+1 competing claims against N slots, duplicate deliveries, replayed attestations, a crash after send but before acknowledgement, late results from a fenced worker, approval expiry, cleanup failure, and a missing mandatory verdict. Use public fixtures with deterministic receipts. Acceptance requires at most N live or unaccounted-for reservations, one accepted result per job, recoverable audit history, and zero real dispatches or spend during these tests.
+
+## Synthetic prototype in this branch
+
+The [fixture pool](../src/lightyear_factory/synthetic_worker_pool.py) uses one SQLite file for the plan, claims, fences and simulated accounting, and a second for the fake worker inbox. A write transaction reserves a slot and both budgets before dispatch. The inbox records one synthetic execution per challenge. A committed send intent survives a dispatcher crash; reconciliation reads the existing receipt without sending again. Fencing writes a durable stop marker at the fake endpoint before releasing the slot. A late delivery cannot start new work against that marker. The worker accepts only the digest of one embedded public fixture. Its result and witness are synthetic.
+
+The [tests](../tests/test_synthetic_worker_pool.py) exercise three simultaneous claims for two slots, simultaneous duplicate deliveries, replayed attestations, a child process exiting after delivery and before scheduler acknowledgement, and an old result arriving while a replacement is running. They also exercise uncertain delivery, crossing either spend cap, exact cap equality, zero budget and rejection of an unlisted input digest.
+
+This scope covers the dispatch protocol only. Real attestation, Howard’s decision verification, provider settlement, the Tower projection and an independently issued verdict remain design work. An attempt marked finished by the prototype records only a fixture result. The prototype has no integration with Stage 2 or any live transport.

@@ -1,0 +1,27 @@
+name: Synthetic attended-window launcher review
+on:
+  push:
+    branches: [codex/attended-window-synthetic-review-20261130]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run public fixture and actual kernel denial probes
+        run: python -B test_launcher.py result.json
+      - name: Upload synthetic measurements and example receipts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: receipts-${{ matrix.os }}
+          path: result.json
+          if-no-files-found: error
+          retention-days: 5

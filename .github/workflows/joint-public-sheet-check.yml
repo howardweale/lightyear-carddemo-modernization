@@ -1,0 +1,47 @@
+name: Intel public sheet build-path check
+on:
+  push:
+    branches: [codex/program2-intel-sheet-check-20261201]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.ci/joint-public/
+            /src/lightyear_mainframe/
+            /src/lightyear_business_rules/
+            /spec/mainframe/
+            /tools/legacy_twin/
+            /docs/factory/twin-limits.md
+            /docs/factory/decision-classification.json
+      - name: Check reviewed bytes and prepare clean public build inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ci" "$RUNNER_TEMP/driver" "$RUNNER_TEMP/out" "$RUNNER_TEMP/context/tools/legacy_twin"
+          for asset in 15285040052 15455945345 15456460755; do gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$asset/zip" > "$RUNNER_TEMP/$asset.zip"; done
+          unzip -p "$RUNNER_TEMP/15285040052.zip" build/reproduction.json > "$RUNNER_TEMP/ci/prior-reproduction.json"
+          unzip -p "$RUNNER_TEMP/15455945345.zip" build/build-receipt.json > "$RUNNER_TEMP/ci/current-build-receipt.json"
+          unzip -p "$RUNNER_TEMP/15455945345.zip" build-closure.json > "$RUNNER_TEMP/ci/build-closure.json"
+          unzip -p "$RUNNER_TEMP/15456460755.zip" fault-build/build-receipt.json > "$RUNNER_TEMP/ci/fault-build-receipt.json"
+          cp .ci/joint-public/*.py "$RUNNER_TEMP/driver/"
+          bash -n .ci/joint-public/reproduce.sh
+          python3 -m py_compile "$RUNNER_TEMP/driver/"*.py
+          (cd "$RUNNER_TEMP/ci" && sha256sum -c "$GITHUB_WORKSPACE/.ci/joint-public/CI-SHA256SUMS")
+          git checkout --detach e2dcf33c294b8517eedcdf7d920c8ec466d8a166
+          test "$(git rev-parse HEAD^{tree})" = de3213a69dee288a9c1b8f77fc7bfafd42dffe45
+          cp tools/legacy_twin/{install-pinned.sh,reproducible.Containerfile} "$RUNNER_TEMP/context/tools/legacy_twin/"
+          docker build --platform linux/amd64 --iidfile "$RUNNER_TEMP/iid" -f "$RUNNER_TEMP/context/tools/legacy_twin/reproducible.Containerfile" "$RUNNER_TEMP/context"
+      - name: Compare both builds and prove this runner cannot count as the independent machine
+        run: |
+          docker run --pull=never --rm --network none --platform linux/amd64 --read-only --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,exec,mode=1777 --mount "type=bind,src=$PWD,dst=/source,readonly" --mount "type=bind,src=$RUNNER_TEMP/ci,dst=/ci,readonly" --mount "type=bind,src=$RUNNER_TEMP/driver,dst=/driver,readonly" --mount "type=bind,src=$RUNNER_TEMP/out,dst=/output" --env PYTHONPATH=/source/src:/source --env PYTHONDONTWRITEBYTECODE=1 --workdir /source "$(cat "$RUNNER_TEMP/iid")" python3 -B /driver/ci_check.py

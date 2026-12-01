@@ -1,0 +1,34 @@
+name: POSTTRAN KF-005 generator and admission policy review
+on:
+  push:
+    branches: [codex/posttran-kf005-public-policy-20261201]
+permissions:
+  contents: read
+jobs:
+  public-synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.ci/posttran-domain/
+      - name: Public generator, policy rejection and admission checks
+        working-directory: .ci/posttran-domain
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest -v test_kf005_domain
+          python3 -B make_public_fixtures.py --output "$RUNNER_TEMP/public-stage" --generator-policy PUBLIC-GENERATOR-POLICY.json --case-plan PUBLIC-CASE-PLAN.json
+          python3 -B kf005_domain.py verify-public "$RUNNER_TEMP/public-stage" > "$RUNNER_TEMP/public-verification.json"
+          cmp "$RUNNER_TEMP/public-stage/PUBLIC-ADMISSION.json" "$RUNNER_TEMP/public-verification.json"
+          python3 -B kf005_domain.py review-heldout-contract PUBLIC-CASE-PLAN.json > "$RUNNER_TEMP/future-policy-readback.json"
+          sha256sum "$RUNNER_TEMP/public-stage/catalog.json" "$RUNNER_TEMP/public-stage/public-fixtures.zip" "$RUNNER_TEMP/public-verification.json" "$RUNNER_TEMP/future-policy-readback.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-domain-readbacks
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/public-verification.json
+            ${{ runner.temp }}/future-policy-readback.json
+          if-no-files-found: error

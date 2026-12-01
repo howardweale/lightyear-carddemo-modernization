@@ -1,0 +1,27 @@
+{
+  "schema": "posttran-stable-account-store/1",
+  "job": "POSTTRAN",
+  "step": "STEP15",
+  "program": "CBTRN02C",
+  "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+  "conditions": [
+    "fresh-per-case-store",
+    "exclusive-writer",
+    "stable-writable-account-index",
+    "no-concurrent-removal-or-rekey"
+  ],
+  "permitted_input_changes": [
+    "construct-before-images",
+    "omit-DALYTRAN-before-OPEN"
+  ],
+  "runtime_faults": [],
+  "excluded": "external-account-REWRITE-invalid-key",
+  "retained": [
+    "lookup-missing-account",
+    "duplicate-transaction-WRITE",
+    "missing-DALYTRAN-OPEN"
+  ],
+  "unexpected_reference_109": "stop-preserve-review",
+  "candidate_109_on_admitted_inputs": "compare-as-observed",
+  "resample_after_outcome": false
+}

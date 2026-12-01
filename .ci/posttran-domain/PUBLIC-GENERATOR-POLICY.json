@@ -1,0 +1,13 @@
+{
+  "schema": "posttran-generator-domain/1",
+  "program": "CBTRN02C",
+  "domain_policy_sha256": "f9272e013b0c3d792bf371f3675abd53fef583f87c134e472f8b37dfe78ac992",
+  "stable_store_required": true,
+  "permitted_runtime_interventions": [],
+  "unexpected_source_fault": "stop-and-preserve",
+  "use_outcome_to_resample": false,
+  "scope": "public",
+  "generator_sha256": "62733e3b0bc83b53b2c796bf594cc09bc07b7b297d6d6ff244896bb1aa1ce2b5",
+  "catalog_sha256": "27375794db91d981b22fd7c7af1212d230c30676fdf187a9a261b5342b47c4e1",
+  "admission": "public-fixture-inputs-only"
+}

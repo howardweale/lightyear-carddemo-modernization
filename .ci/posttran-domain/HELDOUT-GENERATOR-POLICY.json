@@ -1,0 +1,12 @@
+{
+  "schema": "posttran-generator-domain/1",
+  "program": "CBTRN02C",
+  "domain_policy_sha256": "f9272e013b0c3d792bf371f3675abd53fef583f87c134e472f8b37dfe78ac992",
+  "stable_store_required": true,
+  "permitted_runtime_interventions": [],
+  "unexpected_source_fault": "stop-and-preserve",
+  "use_outcome_to_resample": false,
+  "scope": "heldout",
+  "generator_sha256": null,
+  "admission": "contract-only-await-frozen-generator"
+}

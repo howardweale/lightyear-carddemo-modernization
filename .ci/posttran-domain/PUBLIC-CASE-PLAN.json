@@ -1,0 +1,11 @@
+{
+  "schema": "posttran-case-construction/1",
+  "phase": "before-open",
+  "store": "fresh-exclusive-writable-stable-index",
+  "input_operations": [
+    "construct-before-images",
+    "omit-DALYTRAN-before-OPEN"
+  ],
+  "runtime_interventions": [],
+  "outcome_filter": null
+}

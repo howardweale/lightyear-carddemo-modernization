@@ -33,6 +33,8 @@ function ExpectRefusal([string]$Role,[int]$ExitCode,[string]$Wire,[string]$ErrTe
 $wire=[IO.File]::ReadAllText($WireFixture)
 ExpectRefusal 'standard' 2 $wire '' 'linux-standard-clock-ahead'
 ExpectRefusal 'foreign' 2 ($wire.Replace('clock-ahead','foreign-uid')) '' 'linux-foreign-foreign-uid'
+ExpectRefusal 'standard' 2 ($wire.Replace('clock-ahead','probe-os-error-EINVAL')) '' 'linux-standard-probe-os-error-EINVAL'
+ExpectRefusal 'standard' 2 ($wire.Replace('clock-ahead','probe-os-error-EUNKNOWN')) '' 'linux-observation'
 foreach($bad in @('unknown','Clock-Ahead','private/path','x","extra":"y')){
     ExpectRefusal 'standard' 2 ($wire.Replace('clock-ahead',$bad)) '' 'linux-observation'
 }

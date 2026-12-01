@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $Utf8=New-Object Text.UTF8Encoding($false)
-$Base='C:\Program Files\Lightyear-Public-Exchange-R4'
+$Base='C:\Program Files\Lightyear-Public-Exchange-R5'
 $InputDir=Join-Path $Base 'to-windows'
 $OutputDir=Join-Path $Base 'to-wsl'
 $Nonce=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
@@ -101,6 +101,31 @@ function SessionFence {
     foreach($issue in $issues){Require ($issue.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') 'session-log-query'}
     Require ($changes.Count -eq 0 -and $Clock.Elapsed.TotalSeconds -lt 600) 'session-event-or-deadline'
 }
+function ReadAckLeaf([string]$Path){return ,([PublicMarkerWin]::ReadAck($Path))}
+function AssertAckWindow($Timer){
+    SessionFence
+    Require ($Timer.Elapsed.TotalSeconds -lt 60) 'ack-read-deadline'
+    Require (-not [IO.File]::Exists((Join-Path $InputDir 'withdrawn'))) 'peer-refused'
+}
+function WaitExactAck([string]$Path,[byte[]]$Expected){
+    $wait=[Diagnostics.Stopwatch]::StartNew()
+    while($true){
+        AssertAckWindow $wait
+        try{[byte[]]$bytes=ReadAckLeaf $Path}
+        catch{
+            $cause=$_.Exception.GetBaseException()
+            if($cause -isnot [ComponentModel.Win32Exception] -or $cause.NativeErrorCode -ne 32){throw}
+            Start-Sleep -Milliseconds 100
+            continue
+        }
+        Require ($bytes.Length -le $Expected.Length) 'reply-join'
+        for($i=0;$i -lt $bytes.Length;$i++){
+            Require ($bytes[$i] -eq $Expected[$i]) 'reply-join'
+        }
+        if($bytes.Length -eq $Expected.Length){AssertAckWindow $wait;return ,$bytes}
+        Start-Sleep -Milliseconds 100
+    }
+}
 function R1Message([long]$Stamp){
     $v=[ordered]@{checks=@('synthetic-observation');deadline=($Stamp+7200);observed_at=$Stamp;operation=$Op;payload_sha256=$MarkerDigest;phase='opening';previous_ack=('0'*64);schema='public-window-message/1';sender='windows';seq=0;window_nonce=$Nonce}
     return ,(TextBytes (($v|ConvertTo-Json -Compress)+"`n"))
@@ -137,7 +162,9 @@ public static class PublicMarkerWin {
  static bool DeniedRight(string p,uint right){using(var h=CreateFile(p,right,7,IntPtr.Zero,3,0x200000,IntPtr.Zero)){if(!h.IsInvalid)return false;int e=Marshal.GetLastWin32Error();if(e==5)return true;throw new Win32Exception(e);}}
  public static bool Denied(string p,bool write){return write?(DeniedRight(p,2u) && DeniedRight(p,4u)):DeniedRight(p,1u);}
  public static bool ForeignDenied(string p,bool write){if(!ImpersonateAnonymousToken(GetCurrentThread()))throw new Win32Exception();try{return Denied(p,write);}finally{if(!RevertToSelf())Environment.FailFast("impersonation restore");}}
- public static byte[] ReadBounded(string p){using(var h=CreateFile(p,0x80000000,1,IntPtr.Zero,3,0x200000,IntPtr.Zero)){if(h.IsInvalid)throw new Win32Exception();FI i;if(!GetFileInformationByHandle(h,out i)||(i.attr&0x410)!=0||i.links!=1||i.hi!=0||i.lo>4096||i.lo==0)throw new Exception("ordinary-small-file");using(var f=new FileStream(h,FileAccess.Read)){byte[] b=new byte[(int)i.lo];int pos=0,count;while(pos<b.Length&&(count=f.Read(b,pos,b.Length-pos))>0)pos+=count;if(pos!=b.Length||f.ReadByte()!=-1)throw new Exception("length");return b;}}}
+ public static byte[] ReadBounded(string p){return ReadLeaf(p,false);}
+ public static byte[] ReadAck(string p){return ReadLeaf(p,true);}
+ static byte[] ReadLeaf(string p,bool allowEmpty){using(var h=CreateFile(p,0x80000000,1,IntPtr.Zero,3,0x200000,IntPtr.Zero)){if(h.IsInvalid)throw new Win32Exception();FI i;if(!GetFileInformationByHandle(h,out i)||(i.attr&0x410)!=0||i.links!=1||i.hi!=0||i.lo>4096||(!allowEmpty && i.lo==0))throw new Exception("ordinary-small-file");using(var f=new FileStream(h,FileAccess.Read)){byte[] b=new byte[(int)i.lo];int pos=0,count;while(pos<b.Length&&(count=f.Read(b,pos,b.Length-pos))>0)pos+=count;if(pos!=b.Length||f.ReadByte()!=-1)throw new Exception("length");return b;}}}
 }
 "@
     $Code='console-principals'
@@ -183,7 +210,7 @@ public static class PublicMarkerWin {
     while(-not [IO.File]::Exists($report)){SessionFence;Require (-not [IO.File]::Exists((Join-Path $InputDir 'withdrawn'))) 'peer-refused'; Start-Sleep -Milliseconds 500}
     SessionFence
     $reply=Join-Path $InputDir '000.ack'
-    $received=[PublicMarkerWin]::ReadBounded($reply)
+    $received=WaitExactAck $reply $second
     Require ((Dig $received) -eq (Dig $second) -and $received.Length -eq $second.Length) 'reply-join'
     $winDenied=[PublicMarkerWin]::Denied($reply,$true)
     $anonymousRead=[PublicMarkerWin]::ForeignDenied((Join-Path $OutputDir '000.message'),$false)

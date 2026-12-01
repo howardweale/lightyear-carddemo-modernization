@@ -2,11 +2,11 @@ param([Parameter(Mandatory=$true)][string]$Kit)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $enc=New-Object Text.UTF8Encoding($false)
-$Base='C:\Program Files\Lightyear-Public-Exchange-R4'
+$Base='C:\Program Files\Lightyear-Public-Exchange-R5'
 $InDir=Join-Path $Base 'to-windows'
 $OutDir=Join-Path $Base 'to-wsl'
 $Pins=@{
-  'wsl_marker.py'='90480450a9b451f46aaa9e06dfc472383c58f96e7da1427a36e904e37e321bdf'
+  'wsl_marker.py'='9c2b2064543d6b5a229b16dc2631c6bcca4616f84b5bae404ebfe1b4a1e28479'
   'protocol.py'='d06d7e25203e99732e1a0be8be41ea424b4d9f543741d250b8c0937e6aa1be4b'
 }
 $Outcome='BLOCKED';$ResultHash='';$ResultKnown=$false;$RoleVerified=$false
@@ -41,9 +41,9 @@ function WaitPublic([string]$leaf,[int]$seconds){
 function CheckProbeExit([string]$Role,[int]$ExitCode,[string]$OutputText,[string]$ErrorText){
     Need ($Role -cin @('standard','foreign')) 'linux-observation'
     Need ($ErrorText.Length -eq 0 -and $OutputText.Length -lt 2048) 'linux-observation'
-    if($ExitCode -eq 2 -and $OutputText -cmatch '\A\{"refusal":"([a-z-]{1,40})"\}\r?\n\z'){
+    if($ExitCode -eq 2 -and $OutputText -cmatch '\A\{"refusal":"([A-Za-z-]{1,40})"\}\r?\n\z'){
         $reason=$Matches[1]
-        $known=@('ack-changed', 'arguments', 'challenge-bytes', 'clock-ahead', 'clock-still-behind', 'consumer-obtained-write', 'expired', 'foreign-uid', 'marker-json', 'marker-size', 'marker-type', 'observation-unavailable', 'overwrite-possible', 'principal', 'probe-missing', 'probe-os-error', 'probe-permission', 'read-only-mount', 'stale-message', 'standard-uid', 'timestamp-type', 'unexpected-mount', 'unverified-drvfs', 'wsl-two')
+        $known=@('ack-changed', 'ack-write', 'scratch-bytes', 'scratch-write-allowed', 'probe-os-error-EINVAL', 'probe-os-error-EACCES', 'probe-os-error-EPERM', 'probe-os-error-ENOENT', 'probe-os-error-EEXIST', 'probe-os-error-EIO', 'probe-os-error-EROFS', 'probe-os-error-ENOSPC', 'probe-os-error-ENOSYS', 'probe-os-error-EOPNOTSUPP', 'probe-os-error-ELOOP', 'probe-os-error-ENOTDIR', 'probe-os-error-EISDIR', 'probe-os-error-EAGAIN', 'probe-os-error-EBUSY', 'probe-os-error-EXDEV', 'arguments', 'challenge-bytes', 'clock-ahead', 'clock-still-behind', 'consumer-obtained-write', 'expired', 'foreign-uid', 'marker-json', 'marker-size', 'marker-type', 'observation-unavailable', 'overwrite-possible', 'principal', 'probe-missing', 'probe-os-error', 'probe-permission', 'read-only-mount', 'stale-message', 'standard-uid', 'timestamp-type', 'unexpected-mount', 'unverified-drvfs', 'wsl-two')
         if($reason -cin $known){Need $false ("linux-"+$Role+"-"+$reason)}
     }
     Need ($ExitCode -eq 0) 'linux-observation'

@@ -1,5 +1,5 @@
 """Read/write only fixed public-marker leaves in the new NTFS scratch directory."""
-import ctypes
+from contextlib import ExitStack
 import errno
 import hashlib
 import json
@@ -12,13 +12,17 @@ import time
 from protocol import Link, Refusal, raw as r1raw
 from pathlib import Path
 
-BASE = Path("/mnt/c/Program Files/Lightyear-Public-Exchange-R4")
+BASE = Path("/mnt/c/Program Files/Lightyear-Public-Exchange-R5")
+SCRATCH = Path("/mnt/c/Users/Public/Documents/Lightyear-Public-DrvFS-Check-R5")
 MARK = hashlib.sha256(b"lightyear/public-cross-boundary-marker/v1").hexdigest()
 ZERO = "0" * 64
 
 
 PUBLIC_REFUSALS = frozenset({
     "ack-changed",
+    "ack-write",
+    "scratch-bytes",
+    "scratch-write-allowed",
     "arguments",
     "challenge-bytes",
     "clock-ahead",
@@ -45,6 +49,27 @@ PUBLIC_REFUSALS = frozenset({
 })
 
 
+PUBLIC_ERRNOS = (
+    "EINVAL",
+    "EACCES",
+    "EPERM",
+    "ENOENT",
+    "EEXIST",
+    "EIO",
+    "EROFS",
+    "ENOSPC",
+    "ENOSYS",
+    "EOPNOTSUPP",
+    "ELOOP",
+    "ENOTDIR",
+    "EISDIR",
+    "EAGAIN",
+    "EBUSY",
+    "EXDEV",
+)
+ERRNO_NAMES = {getattr(errno, name): name for name in PUBLIC_ERRNOS if hasattr(errno, name)}
+
+
 class ProbeRefusal(ValueError):
     pass
 
@@ -55,9 +80,11 @@ def public_code(exc):
         return exc.args[0]
     if isinstance(exc, json.JSONDecodeError):
         return "marker-json"
-    if isinstance(exc, PermissionError):
+    if isinstance(exc, OSError) and exc.errno in ERRNO_NAMES:
+        return "probe-os-error-" + ERRNO_NAMES[exc.errno]
+    if isinstance(exc, PermissionError) and exc.errno is None:
         return "probe-permission"
-    if isinstance(exc, FileNotFoundError):
+    if isinstance(exc, FileNotFoundError) and exc.errno is None:
         return "probe-missing"
     if isinstance(exc, OSError):
         return "probe-os-error"
@@ -77,13 +104,13 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def drvfs():
+def drvfs(target=BASE):
     check("wsl2" in Path("/proc/sys/kernel/osrelease").read_text().lower(), "wsl-two")
     rows = []
     for s in Path("/proc/self/mountinfo").read_text().splitlines():
         pre, post = s.split(" - ", 1)
         point = pre.split()[4].replace("\\040", " ").rstrip("/") or "/"
-        if str(BASE) == point or str(BASE).startswith(point.rstrip("/") + "/"):
+        if str(target) == point or str(target).startswith(point.rstrip("/") + "/"):
             rows.append((len(point), point, post, pre))
     _, point, post, pre = max(rows)
     fs, source, options = post.split()[:3]
@@ -120,13 +147,57 @@ def directory(parent, name):
     return os.open(name, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
 
 
-def no_replace(fd, src, dst):
-    libc = ctypes.CDLL(None, use_errno=True)
-    rename = libc.renameat2
-    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
-    if rename(fd, src.encode(), fd, dst.encode(), 1):
-        err = ctypes.get_errno()
-        raise OSError(err, os.strerror(err))
+def exclusive_leaf(parent, leaf, data, *, readonly=False):
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW
+    fd = os.open(leaf, flags, 0o600, dir_fd=parent)
+    with os.fdopen(fd, "wb") as stream:
+        check(stream.write(data) == len(data), "ack-write")
+        stream.flush()
+        if readonly:
+            os.fchmod(stream.fileno(), 0o444)
+        os.fsync(stream.fileno())
+
+
+def publish_ack(outgoing, expected):
+    exclusive_leaf(outgoing, "000.ack", expected)
+    # Attempt only creation, with no write or truncate on unexpected success.
+    try:
+        duplicate = os.open("000.ack", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                            0o600, dir_fd=outgoing)
+    except OSError as exc:
+        if exc.errno != errno.EEXIST:
+            raise
+    else:
+        os.close(duplicate)
+        raise ProbeRefusal("overwrite-possible")
+    check(read(outgoing, "000.ack") == expected, "ack-changed")
+
+
+def capability_check():
+    check(os.geteuid() not in (0, pwd.getpwnam("nobody").pw_uid), "standard-uid")
+    drvfs(SCRATCH)
+    with ExitStack() as files:
+        fd = os.open("/mnt/c", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        files.callback(os.close, fd)
+        for part in SCRATCH.parent.relative_to("/mnt/c").parts:
+            fd = directory(fd, part)
+            files.callback(os.close, fd)
+        os.mkdir(SCRATCH.name, 0o700, dir_fd=fd)
+        scratch = directory(fd, SCRATCH.name)
+        files.callback(os.close, scratch)
+        return scratch_capabilities(scratch)
+
+
+def scratch_capabilities(scratch):
+    publish_ack(scratch, b"public DrvFS exclusive-create probe\n")
+    marker = b"public DrvFS ordinary-open-denial probe\n"
+    exclusive_leaf(scratch, "deny-write.marker", marker, readonly=True)
+    check(read(scratch, "deny-write.marker") == marker, "scratch-bytes")
+    check(denied(lambda: os.open("deny-write.marker", os.O_WRONLY | os.O_NOFOLLOW |
+                                 os.O_NONBLOCK, dir_fd=scratch)), "scratch-write-allowed")
+    check(read(scratch, "deny-write.marker") == marker, "scratch-bytes")
+    return {"schema": "public-drvfs-capability/1", "exclusive_create": True,
+            "collision_eexist": True, "bytes_match": True, "ordinary_write_open_denied": True}
 
 
 def require_fresh(stamp, clock=time.time, sleep=time.sleep):
@@ -163,24 +234,7 @@ def standard(op):
         check(denied(lambda: os.open("000.message", os.O_WRONLY | os.O_NOFOLLOW,
                                      dir_fd=incoming)), "consumer-obtained-write")
         second = r1raw(link.ack(expected))
-        fd = os.open("pending", os.O_EXCL | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW,
-                     0o600, dir_fd=outgoing)
-        with os.fdopen(fd, "wb") as f:
-            f.write(second)
-            f.flush()
-            os.fsync(f.fileno())
-        no_replace(outgoing, "pending", "000.ack")
-        # A second rename must refuse collision with the acknowledged leaf.
-        fd = os.open("collision-probe", os.O_EXCL | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW,
-                     0o600, dir_fd=outgoing)
-        os.close(fd)
-        try:
-            no_replace(outgoing, "collision-probe", "000.ack")
-        except FileExistsError:
-            pass
-        else:
-            raise ProbeRefusal("overwrite-possible")
-        check(read(outgoing, "000.ack") == second, "ack-changed")
+        publish_ack(outgoing, second)
         return {"phase":"standard","op":op,"challenge_sha256":digest(first),
                 "ack_sha256":digest(second),"real_read":True,"consumer_write_denied":True,
                 "atomic_no_replace":True}
@@ -222,6 +276,9 @@ def foreign(op):
 
 
 def main():
+    if sys.argv[1:] == ["--drvfs-check"]:
+        print(raw(capability_check()).decode("ascii").strip())
+        return
     check(len(sys.argv) == 3 and sys.argv[1] in ("standard","foreign") and
           re.fullmatch("[0-9a-f]{64}",sys.argv[2]), "arguments")
     result = {"standard":standard, "foreign":foreign}[sys.argv[1]](sys.argv[2])

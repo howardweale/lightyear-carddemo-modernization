@@ -1,0 +1,57 @@
+name: POSTTRAN public reference qualification (isolated review)
+on:
+  push:
+    branches: [codex/posttran-public-reference-qualification-20261130]
+permissions:
+  contents: read
+jobs:
+  public-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.ci/program2/
+            /src/lightyear_mainframe/
+            /src/lightyear_business_rules/
+            /spec/mainframe/
+            /tools/legacy_twin/
+            /docs/factory/twin-limits.md
+      - name: Verify historical build receipt and isolate public fixtures
+        run: |
+          set -euo pipefail
+          cp -r .ci/program2 "$RUNNER_TEMP/kit"
+          (cd "$RUNNER_TEMP/kit"; python3 -B make_public_fixtures.py; echo '27375794db91d981b22fd7c7af1212d230c30676fdf187a9a261b5342b47c4e1  catalog.json' | sha256sum -c -; sha256sum public-fixtures.zip)
+          test "$(git rev-parse HEAD^)" = e2dcf33c294b8517eedcdf7d920c8ec466d8a166
+          git checkout --detach e2dcf33c294b8517eedcdf7d920c8ec466d8a166
+          test "$(git rev-parse 'HEAD^{tree}')" = de3213a69dee288a9c1b8f77fc7bfafd42dffe45
+          test -z "$(git status --porcelain)"
+      - name: Rebuild pinned compiler environment
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/context/tools/legacy_twin" "$RUNNER_TEMP/output"
+          cp tools/legacy_twin/install-pinned.sh tools/legacy_twin/reproducible.Containerfile "$RUNNER_TEMP/context/tools/legacy_twin/"
+          docker build --platform linux/amd64 -t program2-public-reference -f "$RUNNER_TEMP/context/tools/legacy_twin/reproducible.Containerfile" "$RUNNER_TEMP/context"
+          docker image inspect program2-public-reference --format '{{.Id}}' > "$RUNNER_TEMP/output/toolchain-image.txt"
+      - name: Build closure then two clean observations per public witness then separate KF-005 experiment
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --platform linux/amd64 --read-only --cap-drop ALL --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,exec,mode=1777 \
+            --mount "type=bind,src=$PWD,dst=/source,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/kit,dst=/kit,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/output,dst=/output" \
+            --env PYTHONDONTWRITEBYTECODE=1 --env PYTHONPATH=/source/src:/source --workdir /source \
+            program2-public-reference python3 -B /kit/reference_ci.py
+      - name: Preserve public engineering receipts and partials
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-reference-readback
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/output/
+          if-no-files-found: warn

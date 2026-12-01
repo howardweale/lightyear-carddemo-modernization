@@ -47,7 +47,8 @@ class Tests(unittest.TestCase):
 
     def root(self):
         self.i+=1
-        return self.tmp/str(self.i)
+        parent=self.tmp/str(self.i); parent.mkdir()
+        return parent/"op1"
 
     def runpair(self,stage,change,reason,kind="private"):
         h=Harness(self.root(),kind)
@@ -83,6 +84,8 @@ class Tests(unittest.TestCase):
                 REPORT[flow]={"events_by_peer":events,"touches_in_fixture":len(events),
                               "separate_decisions":3 if flow=="private" else 2,
                               "actual_sudo_prompts":0,"actual_uac_prompts":0,
+                              "public_fixture_inputs":{str(p.relative_to(root).as_posix()):sha(read_leaf(p))
+                                  for x in ("materials","metadata","decisions") for p in sorted((root/x).iterdir())},
                               "checkpoint_records":docs,
                               "index":{k:sha(raw(v)) for k,v in docs.items()}}
                 self.assertEqual(len(events),8 if flow=="private" else 5)
@@ -100,7 +103,7 @@ class Tests(unittest.TestCase):
             values=json.loads(f.read_bytes()); values[slot]="incorrect"; f.write_bytes(raw(values))
             with self.assertRaises(Refusal):
                 h.rest()
-            self.assertEqual((h.root/"guard"/"authority").exists(),slot==1)
+            self.assertEqual((h.root.parent/"replay-namespace"/"authority").exists(),slot==1)
             self.assertFalse((h.root/"receipts"/"terminal").exists())
 
     def test_approval_joins_and_changed_staging(self):
@@ -112,7 +115,7 @@ class Tests(unittest.TestCase):
         (h.root/"materials"/"member-19").write_bytes(b"modified separate paid intent")
         with self.assertRaises(Refusal):
             h.rest()
-        self.assertEqual(list((h.root/"guard").iterdir()),[])
+        self.assertEqual(list((h.root.parent/"replay-namespace").iterdir()),[])
 
     def test_duplicate_hash_or_device_or_mount(self):
         h=Harness(self.root())
@@ -136,7 +139,7 @@ class Tests(unittest.TestCase):
                       "kit_ok","quiet","engine_ok","namespace_ok","guards_clear","stick_decision"):
             with self.subTest(fault=fault):
                 h=self.runpair(None,{fault:False},".+")
-                self.assertEqual(list((h.root/"guard").iterdir()),[])
+                self.assertEqual(list((h.root.parent/"replay-namespace").iterdir()),[])
 
     def test_firewall_interface_and_reachability(self):
         h=Harness(self.root()); h.through("metadata")
@@ -211,20 +214,20 @@ class Tests(unittest.TestCase):
         with self.assertRaises(Refusal): h.tick()
 
     def test_postclaim_interruptions_and_late_messages(self):
-        h=Harness(self.root()); h.through("claim"); before=(h.root/"guard"/"authority").read_bytes()
+        h=Harness(self.root()); h.through("claim"); before=(h.root.parent/"replay-namespace"/"authority").read_bytes()
         with self.assertRaisesRegex(Refusal,"collision"): Desk(h.root,"wsl","private")
         h.desks["wsl"].host["sender_ok"]=False
         with self.assertRaisesRegex(Refusal,"sender"): h.tick()
         with self.assertRaisesRegex(Refusal,"halted"): h.desks["wsl"].step("send")
-        self.assertEqual((h.root/"guard"/"authority").read_bytes(),before)
+        self.assertEqual((h.root.parent/"replay-namespace"/"authority").read_bytes(),before)
         self.assertFalse((h.root/"receipts"/"terminal").exists())
 
     def test_guard_collision_removal_and_failed_restore(self):
         h=Harness(self.root()); h.through("issue")
-        (h.root/"guard"/"authority").write_bytes(b"prior")
+        (h.root.parent/"replay-namespace"/"authority").write_bytes(b"prior")
         with self.assertRaisesRegex(Refusal,"collision"): h.tick()
-        self.assertTrue((h.root/"guard"/"commitment").exists())
-        self.assertEqual((h.root/"guard"/"authority").read_bytes(),b"prior")
+        self.assertTrue((h.root.parent/"replay-namespace"/"commitment").exists())
+        self.assertEqual((h.root.parent/"replay-namespace"/"authority").read_bytes(),b"prior")
         self.runpair("sender",{"removed":False},"removal")
         h=self.runpair("postflight",{"restore_ok":False},"restore")
         self.assertEqual(h.desks["windows"].service_state,"locked")
@@ -238,6 +241,23 @@ class Tests(unittest.TestCase):
             from frozen_prompt import confirm_once
             self.assertEqual(confirm_once(APPROVAL,lambda:APPROVAL,lambda:"public marker"),"public marker")
             REPORT["foreground"]="callback contract only; controlling-terminal test is on Linux"
+
+    def test_exact_public_measurement_decision_and_predicted_bytes(self):
+        for name,reason in [("public-measurement","public-decision"),("native-expected","public-prediction"),
+                            ("route-expected","public-prediction")]:
+            h=Harness(self.root(),"public"); h.through("metadata")
+            (h.root/"decisions"/name).write_bytes(b"other")
+            with self.assertRaisesRegex(Refusal,reason): h.rest()
+            self.assertFalse((h.root/"controls"/"waiting").exists())
+
+    def test_new_operation_refuses_one_prior_commitment(self):
+        primary=Harness(self.root()); primary.rest()
+        ledger=primary.root.parent/"replay-namespace"
+        previous={p.name:sha(read_leaf(p)) for p in ledger.iterdir()}
+        other=Harness(primary.root.parent/"op2",op=sha(b"second op"),nonce=sha(b"second nonce"))
+        with self.assertRaisesRegex(Refusal,"guard-present"): other.rest()
+        self.assertFalse((other.root/"controls"/"proposal").exists())
+        self.assertEqual(previous,{p.name:sha(read_leaf(p)) for p in ledger.iterdir()})
 
     def test_negative_acl_kernel_open(self):
         REPORT["kernel_acl"]=probe()

@@ -1,6 +1,7 @@
 """Public-only simulator. There is no live backend."""
 import copy
 import json
+import os
 from pathlib import Path
 from protocol import Link, PEERS, Refusal, need, publish, raw, read_leaf, safe, sha
 
@@ -8,7 +9,7 @@ PRIVATE = (("windows","opening"),("wsl","metadata"),("windows","mount"),
            ("wsl","propose"),("wsl","issue"),("wsl","claim"),("wsl","sender"),
            ("windows","removal"),("wsl","terminal"),("windows","postflight"),
            ("windows","restore"))
-PUBLIC = (("windows","opening"),("wsl","metadata"),("wsl","public-wait"),
+PUBLIC = (("windows","opening"),("wsl","metadata"),("wsl","public-issue"),("wsl","public-wait"),
           ("windows","postflight"),("wsl","terminal"),("windows","restore"))
 
 SESSION = [24, "public-desktop", "public-logon", 810, "creation-token"]
@@ -23,7 +24,7 @@ BASE = {"session":SESSION,"session_count":1,"connected":True,"observable":True,
         "vid_pid":"fixture-vid-pid","designated":True,"mounts":[MOUNT],"quiet":True,
         "source_ok":True,"kit_ok":True,"engine_ok":True,"namespace_ok":True,
         "guards_clear":True,"sender_ok":True,"removed":True,"firewalls_off":True,
-        "c06":True,"service":"CodexSandboxService.OpenAI.Codex","no_processes":True,
+        "c06":True,"groups":[True]*6,"service":"CodexSandboxService.OpenAI.Codex","no_processes":True,
         "no_sandbox_sessions":True,"service_baseline":["Automatic","Running"],
         "disabled_then_stopped":True,"user_group_ok":True,"restore_ok":True,
         "postflight_ok":True,"continuity":True,"first_attach_failed":False,
@@ -48,7 +49,9 @@ REMOVAL = "REMOVED NO-COPY CODEX-STOPPED " + CLAIM
 def initialize(root, operation=OP, nonce=NONCE):
     root = Path(root)
     root.mkdir(mode=0o700)
-    for leaf in (*PEERS,"materials","metadata","controls","decisions","receipts","guard","journal"):
+    (root.parent/"replay-namespace").mkdir(mode=0o700,exist_ok=True)
+    safe(root.parent/"replay-namespace")
+    for leaf in (*PEERS,"materials","metadata","controls","decisions","receipts","journal"):
         (root/leaf).mkdir(mode=0o700)
     for n,k in enumerate(ROLES):
         publish(root/"materials"/f"member-{n}",fixture_bytes(k))
@@ -59,6 +62,11 @@ def initialize(root, operation=OP, nonce=NONCE):
     publish(root/"decisions"/"decision3",raw({"operation":operation,"issued":approval}))
     publish(root/"decisions"/"foreground-input",raw([approval,"REMOVED NO-COPY CODEX-STOPPED "+claim,"POSTFLIGHT"]))
     publish(root/"controls"/"synthetic-fixture",raw({"kind":"generated public fixture","version":1}))
+    public_decision=raw({"mode":"public measurement","operation":operation,"window_nonce":nonce})
+    publish(root/"decisions"/"public-measurement",public_decision)
+    for name in ("native","route"):
+        measured=raw({"schema":"synthetic-"+name+"/1","private_execution_authorized":False})
+        publish(root/"decisions"/(name+"-expected"),measured)
     publish(root/"decisions"/"opening",raw({"operation":operation,"nonce":nonce,"approval":approval,"claim":claim,"window":[1000,8200]}))
     return root
 
@@ -80,6 +88,7 @@ class Desk:
     """One role per process, exclusive operation journal, synthetic host state."""
     def __init__(self, root, role, flow):
         self.root,self.role,self.flow = Path(root), role, flow
+        self.guards=self.root.parent/"replay-namespace"
         need(read_leaf(self.root/"controls"/"synthetic-fixture")==raw({"kind":"generated public fixture","version":1}),"fixture-only")
         opening=json.loads(read_leaf(self.root/"decisions"/"opening"))
         self.op,self.nonce=opening["operation"],opening["nonce"]
@@ -110,7 +119,7 @@ class Desk:
             "propose":{"proposal":self.approval},"issue":{"issued":self.approval},
             "claim":{"claim":self.claim},"sender":{"claim":self.claim,"child":1533},
             "removal":{"claim":self.claim,"absent":True,"rules_off":True},
-            "public-wait":{"prediction_sha256":sha(BASE["predicted_public"].encode())},
+            "public-issue":{"measurement":True},"public-wait":{"prediction_sha256":sha(BASE["predicted_public"].encode())},
             "terminal":{"synthetic_result":"SYNTHETIC-PASS"},
             "postflight":{"closing_sha256":sha(raw({"c06":True,"op":self.op}))},
             "restore":{"engine_quiet":True,"service_restored":True,"rules_off":True},
@@ -127,12 +136,14 @@ class Desk:
             need(h["start_decision"] and h["physical_custody"],"opening-attestation")
             need(h["service"]==BASE["service"] and h["service_baseline"]==BASE["service_baseline"] and
                  h["disabled_then_stopped"] and h["user_group_ok"] and h["c06"] and
-                 h["no_processes"] and h["no_sandbox_sessions"],"opening-c06")
+                 h["no_processes"] and h["no_sandbox_sessions"] and h["groups"]==[True]*6,"opening-c06")
             self.service_state="locked"; self.events += ["start","uac","physical-custody"]
         elif phase=="metadata":
             need(all(h[k] for k in ("source_ok","kit_ok","quiet","engine_ok","namespace_ok",
                                     "guards_clear")),"preflight")
             inventory(self.root)
+            if self.flow=="private":
+                need(not any(os.path.lexists(self.guards/name) for name in ("authority","commitment")),"guard-present")
             data=read_leaf(self.root/"metadata"/"completion")
             need(sha(data)==sha(COMPLETION),"completion")
             bindings=json.loads(data)["bindings"]
@@ -172,8 +183,8 @@ class Desk:
                  self.foreground()[0]==sha(issued)==self.approval,"typed-digest")
             inventory(self.root); need(h["guards_clear"] and h["mounts"]==[MOUNT] and h["continuity"],"guards-or-mount")
             self.events.append("type-digest")
-            publish(self.root/"guard"/"commitment",raw({"operation":self.op}))
-            publish(self.root/"guard"/"authority",raw({"claim":self.claim}))
+            publish(self.guards/"commitment",raw({"operation":self.op}))
+            publish(self.guards/"authority",raw({"claim":self.claim}))
             self.claimed=True
         elif phase=="sender":
             need(self.claimed and h["sender_ok"],"sender")
@@ -183,7 +194,15 @@ class Desk:
             need(broker=={"claim":self.claim,"child":1533} and h["removed"] and
                  h["clean_absence"] and h["firewalls_off"],"removal")
             self.events.append("remove")
+        elif phase=="public-issue":
+            expected=raw({"mode":"public measurement","operation":self.op,"window_nonce":self.nonce})
+            need(read_leaf(self.root/"decisions"/"public-measurement")==expected,"public-decision")
+            publish(self.root/"controls"/"public-approval",expected)
         elif phase=="public-wait":
+            for kind in ("native","route"):
+                actual=raw({"schema":"synthetic-"+kind+"/1","private_execution_authorized":False})
+                predicted=read_leaf(self.root/"decisions"/(kind+"-expected"))
+                need(actual==predicted and sha(actual)==sha(predicted),"public-prediction")
             need(h["actual_public"]==h["predicted_public"],"public-prediction")
             publish(self.root/"controls"/"waiting",raw({"waiting":True}))
         elif phase=="terminal":
@@ -202,7 +221,7 @@ class Desk:
                             else self.root/"receipts"/"terminal")
             expected=raw({"waiting":True} if self.flow=="public" else {"result":"SYNTHETIC-PASS"})
             need(read_leaf(prerequisite)==expected and h["c06"] and h["postflight_ok"] and
-                 h["no_processes"] and h["no_sandbox_sessions"] and h["physical_custody"],
+                 h["no_processes"] and h["no_sandbox_sessions"] and h["physical_custody"] and h["groups"]==[True]*6,
                  "closing-c06")
             self.events.append("closing-attestation")
             publish(self.root/"receipts"/"closing",raw({"c06":True,"op":self.op}))

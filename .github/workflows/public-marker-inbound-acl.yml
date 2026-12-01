@@ -1,0 +1,20 @@
+name: Public marker r3 synthetic Windows ACL
+on:
+  push:
+    branches: [codex/intel-public-exchange-r3-acl-20261201]
+permissions:
+  contents: read
+jobs:
+  synthetic-acl:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test the in-memory descriptors and closed diagnostic fields
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw 'Windows PowerShell 5.1 required' }
+          & ./.ci/public-marker/test-inbound-acl.ps1

@@ -1,0 +1,28 @@
+name: Synthetic SQLite crash and accounting
+on:
+  push:
+    branches: [codex/orchestrator-sqlite-kill-20261201]
+permissions:
+  contents: read
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run the completion and ambiguity drills and independently reconcile both
+        env:
+          SYNTHETIC_KILL_EVIDENCE: ${{ runner.temp }}/public-kill-evidence
+        run: |
+          mkdir -m 700 "$SYNTHETIC_KILL_EVIDENCE"
+          python3 -B -m unittest -v test_drill
+      - name: Retain synthetic ledgers, schedule and barrier observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-kill-evidence
+          path: ${{ runner.temp }}/public-kill-evidence
+          if-no-files-found: error
+          retention-days: 7

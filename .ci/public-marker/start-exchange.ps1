@@ -2,11 +2,11 @@ param([Parameter(Mandatory=$true)][string]$Kit)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $enc=New-Object Text.UTF8Encoding($false)
-$Base='C:\Program Files\Lightyear-Public-Exchange-R3'
+$Base='C:\Program Files\Lightyear-Public-Exchange-R4'
 $InDir=Join-Path $Base 'to-windows'
 $OutDir=Join-Path $Base 'to-wsl'
 $Pins=@{
-  'wsl_marker.py'='f45225f750e82eb5c614710af73aea9c5abaebe583e31c2fd88a8bc9189fe903'
+  'wsl_marker.py'='90480450a9b451f46aaa9e06dfc472383c58f96e7da1427a36e904e37e321bdf'
   'protocol.py'='d06d7e25203e99732e1a0be8be41ea424b4d9f543741d250b8c0937e6aa1be4b'
 }
 $Outcome='BLOCKED';$ResultHash='';$ResultKnown=$false;$RoleVerified=$false
@@ -38,6 +38,23 @@ function WaitPublic([string]$leaf,[int]$seconds){
         Start-Sleep -Milliseconds 100
     }
 }
+function CheckProbeExit([string]$Role,[int]$ExitCode,[string]$OutputText,[string]$ErrorText){
+    Need ($Role -cin @('standard','foreign')) 'linux-observation'
+    Need ($ErrorText.Length -eq 0 -and $OutputText.Length -lt 2048) 'linux-observation'
+    if($ExitCode -eq 2 -and $OutputText -cmatch '\A\{"refusal":"([a-z-]{1,40})"\}\r?\n\z'){
+        $reason=$Matches[1]
+        $known=@('ack-changed', 'arguments', 'challenge-bytes', 'clock-ahead', 'clock-still-behind', 'consumer-obtained-write', 'expired', 'foreign-uid', 'marker-json', 'marker-size', 'marker-type', 'observation-unavailable', 'overwrite-possible', 'principal', 'probe-missing', 'probe-os-error', 'probe-permission', 'read-only-mount', 'stale-message', 'standard-uid', 'timestamp-type', 'unexpected-mount', 'unverified-drvfs', 'wsl-two')
+        if($reason -cin $known){Need $false ("linux-"+$Role+"-"+$reason)}
+    }
+    Need ($ExitCode -eq 0) 'linux-observation'
+}
+function ReportWithdrawal([string]$Line){
+    Write-Output $Line
+    if($RoleVerified){
+        try{Put 'withdrawn' ($enc.GetBytes($Line+[char]10))}
+        catch{Write-Output 'WITHDRAWN NOTE UNAVAILABLE'}
+    }
+}
 function RunLinux([string]$role,[byte[]]$program){
     $pi=New-Object Diagnostics.ProcessStartInfo
     $pi.FileName=Join-Path ([Environment]::SystemDirectory) 'wsl.exe'
@@ -52,7 +69,7 @@ function RunLinux([string]$role,[byte[]]$program){
         $proc.StandardInput.BaseStream.Write($program,0,$program.Length)
         $proc.StandardInput.BaseStream.Close()
         if(-not $proc.WaitForExit(55000)){$proc.Kill();Need ($proc.WaitForExit(3000)) 'wsl-client-stop-unconfirmed';Need $false 'linux-observation-timeout'}
-        Need ($proc.ExitCode -eq 0 -and $stderr.Result.Length -eq 0 -and $stdout.Result.Length -lt 2048) 'linux-observation'
+        CheckProbeExit $role $proc.ExitCode $stdout.Result $stderr.Result
         $row=$stdout.Result | ConvertFrom-Json
         Need ($row.phase -ceq $role -and $row.op -ceq $Nonce) 'linux-join'
         return $row
@@ -103,12 +120,13 @@ try {
     Write-Output "$Outcome PUBLIC MARKER RESULT $ResultHash"
 } catch {
     $line=PublicRefusal $Code $_.Exception
-    Write-Output $line
-    if($RoleVerified){try{Put 'withdrawn' ($enc.GetBytes($line+[char]10))}catch{}}
+    ReportWithdrawal $line
 } finally {
     if($RoleVerified){
-        $counts=Read-Host 'Observed UAC responses since starting the admin console, extra manual actions beyond both program starts/UAC/count submission (include any extra console starts and all preflight/setup interventions), credential submissions overlapping UAC. Enter three counts comma-separated'
-        if($counts -cmatch '^(0|[1-9][0-9]?),\s*(0|[1-9][0-9]?),\s*(0|[1-9][0-9]?)$'){
+        Write-Output 'UAC = UAC responses. EXTRA = other manual actions, including setup and extra console starts. Exclude both program starts, UAC and this submission from EXTRA.'
+        Write-Output 'CREDENTIALS = UAC responses that included a credential entry. This overlaps UAC and is counted separately. Total = 2 starts + UAC + EXTRA + 1 submission.'
+        $counts=Read-Host 'Enter uac=N extra=N credentials=N with observed counts, or unknown'
+        if($counts -cmatch '\Auac=(0|[1-9][0-9]?) extra=(0|[1-9][0-9]?) credentials=(0|[1-9][0-9]?)\z' -and [int]$Matches[3] -le [int]$Matches[1]){
             $u=[int]$Matches[1];$other=[int]$Matches[2];$creds=[int]$Matches[3]
             $touch=[ordered]@{schema='public-marker-operator-touches/1';nonce=$Nonce;ends_at='counter-submitted';status=$Outcome;result_sha256=$ResultHash;starts=2;count_submissions=1;uac_responses_operator_observed=$u;other_manual_operator_observed=$other;credential_submissions_overlapping_uac=$creds;sum=(3+$u+$other);live_stick_touches=0;private_verifier_prompts=0}
             $bytes=$enc.GetBytes(($touch|ConvertTo-Json -Compress)+"`n")

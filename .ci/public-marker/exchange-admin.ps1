@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $Utf8=New-Object Text.UTF8Encoding($false)
-$Base='C:\Program Files\Lightyear-Public-Exchange-R3'
+$Base='C:\Program Files\Lightyear-Public-Exchange-R4'
 $InputDir=Join-Path $Base 'to-windows'
 $OutputDir=Join-Path $Base 'to-wsl'
 $Nonce=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')

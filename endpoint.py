@@ -18,8 +18,9 @@ def main(role):
                 complete=desk.link.seq==len(desk.steps) and not desk.halted
                 print(json.dumps({"complete":complete,"events":desk.events}),flush=True)
                 return 0 if complete else 2
+            offset=len(desk.events)
             phase=desk.step(action)
-            print(json.dumps({"phase":phase,"action":action,"seq":desk.link.seq}),flush=True)
+            print(json.dumps({"phase":phase,"action":action,"seq":desk.link.seq,"new_events":desk.events[offset:]}),flush=True)
         return 2
     except Refusal as error:
         print(json.dumps({"refusal":str(error),"stopped":True}),flush=True)

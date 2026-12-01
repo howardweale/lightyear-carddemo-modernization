@@ -9,7 +9,7 @@ from pathlib import Path
 
 from acl import probe
 from protocol import Exchange, Refusal, peer, raw, read_leaf, sha
-from synthetic import APPROVAL, CLAIM, NONCE, OP, PRIVATE, PUBLIC, Desk, initialize
+from synthetic import APPROVAL, NONCE, OP, PRIVATE, PUBLIC, Desk, initialize
 
 REPORT={}
 HERE=Path(__file__).resolve().parent
@@ -63,7 +63,7 @@ class Tests(unittest.TestCase):
     def test_separate_processes_and_actual_checkpoint_bytes(self):
         for flow,steps in (("private",PRIVATE),("public",PUBLIC)):
             root=initialize(self.root())
-            procs={}
+            procs={}; timeline=[]; by_peer={}
             try:
                 for role,program in (("wsl","wsl_launcher.py"),("windows","windows_helper.py")):
                     procs[role]=subprocess.Popen([sys.executable,"-B",str(HERE/program),flow,str(root)],
@@ -71,23 +71,26 @@ class Tests(unittest.TestCase):
                 for i,(role,phase) in enumerate(steps):
                     for endpoint,action in [(role,"send"),(peer(role),"accept"),(role,"confirm")]:
                         p=procs[endpoint]; p.stdin.write(action+"\n"); p.stdin.flush()
-                        self.assertEqual(json.loads(p.stdout.readline())["phase"],phase)
+                        update=json.loads(p.stdout.readline())
+                        self.assertEqual(update["phase"],phase)
+                        timeline.extend(update["new_events"])
                     msg=json.loads(read_leaf(root/peer(role)/f"{i:03}.message"))
                     self.assertEqual(msg["payload_sha256"],sha(read_leaf(root/"receipts"/(phase+".json"))))
                 events=[]
-                for p in procs.values():
+                for role,p in procs.items():
                     p.stdin.write("close\n"); p.stdin.flush()
                     row=json.loads(p.stdout.readline())
-                    self.assertTrue(row["complete"]); events.extend(row["events"])
+                    self.assertTrue(row["complete"]); by_peer[role]=row["events"]; events.extend(row["events"])
                     self.assertEqual(p.wait(timeout=10),0)
                 docs={p.name:json.loads(read_leaf(p)) for p in sorted((root/"receipts").glob("*.json"))}
-                REPORT[flow]={"events_by_peer":events,"touches_in_fixture":len(events),
+                REPORT[flow]={"events_in_order":timeline,"events_by_peer":by_peer,"touches_in_fixture":len(events),
                               "separate_decisions":3 if flow=="private" else 2,
                               "actual_sudo_prompts":0,"actual_uac_prompts":0,
                               "public_fixture_inputs":{str(p.relative_to(root).as_posix()):sha(read_leaf(p))
                                   for x in ("materials","metadata","decisions") for p in sorted((root/x).iterdir())},
                               "checkpoint_records":docs,
                               "index":{k:sha(raw(v)) for k,v in docs.items()}}
+                self.assertEqual(sorted(events),sorted(timeline))
                 self.assertEqual(len(events),8 if flow=="private" else 5)
             finally:
                 for p in procs.values():

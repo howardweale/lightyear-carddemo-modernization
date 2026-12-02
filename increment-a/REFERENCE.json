@@ -1,0 +1,17 @@
+{
+  "artifact": 15560677173,
+  "seed": "public-ci-1",
+  "scope": "sorted control rows; ordered account snapshots checked separately",
+  "variants": {
+    "normal": {
+      "monetary_events": 2000,
+      "snapshots": 8000,
+      "logical_sha256": "c5310e99f957bff4f10efcb880737e78c4128c25c5e24859521c378fa54c11c4"
+    },
+    "ambiguous": {
+      "monetary_events": 1999,
+      "snapshots": 7996,
+      "logical_sha256": "cd30105b203021d2ac854ab7c3908c5656bd73c2dc6fc45e15253be4c37bdc4a"
+    }
+  }
+}

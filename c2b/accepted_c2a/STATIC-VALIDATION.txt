@@ -1,0 +1,7 @@
+Static inspection only. Python 3.12.14.
+compile(..., 'exec') and AST import-name joins verified: audit.py, contract.py, drill.py, platforms.py, postgres.py, reject_edits.py, review.py.
+pyflakes 3.4.0, all seven submitted Python modules: exit 0; no diagnostics.
+AST inventory: nine tamper cases; one owned kill_primary invocation site in the supervisor.
+BASE-JOINS.json: six original local byte-length and SHA-256 joins verified; all four ZIP inventories passed CRC checks.
+Archived C1 inner ZIP equals the outer artifact member byte for byte. Both control and both endpoint logical hashes re-read from B.
+No C2a database, container, fault, test suite or CI job executed. No C2a runtime outcome or timing is asserted.

@@ -1,0 +1,8 @@
+Accepted C1 plan and B manifest pins matched; 36/36 bundled B paths and bytes identical; B SHA256SUMS verified.
+DRIVER.diff independently applied to both accepted B sources; both C1 outputs reproduced byte-for-byte.
+Python 3.12.14: compile(..., 'exec') succeeded for 10 C1 Python files. No application import.
+Pyflakes 3.4.0: audit.py, c1_drill.py, c1_run.py, cluster.py, controls.py, dump_join.py, evidence_archive.py, monitor.py, reject_edits.py, review.py; 0 diagnostics.
+public-kill-evidence.zip: fb074ef6d475d75bcf947b49a31748dfc9ca3f05512a0a610d9fb44e62c856c6; 16/16 member CRCs OK.
+public-pg17-increment-b.zip: f43989c96507b43abe5eb2eb7cb17c099c79ff433c9706c39f1d8c4e2b786666; 17/17 member CRCs OK.
+B result-file hashes and four logical reference hashes joined to the archived normal/ambiguous reports.
+C1 runtime, refusal tests and performance are unmeasured. No database, test suite, container, CI job or provider invocation.

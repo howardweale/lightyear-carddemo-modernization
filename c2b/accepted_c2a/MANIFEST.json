@@ -1,0 +1,56 @@
+{
+  "files": [
+    {
+      "bytes": 1880,
+      "name": "BASE-JOINS.json",
+      "sha256": "cba5eac28ee5d6dd1af2da2b7c3f9f7dd9ff94653971ef0231beafd95394e75e"
+    },
+    {
+      "bytes": 10840,
+      "name": "REVIEW.md",
+      "sha256": "e13362e8f0f38894579c17d8543ed74dacd3419b155d4601947abe9170cea8d9"
+    },
+    {
+      "bytes": 717,
+      "name": "STATIC-VALIDATION.txt",
+      "sha256": "bc72183f23bf95977735d3332adb2f6206ca84b22aa46c45ab231a33e17dc050"
+    },
+    {
+      "bytes": 13100,
+      "name": "audit.py",
+      "sha256": "8d4c4171b3e00b74db503d0567fe6ca0be16468fa482fdc183464650d3417743"
+    },
+    {
+      "bytes": 3070,
+      "name": "contract.py",
+      "sha256": "b6390c22244519e7aca7da06362adaaf1b0aeb1b05c02cda9aadc2467c461f71"
+    },
+    {
+      "bytes": 9423,
+      "name": "drill.py",
+      "sha256": "6a26580666ec6e88e83b18fc6a8697163ade1bf92067f0a28f8a1cd6b437f9a9"
+    },
+    {
+      "bytes": 10628,
+      "name": "platforms.py",
+      "sha256": "d70aa07ae75c4b18dc2934ae58e9b2d513b66a6ab1d7db92ef3b0ad58f375acd"
+    },
+    {
+      "bytes": 7513,
+      "name": "postgres.py",
+      "sha256": "25311aed5e1540ae3191c6e767f44f241dd132faa4da568c1b05f5d249bd84d9"
+    },
+    {
+      "bytes": 2982,
+      "name": "reject_edits.py",
+      "sha256": "d5c0845eb914a9ae5d117d6279d4bda9d25d375abc40aad78bee402d18af8f41"
+    },
+    {
+      "bytes": 2106,
+      "name": "review.py",
+      "sha256": "b05cb43d928e14a272f179339b7caef24d1ff6d8335346badbaa26082eaccf5d"
+    }
+  ],
+  "packet": "orchestrator-postgres-c2a-topology-20261202-r1",
+  "status": "local-code-review"
+}

@@ -1,0 +1,173 @@
+--- accepted_b/dual_drill.py
++++ c1_drill.py
+@@ -1,12 +1,10 @@
+ """Linux public CI entry point. The standalone verifier is check.py."""
+-import argparse
+ import json
+ import multiprocessing as mp
+ import os
+ import signal
+ import sys
+ import time
+-from pathlib import Path
+ 
+ from reference.stores import CUTS, JOBS, LANES, digest
+ from endpoint import (delivery, initialize, invoice_for, lookup_supported, recovery_lookup,
+@@ -25,7 +23,16 @@
+ def scheduler(pipe, root, crash):
+     db = session("a_scheduler")
+     try:
+-        while pipe.recv() == "next":
++        while True:
++            command = pipe.recv()
++            if command == "park":
++                db.close()
++                pipe.send(("parked", os.getpid()))
++                continue
++            if command != "next":
++                break
++            if db.closed:
++                db = session("a_scheduler")
+             batch = reserve_batch(db)
+             if crash:
+                 pipe.send(("reserved-before-dispatch", batch))
+@@ -44,6 +51,13 @@
+             task = pipe.recv()
+             if task is None:
+                 break
++            if task == "park":
++                if ctl is not None:
++                    ctl.close()
++                    remote.close()
++                    ctl = remote = None
++                pipe.send(("parked", os.getpid()))
++                continue
+             j, gen, cut = task
+             role = worker_role(j)
+             if ctl is None or ctl.info.user != role:
+@@ -138,7 +152,7 @@
+         raise ValueError(f"observed {actual!r}; required {expected!r}")
+ 
+ 
+-def exercise(root, seed, negative):
++def exercise(root, seed, negative, monitor):
+     if sys.platform != "linux":
+         raise ValueError("Linux SIGKILL required")
+     root.mkdir(mode=0o700)  # Fresh directory only; preserve partial and completed runs.
+@@ -146,6 +160,7 @@
+     ordered = sorted(range(JOBS), key=lambda j: digest(f"order/{seed}/{j}"))
+     schedule = {ordered[w * LANES + i]: cut for w, cut in enumerate(CUTS)
+                 for i in range(10)}
++    expect((ordered[2 * LANES], schedule[327]), (327, "effect"))
+     unknown = ordered[2 * LANES] if negative else None
+     write_json(root / "schedule.json", {"seed": seed, "cuts": schedule, "unknown": unknown})
+     ctl = session("a_scheduler")
+@@ -177,7 +192,15 @@
+             dispatch.pipe.send("next")
+             batch = dispatch.read(deadline)
+             expect(batch, [(j, 1) for j in ordered[offset:offset + LANES]])
+-            for child, (j, gen) in zip(pool, batch):
++            isolated = batch[0][0] == 327
++            if isolated:
++                parked = [dispatch, *pool]
++                for child in parked:
++                    child.pipe.send("park")
++                for child in parked:
++                    expect(child.read(deadline), ("parked", child.proc.pid))
++                monitor.paused([child.proc.pid for child in parked])
++            for child, (j, gen) in zip(pool, batch[:1] if isolated else batch):
+                 child.pipe.send((j, gen, schedule.get(j)))
+             for i, (j, gen) in enumerate(batch):
+                 child = pool[i]
+@@ -188,6 +211,13 @@
+                     expect(state, "intent" if cut == "effect" else cut)
+                     effect = invoice_for(remote, sid)
+                     expect(effect, (sid, j, 60) if cut in ("effect", "ack", "settled") else None)
++                    if j == 327:
++                        monitor.cut(ctl, remote, sid, gen, child.proc.pid)
++                        ctl.close()
++                        remote.close()
++                        ctl = session("a_scheduler")
++                        remote = endpoint_session("b_coordinator")
++                        monitor.routed(ctl, remote)
+                     exitcode = child.kill()
+                     fence(ctl, j, gen)
+                     if cut == "effect":
+@@ -204,6 +234,10 @@
+                         deadline = min(deadline, drain_start + 600)
+                 expected = "quarantine" if j == unknown else "done"
+                 expect(child.read(deadline), ("finished", j, gen, expected))
++                if j == 327:
++                    monitor.reconciled(sid, expected, gen)
++                    for peer, (other, version) in zip(pool[1:], batch[1:]):
++                        peer.pipe.send((other, version, schedule.get(other)))
+ 
+         dispatch.pipe.send("next")
+         expect(dispatch.read(deadline), [])
+@@ -228,14 +262,3 @@
+             child.stop()
+         remote.close()
+         ctl.close()
+-
+-
+-if __name__ == "__main__":
+-    parser = argparse.ArgumentParser()
+-    parser.add_argument("output", type=Path)
+-    parser.add_argument("--seed", default="public-ci-1")
+-    parser.add_argument("--ambiguous", action="store_true")
+-    args = parser.parse_args()
+-    if not args.seed.isascii() or not 1 <= len(args.seed) <= 64:
+-        parser.error("seed must be a short public ASCII string")
+-    exercise(args.output.resolve(), args.seed, args.ambiguous)
+--- accepted_b/run_dual.py
++++ c1_run.py
+@@ -1,11 +1,10 @@
+ """Full synthetic drill in independent control and endpoint PostgreSQL databases."""
+-import argparse
+ import json
+ import sqlite3
+ from contextlib import closing
+ from pathlib import Path
+ 
+-from dual_drill import exercise
++from c1_drill import exercise
+ from endpoint import session
+ from evidence import SEED, canonical, compare, compare_logical, export_control, unpack
+ from offline import ENDPOINT, logical, verify
+@@ -13,7 +12,7 @@
+ 
+ 
+ def export_endpoint(dest):
+-    ddl = Path(__file__).resolve().parent / "accepted_a/sqlite_endpoint.sql"
++    ddl = Path(__file__).resolve().parent / "accepted_b/accepted_a/sqlite_endpoint.sql"
+     path = dest / "endpoint.sqlite"
+     with path.open("xb"):
+         pass
+@@ -29,12 +28,12 @@
+                                 db.execute(f"SELECT {cols} FROM {table}"))
+ 
+ 
+-def run(archive, target, variant):
++def run(archive, target, variant, monitor):
+     target.mkdir(mode=0o700)
+     reference = target / "reference"
+     expected = unpack(archive, reference)[variant]
+     dest = target / variant
+-    exercise(dest, SEED, variant == "ambiguous")
++    exercise(dest, SEED, variant == "ambiguous", monitor)
+     # All child and supervisor connections have now closed. Neither store has an active writer.
+     export_endpoint(dest)
+     export_control(dest)
+@@ -55,12 +54,3 @@
+     with (target / "result.json").open("x", encoding="ascii") as f:
+         f.write(text + "\n")
+     print(text)
+-
+-
+-if __name__ == "__main__":
+-    parser = argparse.ArgumentParser()
+-    parser.add_argument("archive", type=Path)
+-    parser.add_argument("output", type=Path)
+-    parser.add_argument("variant", choices=("normal", "ambiguous"))
+-    args = parser.parse_args()
+-    run(args.archive.resolve(), args.output.resolve(), args.variant)

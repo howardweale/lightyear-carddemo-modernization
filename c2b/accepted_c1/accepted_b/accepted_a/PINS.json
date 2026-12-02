@@ -1,0 +1,21 @@
+{
+  "index": "1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7",
+  "child": "sha256:c7a16500f728a9c09731e772f228ee7a29615585e8019772f05b620522f62d03",
+  "config": "sha256:850a2f036953dbe09006295666ee46737e4a15f9ede370bf3bf5718ec0a9e087",
+  "version": "PG_VERSION=17.12-1.pgdg12+1",
+  "wheels": {
+    "psycopg": {
+      "file": "psycopg-3.2.13-py3-none-any.whl",
+      "sha256": "a481374514f2da627157f767a9336705ebefe93ea7a0522a6cbacba165da179a"
+    },
+    "psycopg-binary": {
+      "file": "psycopg_binary-3.2.13-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "sha256": "8f1189dc78553ef4b2e55d9e116fc74870191bc6a9a5f4442412a703c4cc6c3b"
+    }
+  },
+  "image": "docker.io/library/postgres@sha256:c7a16500f728a9c09731e772f228ee7a29615585e8019772f05b620522f62d03",
+  "driver": "psycopg[binary]==3.2.13",
+  "runtime": "CPython 3.12 linux/amd64",
+  "archive": "fb074ef6d475d75bcf947b49a31748dfc9ca3f05512a0a610d9fb44e62c856c6",
+  "source": "9e3821aab373247a369be71e37d3cd97cb2ae94a"
+}

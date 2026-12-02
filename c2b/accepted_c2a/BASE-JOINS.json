@@ -1,0 +1,48 @@
+{
+  "c2b_logical_pins": {
+    "ambiguous": {
+      "control_sha256": "cd30105b203021d2ac854ab7c3908c5656bd73c2dc6fc45e15253be4c37bdc4a",
+      "endpoint_sha256": "cd1c3b643434d4703d9b74c071edaa507f501506a2f0df300e22f8a7bec0e885"
+    },
+    "normal": {
+      "control_sha256": "c5310e99f957bff4f10efcb880737e78c4128c25c5e24859521c378fa54c11c4",
+      "endpoint_sha256": "12b7dbd6869f272535d585b57277207f9f0d37ab9ea0c6b86cc0ad23145e443f"
+    }
+  },
+  "inputs": [
+    {
+      "bytes": 401,
+      "review_queue_path": "orchestrator-postgres-crash-failover-plan-20261202-r1/MANIFEST.json",
+      "sha256": "760c092eee68066b7c5da0aeea1d461cc03b1b19c7a9f61782575938fc7e897e"
+    },
+    {
+      "bytes": 8031,
+      "review_queue_path": "orchestrator-postgres-c1-restart-20261202-r1/MANIFEST.json",
+      "sha256": "f275913db0048cacdf630eec264c50a376b0218e8d7962662ded1b6a00b19ad0"
+    },
+    {
+      "bytes": 5908101,
+      "members": 10,
+      "review_queue_path": "orchestrator-postgres-c1-ci-46930384111-evidence/public-pg17-c1-restart-evidence.zip",
+      "sha256": "32ad0441c8198b4cfacd942e016d67c7784a6d09164432b15eaa143f69ffe84b"
+    },
+    {
+      "bytes": 5925414,
+      "members": 63,
+      "review_queue_path": "orchestrator-postgres-c1-ci-46930384111-evidence/C1-evidence.zip",
+      "sha256": "1691a40525c3eb51860b30042f72af666cb444aa253eeb2463d3c2e05df9e86f"
+    },
+    {
+      "bytes": 2225004,
+      "members": 17,
+      "review_queue_path": "orchestrator-postgres-increment-b-ci-46916159580-evidence/public-pg17-increment-b.zip",
+      "sha256": "f43989c96507b43abe5eb2eb7cb17c099c79ff433c9706c39f1d8c4e2b786666"
+    },
+    {
+      "bytes": 1338359,
+      "members": 16,
+      "review_queue_path": "orchestrator-sqlite-kill-ci-46790379339-evidence/public-kill-evidence.zip",
+      "sha256": "fb074ef6d475d75bcf947b49a31748dfc9ca3f05512a0a610d9fb44e62c856c6"
+    }
+  ]
+}

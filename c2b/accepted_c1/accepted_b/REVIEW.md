@@ -1,0 +1,22 @@
+# Increment B · dual PostgreSQL parity · code review only
+
+**Review boundary:** this packet has no workflow, CI commit or branch. It contains the byte-identical accepted increment A packet under accepted_a/ plus the dual-database driver, endpoint schema and adapter, offline checker, negative tests and prospective reviewer script. CI for A cannot run any B code.
+
+**What changes.** Keep the accepted PostgreSQL control adapter, 1,000 jobs, 50 workers, public seed, exact five fault cuts, crash/recovery protocol, fencing, 100 replays of each kind and ten-minute drain gate. Replace the SQLite fake endpoint with an independent PostgreSQL database. The two databases share one disposable PostgreSQL 17.12 instance and use distinct login roles, connections and commits. Driver edits are in DRIVER.diff. One fixture cell requires two connections per active worker plus the scheduler, supervisor and readers; the proposed server allows 160 connections. A's reviewed 90-connection setting applies only to A. The control database names retain A’s exact allowlist in a fresh instance.
+
+**Send semantics.** Each attempted delivery records the call and inserts an effect by stable send ID. Only the winning insert creates the single invoice. A committed duplicate validates the existing job and payload. Re-delivering to the synthetic unavailable endpoint would record an excess charge. The claim, receipt and settle cuts remain independent: a killed worker cannot commit an endpoint effect and a control acknowledgement in one transaction. An ambiguous after-effect crash must leave job 327 quarantined after one send with 100 held. A mismatched payload refuses and rolls back the attempted call. RLS scopes each tenant writer, readers have SELECT only, and database CONNECT grants exclude roles from the other store. These are synthetic role/grant tests on an isolated, socket-trusting fixture; they do not establish hostile-host isolation.
+
+**Readback.** After all worker and supervisor connections close, export the two native stores, each through its read-only role and repeatable-read snapshot. Retain both pg_dump outputs. The SQLite files in the output are readback copies only; no worker sends to SQLite. Compare native endpoint logical rows (including every call multiplicity), exported control logical rows and both reference digests, then run the unmodified SQLite checker on the new exports. The checker separately replays every budget prefix against its four actual snapshots. Per-job mismatches identify the first differing table/row. Surrogate sequence numbers are retained for replay or audit, and excluded from cross-backend equality where concurrent order may differ.
+
+| Expected for future B review | Normal | Ambiguous |
+|---|---:|---:|
+| Completed / quarantined | 1,000 / 0 | 999 / 1 |
+| Fake invoiced / settled / held | 60,000 / 60,000 / 0 | 60,000 / 59,940 / 100 |
+| Duplicate charges / active nonterminal jobs | 0 / 0 | 0 / 0 |
+| Worker and scheduler kills; late results fenced | 50 + 1; 10 | 50 + 1; 10 |
+
+Control projection pins are in accepted_a/REFERENCE.json. ENDPOINT-REFERENCE.json binds a separate digest per variant over sorted calls, effects, invoices, unavailable jobs and excess charges, recomputed by direct read-only SQL from the original 15560677173 archive. Each baseline has 1,100 calls, 1,000 effects, 1,000 invoices and zero excess charges. SQL role and cross-database denial, rollback on a conflicting send, offsetting invoice corruption, historical snapshot corruption and a cross-tenant result swap are future negative tests. All tamper copies are disposable.
+
+**Reviewer entry points.** An eventual separately approved zero-charge public CI wrapper would stage the original ZIP, the same three wheels and the same pinned local image as A. Its command would be `bash review-dual.sh ABSOLUTE_REFERENCE_ZIP ABSOLUTE_WHEELHOUSE FRESH_OUTPUT`. It runs both full PostgreSQL cells and negatives, with no real endpoint, keys or provider access. For a later independent review of exported evidence, use `python3 -B offline.py PATH/TO/normal normal` or `python3 -B offline.py PATH/TO/ambiguous ambiguous` from this packet. Those checks need neither PostgreSQL nor psycopg.
+
+**Status.** STATIC-VALIDATION.txt covers syntax, exact joins and reference data only. The endpoint SQL, duplicate handling, real kills, denials, timing and parity remain unmeasured on PostgreSQL. A's 16.15 reviewer run provides no B runtime evidence. Server-process crashes, actual provider billing and multi-tenant throughput are outside the drill.

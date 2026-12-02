@@ -1,0 +1,132 @@
+name: C2a controls and C2b measured PostgreSQL 17.12 failover
+on:
+  push:
+    branches: [codex/orchestrator-pg17-c2ab-failover-ci-20261202]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  physical-failover:
+    if: github.repository == 'howardweale/lightyear-carddemo-modernization' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: c2b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify both review packets and hosted runner
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_KIND/$RUNNER_OS/$RUNNER_ARCH" = 'github-hosted/Linux/X64'
+          test "$(id -u)" != 0
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo '657265dd001343c4a9428967f782bbdbea20cf595b1ca4053c48faeaf179eba9  MANIFEST.json' | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          (cd accepted_c2a && echo 'e13c2ac423e6523275e47967e51d75dcd0b5d5c8735fbcab2f6d2a3b97464d5a  MANIFEST.json' | sha256sum -c - && sha256sum -c SHA256SUMS)
+          python3.12 -c 'import sys; assert sys.version_info[:2] == (3,12)'
+          mkdir -m 700 "$RUNNER_TEMP/c2-artifact"
+      - name: Stage both original CI archives by artifact ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          stage() {
+            local id=$1 run=$2 head=$3 name=$4 bytes=$5 digest=$6
+            local base="repos/howardweale/lightyear-carddemo-modernization/actions/artifacts/$id"
+            local metadata="c2-artifact/$name.metadata.json"
+            gh api "$base" > "$metadata"
+            jq -e --argjson id "$id" --argjson run "$run" --arg head "$head" --arg name "$name" \
+              --argjson bytes "$bytes" --arg digest "sha256:$digest" \
+              '.id == $id and .workflow_run.id == $run and .workflow_run.head_sha == $head and
+               .name == $name and .size_in_bytes == $bytes and .digest == $digest and .expired == false' "$metadata"
+            gh api "$base/zip" > "$name.zip"
+            test "$(stat -c %s "$name.zip")" = "$bytes"
+            printf '%s  %s.zip\n' "$digest" "$name" | sha256sum -c -
+          }
+          cutoff=$(date -u -d "2026-12-09 01:50:00 UTC" +%s)
+          test "$(date -u +%s)" -lt "$cutoff"
+          stage 15560677173 46790379339 9e3821aab373247a369be71e37d3cd97cb2ae94a public-kill-evidence 1338359 fb074ef6d475d75bcf947b49a31748dfc9ca3f05512a0a610d9fb44e62c856c6
+          stage 15623823685 46916159580 f63f6b49291ceb9daa092c445316388a0beb5486 public-pg17-increment-b 2225004 f43989c96507b43abe5eb2eb7cb17c099c79ff433c9706c39f1d8c4e2b786666
+          test "$(date -u +%s)" -lt "$cutoff"
+          date -u +%FT%TZ > c2-artifact/staged-at.txt
+      - name: Stage pinned amd64 image and hash-locked wheels
+        run: |
+          set -euo pipefail
+          image='docker.io/library/postgres@sha256:c7a16500f728a9c09731e772f228ee7a29615585e8019772f05b620522f62d03'
+          test "$(jq -r .image accepted_c1/accepted_b/accepted_a/PINS.json)" = "$image"
+          docker pull --platform linux/amd64 "$image"
+          docker image inspect --format '{{json .RepoDigests}}' "$image" > "$RUNNER_TEMP/c2-artifact/image-digests.json"
+          mkdir "$RUNNER_TEMP/c2-wheels"
+          lock=accepted_c1/accepted_b/accepted_a/requirements.lock
+          python3.12 -m pip --isolated --disable-pip-version-check download --index-url https://pypi.org/simple --no-cache-dir --no-deps --only-binary=:all: --require-hashes -r "$lock" -d "$RUNNER_TEMP/c2-wheels"
+          (cd "$RUNNER_TEMP/c2-wheels" && test "$(find . -maxdepth 1 -name '*.whl' -type f | wc -l)" -eq 3 && sha256sum *.whl) > "$RUNNER_TEMP/c2-artifact/wheel-sums.txt"
+          python3.12 -m venv "$RUNNER_TEMP/c2-venv"
+          "$RUNNER_TEMP/c2-venv/bin/python" -m pip --isolated --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$RUNNER_TEMP/c2-wheels" -r "$lock"
+          "$RUNNER_TEMP/c2-venv/bin/python" -m pip freeze > "$RUNNER_TEMP/c2-artifact/versions.txt"
+      - name: Run the accepted C2a controls and nine tamper refusals
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/c2a"
+          out="$RUNNER_TEMP/c2-artifact"
+          python3.12 -B -u accepted_c2a/review.py --docker "$root" | tee "$out/C2a-matrix.txt"
+          cp "$root/C2a-evidence.zip" "$out/"
+          digest=$(sha256sum "$out/C2a-evidence.zip" | cut -d' ' -f1)
+          grep -Fxq "C2a-evidence.zip $digest" "$out/C2a-matrix.txt"
+          python3.12 -B accepted_c2a/audit.py "$out/C2a-evidence.zip" "$digest" | tee "$out/C2a-offline.txt"
+          python3.12 -B accepted_c2a/reject_edits.py "$out/C2a-evidence.zip" "$digest" | tee "$out/C2a-mutated.txt"
+          grep -Fxq '9 altered evidence cases refused' "$out/C2a-mutated.txt"
+      - name: Measure and reconcile both C2b job-327 promotions
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/c2b"
+          out="$RUNNER_TEMP/c2-artifact"
+          "$RUNNER_TEMP/c2-venv/bin/python" -B -u review.py --docker "$RUNNER_TEMP/public-kill-evidence.zip" "$RUNNER_TEMP/public-pg17-increment-b.zip" "$root" | tee "$out/C2b-matrix.txt"
+          cp "$root/C2b-evidence.zip" "$out/"
+          digest=$(sha256sum "$out/C2b-evidence.zip" | cut -d' ' -f1)
+          grep -Fxq "C2b-evidence.zip $digest" "$out/C2b-matrix.txt"
+          python3.12 -B readback.py "$out/C2b-evidence.zip" "$digest" | tee "$out/C2b-offline.json"
+          python3.12 -B reject_edits.py "$out/C2b-evidence.zip" "$digest" | tee "$out/C2b-mutated.txt"
+          grep -Fxq '10 altered C2b evidence cases refused' "$out/C2b-mutated.txt"
+          jq -e 'length == 2 and all(.[]; .backend == "docker" and .jobs == 1000 and .worker_kills == 50 and .duplicate_charges == 0 and .job327.calls == 1 and .job327.invoices == 1 and .job327.invoiced == 60 and .recovery_seconds <= 300) and .[0].job327.paid == 60 and .[0].job327.held == 0 and .[1].job327.paid == 0 and .[1].job327.held == 100' "$out/C2b-offline.json"
+          (cd "$out" && sha256sum C2a-evidence.zip C2b-evidence.zip > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - name: Retain both original evidence ZIPs and review receipts
+        id: evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-pg17-c2ab-failover-evidence
+          retention-days: 7
+          if-no-files-found: error
+          path: ${{ runner.temp }}/c2-artifact/
+      - name: Record outer artifact identity
+        env:
+          ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.evidence.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          test -n "$ARTIFACT_ID"
+          test -n "$ARTIFACT_DIGEST"
+          printf 'artifact %s digest %s\n' "$ARTIFACT_ID" "$ARTIFACT_DIGEST"
+      - name: Retain available public diagnostics on refusal
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-pg17-c2ab-failover-incomplete
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/c2-artifact/
+            ${{ runner.temp }}/c2a/*/faults.jsonl
+            ${{ runner.temp }}/c2a/*/*.log
+            ${{ runner.temp }}/c2a/*/shutdown.json
+            ${{ runner.temp }}/c2b/*/faults.jsonl
+            ${{ runner.temp }}/c2b/*/*.log
+            ${{ runner.temp }}/c2b/*/shutdown.json
+            ${{ runner.temp }}/c2b/*/*-dumps/*.sql
+            ${{ runner.temp }}/c2b/*/readback.json

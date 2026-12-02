@@ -1,0 +1,32 @@
+--- accepted_c2a/platforms.py
++++ measured_platforms.py
+@@ -165,9 +165,17 @@
+         existing = set(self.docker("volume", "ls", "-q").stdout.splitlines())
+         need(existing.isdisjoint(self.vol.values()), "fresh volumes")
+         for v in self.vol.values():
+-            self.docker("volume", "create", "--label", "c2a=" + self.nonce, v)
++            options = []
++            if v == self.vol["sock"]:
++                bind = self.root / "socket-bind"
++                bind.mkdir(mode=0o700)
++                options = ["--opt", "type=none", "--opt", "o=bind", "--opt", "device=" + str(bind)]
++            self.docker("volume", "create", *options, "--label", "c2a=" + self.nonce, v)
+             meta = json.loads(self.docker("volume", "inspect", v).stdout)[0]
+             need(meta["Labels"]["c2a"] == self.nonce, "new volume label")
++            if options:
++                need(meta["Driver"] == "local" and meta["Options"] ==
++                     {"type": "none", "o": "bind", "device": str(bind)}, "socket mount binding")
+         self.util = self.create("tools", self.vol, "sleep", ["infinity"], "root")
+         self.docker("start", self.util)
+         for n in self.vol:
+--- accepted_c2a/postgres.py
++++ measured_postgres.py
+@@ -38,7 +38,7 @@
+                     unix_socket_permissions="0700", listen_addresses="", wal_level="replica",
+                     max_wal_senders="8", wal_keep_size="128MB", hot_standby="on", fsync="on",
+                     full_page_writes="on", synchronous_commit="on", restart_after_crash="off",
+-                    wal_log_hints="on", shared_buffers="32MB", lc_messages="C",
++                    max_connections="180", wal_log_hints="on", shared_buffers="32MB", lc_messages="C",
+                     synchronous_standby_names="FIRST 1 (c2_spare)" if n == "candidate" else "")
+         if n != "primary":
+             parent = "primary" if n == "candidate" else "candidate"

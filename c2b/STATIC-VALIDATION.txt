@@ -1,0 +1,8 @@
+8 C2b Python modules compile; pyflakes 3.4.0: clean.
+accepted_c1: 51 files byte-identical to accepted ZIP 77481d1307b89cf4c9bec2cb8289c3206a92bd4fc290621cc29133b18e220509.
+accepted_c2a: 12 files byte-identical to accepted ZIP 4a30233dd0eee41d7bd142068cc80d2948e52cf794bae8469b8749f50abf64e9.
+public-kill-evidence.zip: 1338359 bytes, 16 entries CRC OK, original archive SHA-256 verified.
+public-pg17-increment-b.zip: 2225004 bytes, 17 entries CRC OK, original archive SHA-256 verified.
+normal B-result a7c36d8851867883203a51c1115f9fb044d31213d3b5182d6984ce16be2a6c02 {'control_sha256': 'c5310e99f957bff4f10efcb880737e78c4128c25c5e24859521c378fa54c11c4', 'endpoint_sha256': '12b7dbd6869f272535d585b57277207f9f0d37ab9ea0c6b86cc0ad23145e443f'}
+ambiguous B-result c59cd30593b2b685a1305fa2aee2d28adfd6da2fd8f3dea3b5205ae0cf908592 {'control_sha256': 'cd30105b203021d2ac854ab7c3908c5656bd73c2dc6fc45e15253be4c37bdc4a', 'endpoint_sha256': 'cd1c3b643434d4703d9b74c071edaa507f501506a2f0df300e22f8a7bec0e885'}
+ADAPTER.diff matches both source pairs. No database, worker, test suite, container or CI execution in this validation.

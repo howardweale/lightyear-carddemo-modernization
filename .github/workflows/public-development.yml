@@ -1,0 +1,41 @@
+name: Program 2 public development checks
+on:
+  push:
+    branches: [codex/program2-three-track-public-ci-20261201]
+permissions:
+  contents: read
+jobs:
+  public-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: 01-graph-on
+        working-directory: .ci/01-graph-on
+        run: |
+          sha256sum --strict --check <<'SUMS'
+          cb1da74571743c88d44baace9c9b0504f1ae304cbcb98144e9aacf9176880f5d  posttran_graph.py
+          0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182  projection.json
+          98634e4f356a812e5c97de9ecd74b240e39cdd68085cf89d03f9c020bc3de3b0  test_posttran_graph.py
+          SUMS
+          python3 -B -m unittest -v test_posttran_graph
+      - name: 02-spectrum
+        working-directory: .ci/02-spectrum
+        run: |
+          sha256sum --strict --check <<'SUMS'
+          e284dcdaca1323ea18840a41248a6fac6fe3b6d1a0e6beaa64ba1a462308c2c7  spectrum_view.py
+          e966bf4ed0caf38fa01570d22f2f92966a2c27af4d7f6792240e62ff84d0f2e5  claims.json
+          68dd918274430fa376b341a2d2510bf38d6ed61cb230be0eb12081cfa4805e80  test_spectrum_view.py
+          SUMS
+          python3 -B -m unittest -v test_spectrum_view
+      - name: 03-orchestrator
+        working-directory: .ci/03-orchestrator
+        run: |
+          sha256sum --strict --check <<'SUMS'
+          c291fe5282010488aa15299c4a8fd485e40265b92e4a4475e228b312adc7c91b  fixture_pool_readback.py
+          459780f1d00819e24065867b823f6e0cc35d344187341097653112ca65d41d53  synthetic_worker_pool.py
+          f399a3e136e8ab167b12ac72e6ebb0f071c089a5d2d792adbf43be8a84b58afb  test_fixture_pool_readback.py
+          SUMS
+          python3 -B -m unittest -v test_fixture_pool_readback

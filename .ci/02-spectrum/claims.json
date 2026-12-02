@@ -1,0 +1,833 @@
+[
+  {
+    "case": "PC-10",
+    "claim": "stdout ends with FILE STATUS IS: NNNN0023 followed by ABENDING PROGRAM; both lines end in LF.",
+    "claim_id": "a3c31663dc233f8df5c3b61b2211c0b1dfb2ce69e99f1c1c91e8baa835221e39",
+    "condition": "This public lookup failure",
+    "entry": "STEP15",
+    "observation": {
+      "assertion": "Final two LF-terminated lines in order",
+      "attempt": 1,
+      "case": "PC-10",
+      "channel": "stdout",
+      "channel_sha256": "9e3ed982fd916db5a924c57ec9fc1ca55c934ce3170626d9daa9087e206d5926",
+      "expected_json_sha256": "ee8d890203b2cd6ea4c092abc74a1cdf6bc3e7e097044cc1917762d1deeb87be",
+      "input_digests": {
+        "ACCTFILE": "716343ee669f466e885196414a982014ebd6a6207c115769e21fc8fb21ba1eee",
+        "DISCGRP": "f095f9b9a7feb5cc3351dff7ecde23a4a140836362c6d152e67b5252055d9dba",
+        "TCATBALF": "e71a629cd93eb96f7c623240f30b11824dacd649cdd4cf5f31079cf57fefe8ee",
+        "XREFFILE": "fbfbd089c8d1d03cfb5eb3c6d00d9dd2f080baebe28d66e21725b7c28ce2c641"
+      },
+      "public_evidence_sha256": "91ca7ca140247a54236b91c5f44369a04e95991b33e3b6c3b4d369e22ef5a9a6",
+      "reference_run": 44405884762
+    },
+    "program": "INTCALC",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "file": "spec/mainframe/public-source/CBACT04C.cbl",
+      "lines": [
+        628,
+        649
+      ],
+      "node": "legacy:file:app/cbl/CBACT04C.cbl",
+      "projection_sha256": "b62541a42ecec0fb60399321f6bc0f2cdcdffd6fefb4172071a1cc994e27da3b",
+      "source_sha256": "5084bb8b0c9a0f0199f737487ae1863f12e43cabbdc459a62b6b67bedc683cc4"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "PC-10",
+    "claim": "The pinned runtime returned 12 with zero stderr bytes.",
+    "claim_id": "0c00aa6f5aa2274552000df308dd3ba2ea30aff484eeb87acf3eca0a109e25de",
+    "condition": "This public termination",
+    "entry": "STEP15",
+    "observation": {
+      "assertion": "Zero-length channel; exit 12 in expected JSON",
+      "attempt": 1,
+      "case": "PC-10",
+      "channel": "stderr",
+      "channel_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected_json_sha256": "ee8d890203b2cd6ea4c092abc74a1cdf6bc3e7e097044cc1917762d1deeb87be",
+      "input_digests": {
+        "ACCTFILE": "716343ee669f466e885196414a982014ebd6a6207c115769e21fc8fb21ba1eee",
+        "DISCGRP": "f095f9b9a7feb5cc3351dff7ecde23a4a140836362c6d152e67b5252055d9dba",
+        "TCATBALF": "e71a629cd93eb96f7c623240f30b11824dacd649cdd4cf5f31079cf57fefe8ee",
+        "XREFFILE": "fbfbd089c8d1d03cfb5eb3c6d00d9dd2f080baebe28d66e21725b7c28ce2c641"
+      },
+      "public_evidence_sha256": "91ca7ca140247a54236b91c5f44369a04e95991b33e3b6c3b4d369e22ef5a9a6",
+      "reference_run": 44405884762
+    },
+    "program": "INTCALC",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "file": "spec/mainframe/public-source/CBACT04C.cbl",
+      "lines": [
+        628,
+        632
+      ],
+      "node": "9999-ABEND-PROGRAM",
+      "projection_sha256": "b62541a42ecec0fb60399321f6bc0f2cdcdffd6fefb4172071a1cc994e27da3b",
+      "source_sha256": "5084bb8b0c9a0f0199f737487ae1863f12e43cabbdc459a62b6b67bedc683cc4"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "PC-11",
+    "claim": "stdout ends with FILE STATUS IS: NNNN0023 followed by ABENDING PROGRAM; both lines end in LF.",
+    "claim_id": "6453d9e21665d5d6c91e3db5e5895bec402486f2cf87f1c959455a1c4107d684",
+    "condition": "This public lookup failure",
+    "entry": "STEP15",
+    "observation": {
+      "assertion": "Final two LF-terminated lines in order",
+      "attempt": 1,
+      "case": "PC-11",
+      "channel": "stdout",
+      "channel_sha256": "a37964d790119fb0e8f9c4e14cfb168759daec892e155451fe02104d1497ad71",
+      "expected_json_sha256": "6da3d74e07640dcc1a0b0045d6ba5cf7d61bead01f5ced9c6bca99e35d303fd6",
+      "input_digests": {
+        "ACCTFILE": "b40a9e8bded2f4f8a2fdde3d2ddf1826c07342041fa8887eaeec62839d07768e",
+        "DISCGRP": "f095f9b9a7feb5cc3351dff7ecde23a4a140836362c6d152e67b5252055d9dba",
+        "TCATBALF": "e71a629cd93eb96f7c623240f30b11824dacd649cdd4cf5f31079cf57fefe8ee",
+        "XREFFILE": "fbfbd089c8d1d03cfb5eb3c6d00d9dd2f080baebe28d66e21725b7c28ce2c641"
+      },
+      "public_evidence_sha256": "91ca7ca140247a54236b91c5f44369a04e95991b33e3b6c3b4d369e22ef5a9a6",
+      "reference_run": 44405884762
+    },
+    "program": "INTCALC",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "file": "spec/mainframe/public-source/CBACT04C.cbl",
+      "lines": [
+        628,
+        649
+      ],
+      "node": "legacy:file:app/cbl/CBACT04C.cbl",
+      "projection_sha256": "b62541a42ecec0fb60399321f6bc0f2cdcdffd6fefb4172071a1cc994e27da3b",
+      "source_sha256": "5084bb8b0c9a0f0199f737487ae1863f12e43cabbdc459a62b6b67bedc683cc4"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "PC-11",
+    "claim": "The pinned runtime returned 12 with zero stderr bytes.",
+    "claim_id": "e930f74b3bc00edce3e4057e2a73b75a5aa68e631505d90c7d5d63d097f5649b",
+    "condition": "This public termination",
+    "entry": "STEP15",
+    "observation": {
+      "assertion": "Zero-length channel; exit 12 in expected JSON",
+      "attempt": 1,
+      "case": "PC-11",
+      "channel": "stderr",
+      "channel_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected_json_sha256": "6da3d74e07640dcc1a0b0045d6ba5cf7d61bead01f5ced9c6bca99e35d303fd6",
+      "input_digests": {
+        "ACCTFILE": "b40a9e8bded2f4f8a2fdde3d2ddf1826c07342041fa8887eaeec62839d07768e",
+        "DISCGRP": "f095f9b9a7feb5cc3351dff7ecde23a4a140836362c6d152e67b5252055d9dba",
+        "TCATBALF": "e71a629cd93eb96f7c623240f30b11824dacd649cdd4cf5f31079cf57fefe8ee",
+        "XREFFILE": "fbfbd089c8d1d03cfb5eb3c6d00d9dd2f080baebe28d66e21725b7c28ce2c641"
+      },
+      "public_evidence_sha256": "91ca7ca140247a54236b91c5f44369a04e95991b33e3b6c3b4d369e22ef5a9a6",
+      "reference_run": 44405884762
+    },
+    "program": "INTCALC",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "file": "spec/mainframe/public-source/CBACT04C.cbl",
+      "lines": [
+        628,
+        632
+      ],
+      "node": "9999-ABEND-PROGRAM",
+      "projection_sha256": "b62541a42ecec0fb60399321f6bc0f2cdcdffd6fefb4172071a1cc994e27da3b",
+      "source_sha256": "5084bb8b0c9a0f0199f737487ae1863f12e43cabbdc459a62b6b67bedc683cc4"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "PC-12",
+    "claim": "stdout ends with FILE STATUS IS: NNNN0023 followed by ABENDING PROGRAM; both lines end in LF.",
+    "claim_id": "3b49e62c67f53eaacad54166e348b5b64cd10ff0e31713765a8245f2cc98db8a",
+    "condition": "This public lookup failure",
+    "entry": "STEP15",
+    "observation": {
+      "assertion": "Final two LF-terminated lines in order",
+      "attempt": 1,
+      "case": "PC-12",
+      "channel": "stdout",
+      "channel_sha256": "5ac35db6ec87fadfeb5d057a20973ed079fe15b099fd9ad05597844df7d4bdab",
+      "expected_json_sha256": "5809c71701e01b859101e1d9a15a7d3685ac1fb551bcc1b1c5cf0d8a10e3369b",
+      "input_digests": {
+        "ACCTFILE": "b40a9e8bded2f4f8a2fdde3d2ddf1826c07342041fa8887eaeec62839d07768e",
+        "DISCGRP": "f095f9b9a7feb5cc3351dff7ecde23a4a140836362c6d152e67b5252055d9dba",
+        "TCATBALF": "7b8db39bc94e23f25531b3664e41abe605890d422b7b120419a1e4ece025705e",
+        "XREFFILE": "cb0a6db32b6a80a69d2d8675f4c4f6526423c38f226bb9d1821e5092756b00b6"
+      },
+      "public_evidence_sha256": "91ca7ca140247a54236b91c5f44369a04e95991b33e3b6c3b4d369e22ef5a9a6",
+      "reference_run": 44405884762
+    },
+    "program": "INTCALC",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "file": "spec/mainframe/public-source/CBACT04C.cbl",
+      "lines": [
+        628,
+        649
+      ],
+      "node": "legacy:file:app/cbl/CBACT04C.cbl",
+      "projection_sha256": "b62541a42ecec0fb60399321f6bc0f2cdcdffd6fefb4172071a1cc994e27da3b",
+      "source_sha256": "5084bb8b0c9a0f0199f737487ae1863f12e43cabbdc459a62b6b67bedc683cc4"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "PC-12",
+    "claim": "The pinned runtime returned 12 with zero stderr bytes.",
+    "claim_id": "09fa4b59ddcc3a4076c7448a5666abebae463d025bb67e44fc31d0e749981a02",
+    "condition": "This public termination",
+    "entry": "STEP15",
+    "observation": {
+      "assertion": "Zero-length channel; exit 12 in expected JSON",
+      "attempt": 1,
+      "case": "PC-12",
+      "channel": "stderr",
+      "channel_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected_json_sha256": "5809c71701e01b859101e1d9a15a7d3685ac1fb551bcc1b1c5cf0d8a10e3369b",
+      "input_digests": {
+        "ACCTFILE": "b40a9e8bded2f4f8a2fdde3d2ddf1826c07342041fa8887eaeec62839d07768e",
+        "DISCGRP": "f095f9b9a7feb5cc3351dff7ecde23a4a140836362c6d152e67b5252055d9dba",
+        "TCATBALF": "7b8db39bc94e23f25531b3664e41abe605890d422b7b120419a1e4ece025705e",
+        "XREFFILE": "cb0a6db32b6a80a69d2d8675f4c4f6526423c38f226bb9d1821e5092756b00b6"
+      },
+      "public_evidence_sha256": "91ca7ca140247a54236b91c5f44369a04e95991b33e3b6c3b4d369e22ef5a9a6",
+      "reference_run": 44405884762
+    },
+    "program": "INTCALC",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "file": "spec/mainframe/public-source/CBACT04C.cbl",
+      "lines": [
+        628,
+        632
+      ],
+      "node": "9999-ABEND-PROGRAM",
+      "projection_sha256": "b62541a42ecec0fb60399321f6bc0f2cdcdffd6fefb4172071a1cc994e27da3b",
+      "source_sha256": "5084bb8b0c9a0f0199f737487ae1863f12e43cabbdc459a62b6b67bedc683cc4"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "PC-06",
+    "claim": "The output retained both keys. Balance cents changed from 150000 to 152652 for the first key and stayed 250000 for the last.",
+    "claim_id": "661f3fd2fa0cd96314bb7552299582b2585fca180cb0f740d81c6668bb996d30",
+    "condition": "Two-account public input",
+    "entry": "STEP15",
+    "observation": {
+      "assertion": "Compare the two keyed balances in the reviewed before/after table; balance bytes [12,24), PIC S9(10)V99",
+      "attempt": 1,
+      "case": "PC-06",
+      "channel": "ACCTFILE",
+      "channel_sha256": "d8bd4b0d3f36906a229abbbd86c11058977dbaa7b2f3bf2f7da32a398ae821e5",
+      "expected_json_sha256": "160be53e146452839ef800ddade628dce3f036a44ceeb9bd2da2181b7414c5c1",
+      "input_digests": {
+        "ACCTFILE": "a6bb41e9f91afd7b6fbe3416ccf4765d47b91ab984ccd42029af35d443a51bbc",
+        "DISCGRP": "28b66c9a28289c2a7484a3d0c390ad353f00ebf1a2ff3f3d0426973b6e626d89",
+        "TCATBALF": "780f51ab01f5c18be090f7bc5666a380f3680b029e4d328cc1973641f4a6c4b4",
+        "XREFFILE": "fbfbd089c8d1d03cfb5eb3c6d00d9dd2f080baebe28d66e21725b7c28ce2c641"
+      },
+      "public_evidence_sha256": "91ca7ca140247a54236b91c5f44369a04e95991b33e3b6c3b4d369e22ef5a9a6",
+      "reference_run": 44405884762
+    },
+    "program": "INTCALC",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge": "a28ae01b1624164ec844",
+      "file": "spec/mainframe/public-source/CBACT04C.cbl",
+      "layout_node": "legacy:cobol-field:CVACT01Y:ACCT-CURR-BAL:7",
+      "layout_source_sha256": "81a08bad15af5664326a6f0af3650f570821c4857ffdec3a6a39f91f07dca728",
+      "lines": [
+        350,
+        371
+      ],
+      "node": "1050-UPDATE-ACCOUNT",
+      "projection_sha256": "b62541a42ecec0fb60399321f6bc0f2cdcdffd6fefb4172071a1cc994e27da3b",
+      "source_sha256": "5084bb8b0c9a0f0199f737487ae1863f12e43cabbdc459a62b6b67bedc683cc4"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W07",
+    "claim": "The 430-byte reject record contains ASCII 0100 at bytes [350,354).",
+    "claim_id": "bc884ceadcdf8eaa80bf310a861d9396e4d207a0ff3e87cbc7e054472d82bd6c",
+    "condition": "missing card",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "Length and exact four-byte slice",
+      "attempt": 1,
+      "bytes": 430,
+      "capture_member": "W07/first/after/DALYREJS.ascii.fb",
+      "case": "W07",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "8937ab184016a95b2e3589a00fb46ace4a94223b6b7d486d22597070a9689bcd",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "dc91d983c080533ec46daaf83750611a056f01aaa7dd806e90271d1aa22dfcff",
+      "reference_run": 46582508558,
+      "repeat_member": "W07/second/after/DALYREJS.ascii.fb"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "a78367b5089987c0ff4b56d36654ecd3f57068b7eac6692bf349ec8d86ff498e",
+      "file": "CBTRN02C.cbl",
+      "line": 385,
+      "node": "1500-A-LOOKUP-XREF",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W08",
+    "claim": "The 430-byte reject record contains ASCII 0101 at bytes [350,354).",
+    "claim_id": "c4888274e0b3a8d8bffb4ccdb1c3e5cfae72405b609588560e30f74e9378be62",
+    "condition": "missing account",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "Length and exact four-byte slice",
+      "attempt": 1,
+      "bytes": 430,
+      "capture_member": "W08/first/after/DALYREJS.ascii.fb",
+      "case": "W08",
+      "inputs": {
+        "ACCTFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "a7e2d52f9bea017c093a8de9345e575e3378470223edfc194865d997c4d1617d",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "a16016a3c74e5b40af02ae3686f0697cfd9740afd4e8da5e089a6734bdb1ffe5",
+      "reference_run": 46582508558,
+      "repeat_member": "W08/second/after/DALYREJS.ascii.fb"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "f5b7a04884a61f778058e986481339f9d5bb5754fb3b144913c7a15e8f785e86",
+      "file": "CBTRN02C.cbl",
+      "line": 397,
+      "node": "1500-B-LOOKUP-ACCT",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W10",
+    "claim": "The 430-byte reject record contains ASCII 0102 at bytes [350,354).",
+    "claim_id": "1ad86fea9ceabc31e7403242ef857fa506b19d5d72cb261b883a88f740c86ace",
+    "condition": "one cent over",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "Length and exact four-byte slice",
+      "attempt": 1,
+      "bytes": 430,
+      "capture_member": "W10/first/after/DALYREJS.ascii.fb",
+      "case": "W10",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "4583c319483e55fb8db75b4f946768c5cc1ba0569cdd6cfedb0ecbd57a348aaa",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "23ed3bcaf9f5a9df71346694360001da586378e38e5268673c83b32ad6da6b59",
+      "reference_run": 46582508558,
+      "repeat_member": "W10/second/after/DALYREJS.ascii.fb"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "cdd8983f79cae3ba60256fcef44bdfb8d049d40f561d1d6c8b24c5e4bcb3001b",
+      "file": "CBTRN02C.cbl",
+      "line": 410,
+      "node": "1500-B-LOOKUP-ACCT",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W12",
+    "claim": "The 430-byte reject record contains ASCII 0103 at bytes [350,354).",
+    "claim_id": "6c4f1daadf9aeb9d70ea6036f564272a486dd2c9a7475b19e26d5c56f31842d9",
+    "condition": "expired",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "Length and exact four-byte slice",
+      "attempt": 1,
+      "bytes": 430,
+      "capture_member": "W12/first/after/DALYREJS.ascii.fb",
+      "case": "W12",
+      "inputs": {
+        "ACCTFILE": "e13df470c3412cdf09a6919e68406f580755e141cafd00523dc0b6bf0ef9377f",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "a7e2d52f9bea017c093a8de9345e575e3378470223edfc194865d997c4d1617d",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "6332d41114f0971a6b2efcfe05827406dcaa4c4aa55273ace6a5dcd48411779f",
+      "reference_run": 46582508558,
+      "repeat_member": "W12/second/after/DALYREJS.ascii.fb"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "1ae8cfc854a4fedaa103f5e532c1bf7fcffe264b232053859c7e3b9ea3bd89b4",
+      "file": "CBTRN02C.cbl",
+      "line": 417,
+      "node": "1500-B-LOOKUP-ACCT",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W13",
+    "claim": "The 430-byte reject record contains ASCII 0103 at bytes [350,354).",
+    "claim_id": "aaff237e4ce63f5c6f3bfa9c55730d4821948f8ccb6ad96ccc999127c0818a52",
+    "condition": "expired and over",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "Length and exact four-byte slice",
+      "attempt": 1,
+      "bytes": 430,
+      "capture_member": "W13/first/after/DALYREJS.ascii.fb",
+      "case": "W13",
+      "inputs": {
+        "ACCTFILE": "e13df470c3412cdf09a6919e68406f580755e141cafd00523dc0b6bf0ef9377f",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "4583c319483e55fb8db75b4f946768c5cc1ba0569cdd6cfedb0ecbd57a348aaa",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "bdc66653d77bd3186dc989600032f5b328ad0a2f18b9d7aa879fc2461e69e92e",
+      "reference_run": 46582508558,
+      "repeat_member": "W13/second/after/DALYREJS.ascii.fb"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "1ae8cfc854a4fedaa103f5e532c1bf7fcffe264b232053859c7e3b9ea3bd89b4",
+      "file": "CBTRN02C.cbl",
+      "line": 417,
+      "node": "1500-B-LOOKUP-ACCT",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W15",
+    "claim": "stdout contains the complete LF-terminated line ERROR WRITING TO TRANSACTION FILE.",
+    "claim_id": "89e735f8eaa707f7cd75a98a75c3bf57848da6fef843defc42406a6cea81d189",
+    "condition": "duplicate ID",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "Exact line including LF",
+      "attempt": 1,
+      "bytes": 115,
+      "capture_member": "W15/first/stdout.bin",
+      "case": "W15",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "5016cd8ec54333c398d11183657cf0f1123c28d2899f994d51bc9723ffcfdfbe",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "ab2b0c7fa2819ba9209549da16df90b729dc0791f029dbb63f0c8807d78adea5",
+      "reference_run": 46582508558,
+      "repeat_member": "W15/second/stdout.bin"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "8b908077288b9ed8e4709a4ed6ab049d8fbfff6a08c2ba89658414ecf5d8fa2a",
+      "file": "CBTRN02C.cbl",
+      "line": 574,
+      "node": "2900-WRITE-TRANSACTION-FILE",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W15",
+    "claim": "The pinned runtime returned process exit 12.",
+    "claim_id": "dcc21a11d224b4f67ab7463e269a183c91e2beed9dc682452d16feef24f4a444",
+    "condition": "duplicate ID",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "JSON member returncode equals 12",
+      "attempt": 1,
+      "bytes": 1610,
+      "capture_member": "W15/first/observation.json",
+      "case": "W15",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "5016cd8ec54333c398d11183657cf0f1123c28d2899f994d51bc9723ffcfdfbe",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "6e041e1a13577b800312e4d81a0bd4f4558ee2b2938696b54bdf29f5e3dafea2",
+      "reference_run": 46582508558,
+      "repeat_member": "W15/second/observation.json"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "c69d525ba4f4be8620bc8207306050e08d19b15cefdca26d3f6b320f2841bca2",
+      "file": "CBTRN02C.cbl",
+      "line": 577,
+      "node": "2900-WRITE-TRANSACTION-FILE",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W16",
+    "claim": "stdout contains the complete LF-terminated line ERROR OPENING DALYTRAN.",
+    "claim_id": "16eed4574cfe598ca8d8269d42dc477a44e78a317f94760bf9dd39e4a09b1ac4",
+    "condition": "OPEN failure",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [
+        "DALYTRAN"
+      ],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "Exact line including LF",
+      "attempt": 1,
+      "bytes": 104,
+      "capture_member": "W16/first/stdout.bin",
+      "case": "W16",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "cce02858794a9f9e5891a17b609d7db8fb23d044278ac9d882b82900519a961d",
+      "reference_run": 46582508558,
+      "repeat_member": "W16/second/stdout.bin"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "a6426168d8b27ae5a771d0771be84fd0a2e15279b61a0372b6e7e6add0544999",
+      "file": "CBTRN02C.cbl",
+      "line": 247,
+      "node": "0000-DALYTRAN-OPEN",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W16",
+    "claim": "The pinned runtime returned process exit 12.",
+    "claim_id": "ad2801564f248ace3c196fe491d5408ed91a6472bfe1269858d774a79814ed47",
+    "condition": "OPEN failure",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [
+        "DALYTRAN"
+      ],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "JSON member returncode equals 12",
+      "attempt": 1,
+      "bytes": 1404,
+      "capture_member": "W16/first/observation.json",
+      "case": "W16",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "daef69f9a78fa1b767e1ed6c9d2b23f1fe13e72d955e4455da85d867c2f28c8e",
+      "reference_run": 46582508558,
+      "repeat_member": "W16/second/observation.json"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "961ef1b1b60251838df29fb8a3e01f6170f39870a47a8eee44f801c0c058ca3c",
+      "file": "CBTRN02C.cbl",
+      "line": 250,
+      "node": "0000-DALYTRAN-OPEN",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W02",
+    "claim": "The exported TRANFILE after-image contains one 350-byte record.",
+    "claim_id": "82ebe3adf7fa715b8d9485f64b7cbd19a8b1612f94981ff9af63af0f6f580f9a",
+    "condition": "clean posting",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "One 350-byte fixed record",
+      "attempt": 1,
+      "bytes": 350,
+      "capture_member": "W02/first/after/TRANFILE.ascii.fb",
+      "case": "W02",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "a7e2d52f9bea017c093a8de9345e575e3378470223edfc194865d997c4d1617d",
+        "TCATBALF": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "07083b397e557c318c0613d9e5dae5c05af0fb0c43e6dae8d76cf647e67c8704",
+      "reference_run": 46582508558,
+      "repeat_member": "W02/second/after/TRANFILE.ascii.fb"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "34a414b2007a1ba03bf95dac1301a61106cdd7b2469732419ec087e33e9febfe",
+      "file": "CBTRN02C.cbl",
+      "line": 564,
+      "node": "2900-WRITE-TRANSACTION-FILE",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "W15",
+    "claim": "The exported TRANFILE after-image contains one 350-byte record.",
+    "claim_id": "78ee1fc54096b74c1f7728b000256137cb6b2dedffed88fcb57bb6efe07cd42d",
+    "condition": "duplicate ID",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "One 350-byte fixed record",
+      "attempt": 1,
+      "bytes": 350,
+      "capture_member": "W15/first/after/TRANFILE.ascii.fb",
+      "case": "W15",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "5016cd8ec54333c398d11183657cf0f1123c28d2899f994d51bc9723ffcfdfbe",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "07083b397e557c318c0613d9e5dae5c05af0fb0c43e6dae8d76cf647e67c8704",
+      "reference_run": 46582508558,
+      "repeat_member": "W15/second/after/TRANFILE.ascii.fb"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "34a414b2007a1ba03bf95dac1301a61106cdd7b2469732419ec087e33e9febfe",
+      "file": "CBTRN02C.cbl",
+      "line": 564,
+      "node": "2900-WRITE-TRANSACTION-FILE",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "confirmed"
+  },
+  {
+    "case": "PC-06",
+    "claim": "Whether the physical VSAM write sequence matches z/OS.",
+    "claim_id": "7a022516e1c560708f1df613f1853fdb3f04f8d6285f7ec960b7af57915f1f06",
+    "condition": "Closest public evidence does not answer this question",
+    "entry": "STEP15",
+    "observation": {
+      "assertion": "Compare the two keyed balances in the reviewed before/after table; balance bytes [12,24), PIC S9(10)V99",
+      "attempt": 1,
+      "case": "PC-06",
+      "channel": "ACCTFILE",
+      "channel_sha256": "d8bd4b0d3f36906a229abbbd86c11058977dbaa7b2f3bf2f7da32a398ae821e5",
+      "expected_json_sha256": "160be53e146452839ef800ddade628dce3f036a44ceeb9bd2da2181b7414c5c1",
+      "input_digests": {
+        "ACCTFILE": "a6bb41e9f91afd7b6fbe3416ccf4765d47b91ab984ccd42029af35d443a51bbc",
+        "DISCGRP": "28b66c9a28289c2a7484a3d0c390ad353f00ebf1a2ff3f3d0426973b6e626d89",
+        "TCATBALF": "780f51ab01f5c18be090f7bc5666a380f3680b029e4d328cc1973641f4a6c4b4",
+        "XREFFILE": "fbfbd089c8d1d03cfb5eb3c6d00d9dd2f080baebe28d66e21725b7c28ce2c641"
+      },
+      "limitation": "Logical observations only",
+      "public_evidence_sha256": "91ca7ca140247a54236b91c5f44369a04e95991b33e3b6c3b4d369e22ef5a9a6",
+      "reference_run": 44405884762
+    },
+    "program": "INTCALC",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge": "a28ae01b1624164ec844",
+      "file": "spec/mainframe/public-source/CBACT04C.cbl",
+      "layout_node": "legacy:cobol-field:CVACT01Y:ACCT-CURR-BAL:7",
+      "layout_source_sha256": "81a08bad15af5664326a6f0af3650f570821c4857ffdec3a6a39f91f07dca728",
+      "lines": [
+        350,
+        371
+      ],
+      "node": "1050-UPDATE-ACCOUNT",
+      "projection_sha256": "b62541a42ecec0fb60399321f6bc0f2cdcdffd6fefb4172071a1cc994e27da3b",
+      "source_sha256": "5084bb8b0c9a0f0199f737487ae1863f12e43cabbdc459a62b6b67bedc683cc4"
+    },
+    "state": "unconfirmed"
+  },
+  {
+    "case": "W15",
+    "claim": "Behavior after an externally induced account-REWRITE invalid key.",
+    "claim_id": "4dcae3536c892aca9bccae090cb8f59a8e22ef4ad76dc7be6ce31e0c2aa1a165",
+    "condition": "Closest public evidence does not answer this question",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "JSON member returncode equals 12",
+      "attempt": 1,
+      "bytes": 1610,
+      "capture_member": "W15/first/observation.json",
+      "case": "W15",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "5016cd8ec54333c398d11183657cf0f1123c28d2899f994d51bc9723ffcfdfbe",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "limitation": "Excluded by the KF-005 domain decision. W15 exercises duplicate transaction WRITE.",
+      "member_sha256": "6e041e1a13577b800312e4d81a0bd4f4558ee2b2938696b54bdf29f5e3dafea2",
+      "reference_run": 46582508558,
+      "repeat_member": "W15/second/observation.json"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "934d9ee10e43889c2e79e6c2fcc168b5ceaa7609c065d8b42d1513f04e3ad1f5",
+      "file": "CBTRN02C.cbl",
+      "line": 554,
+      "node": "2800-UPDATE-ACCOUNT-REC",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "unconfirmed"
+  },
+  {
+    "case": "W15",
+    "claim": "The recorded stderr starts with TWIN-CEE3ABD=+0000000999 followed by LF.",
+    "claim_id": "8e3f0fadbdd5910558a5b7f1324b4caa1085c6ef99e0801905d92a37e9b33dbc",
+    "condition": "duplicate ID",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "Exact raw stream. A matching runtime-emitter graph anchor is missing.",
+      "attempt": 1,
+      "bytes": 423,
+      "capture_member": "W15/first/stderr.bin",
+      "case": "W15",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "DALYTRAN": "5016cd8ec54333c398d11183657cf0f1123c28d2899f994d51bc9723ffcfdfbe",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "1485433f80ceae4a0038f22fd135855f0352db3afd4dd24ebb6b3ecc12e586e8",
+      "reference_run": 46582508558,
+      "repeat_member": "W15/second/stderr.bin"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "c69d525ba4f4be8620bc8207306050e08d19b15cefdca26d3f6b320f2841bca2",
+      "file": "CBTRN02C.cbl",
+      "line": 577,
+      "node": "2900-WRITE-TRANSACTION-FILE",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "observed-only"
+  },
+  {
+    "case": "W16",
+    "claim": "The recorded stderr starts with TWIN-CEE3ABD=+0000000999 followed by LF.",
+    "claim_id": "a6cc698613a7a11ebaf9fa756403329b2ea65eee58efedbac4cbc2bce0af9df3",
+    "condition": "OPEN failure",
+    "entry": "STEP15",
+    "observation": {
+      "absent_inputs": [
+        "DALYTRAN"
+      ],
+      "archive_sha256": "8796fc2b2c88e9c5d8fcff810eb2732f24718d47066928708e778c63ddf2be99",
+      "assertion": "Exact raw stream. A matching runtime-emitter graph anchor is missing.",
+      "attempt": 1,
+      "bytes": 57,
+      "capture_member": "W16/first/stderr.bin",
+      "case": "W16",
+      "inputs": {
+        "ACCTFILE": "55c958d23d97d9bce9df0fb6f90e958ba18de9d6782148a891d4b31ef005a743",
+        "DALYREJS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "TCATBALF": "760e785084d14acab298051c996af99d10a386d775afb0b393a6f82bc8802f32",
+        "TRANFILE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "XREFFILE": "a0e86b5b741dbbc37b567b5c15145cc03fd3a4ace9e54cacfa44255ef5faf2dc"
+      },
+      "member_sha256": "caa274b2ccc906f55ab194a194fdd9ce7f2939be379b1a20aa2b325ae881131c",
+      "reference_run": 46582508558,
+      "repeat_member": "W16/second/stderr.bin"
+    },
+    "program": "POSTTRAN",
+    "scope": "pinned GnuCOBOL public reference",
+    "source": {
+      "edge_sha256": "961ef1b1b60251838df29fb8a3e01f6170f39870a47a8eee44f801c0c058ca3c",
+      "file": "CBTRN02C.cbl",
+      "line": 250,
+      "node": "0000-DALYTRAN-OPEN",
+      "projection_sha256": "0936b95b3c0f082a68409fc2f46684c0c735797ff82caecb2bd354ee396ce182",
+      "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f"
+    },
+    "state": "observed-only"
+  }
+]

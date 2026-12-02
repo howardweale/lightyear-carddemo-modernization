@@ -1,0 +1,352 @@
+[
+  {
+    "excerpt": "COPY CVTRA06Y.",
+    "file": "CBTRN02C.cbl",
+    "line": 102,
+    "object": "CVTRA06Y",
+    "relation": "copies",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "CBTRN02C",
+    "topic": "layout"
+  },
+  {
+    "excerpt": "COPY CVTRA05Y.",
+    "file": "CBTRN02C.cbl",
+    "line": 107,
+    "object": "CVTRA05Y",
+    "relation": "copies",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "CBTRN02C",
+    "topic": "layout"
+  },
+  {
+    "excerpt": "COPY CVACT03Y.",
+    "file": "CBTRN02C.cbl",
+    "line": 112,
+    "object": "CVACT03Y",
+    "relation": "copies",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "CBTRN02C",
+    "topic": "layout"
+  },
+  {
+    "excerpt": "COPY CVACT01Y.",
+    "file": "CBTRN02C.cbl",
+    "line": 121,
+    "object": "CVACT01Y",
+    "relation": "copies",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "CBTRN02C",
+    "topic": "layout"
+  },
+  {
+    "excerpt": "COPY CVTRA01Y.",
+    "file": "CBTRN02C.cbl",
+    "line": 126,
+    "object": "CVTRA01Y",
+    "relation": "copies",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "CBTRN02C",
+    "topic": "layout"
+  },
+  {
+    "excerpt": "DISPLAY 'ERROR OPENING DALYTRAN'",
+    "file": "CBTRN02C.cbl",
+    "line": 247,
+    "object": "ERROR OPENING DALYTRAN",
+    "relation": "display_literal",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "0000-DALYTRAN-OPEN",
+    "topic": "errors"
+  },
+  {
+    "excerpt": "PERFORM 9910-DISPLAY-IO-STATUS",
+    "file": "CBTRN02C.cbl",
+    "line": 249,
+    "object": "9910-DISPLAY-IO-STATUS",
+    "relation": "performs",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "0000-DALYTRAN-OPEN",
+    "topic": "errors"
+  },
+  {
+    "excerpt": "PERFORM 9999-ABEND-PROGRAM",
+    "file": "CBTRN02C.cbl",
+    "line": 250,
+    "object": "9999-ABEND-PROGRAM",
+    "relation": "performs",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "0000-DALYTRAN-OPEN",
+    "topic": "errors"
+  },
+  {
+    "excerpt": "READ XREF-FILE INTO CARD-XREF-RECORD",
+    "file": "CBTRN02C.cbl",
+    "line": 383,
+    "object": "XREF-FILE",
+    "relation": "read",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "1500-A-LOOKUP-XREF",
+    "topic": "validation"
+  },
+  {
+    "excerpt": "MOVE 100 TO WS-VALIDATION-FAIL-REASON",
+    "file": "CBTRN02C.cbl",
+    "line": 385,
+    "object": "100",
+    "relation": "sets_reason",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "1500-A-LOOKUP-XREF",
+    "topic": "validation"
+  },
+  {
+    "excerpt": "READ ACCOUNT-FILE INTO ACCOUNT-RECORD",
+    "file": "CBTRN02C.cbl",
+    "line": 395,
+    "object": "ACCOUNT-FILE",
+    "relation": "read",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "1500-B-LOOKUP-ACCT",
+    "topic": "validation"
+  },
+  {
+    "excerpt": "MOVE 101 TO WS-VALIDATION-FAIL-REASON",
+    "file": "CBTRN02C.cbl",
+    "line": 397,
+    "object": "101",
+    "relation": "sets_reason",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "1500-B-LOOKUP-ACCT",
+    "topic": "validation"
+  },
+  {
+    "excerpt": "MOVE 102 TO WS-VALIDATION-FAIL-REASON",
+    "file": "CBTRN02C.cbl",
+    "line": 410,
+    "object": "102",
+    "relation": "sets_reason",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "1500-B-LOOKUP-ACCT",
+    "topic": "validation"
+  },
+  {
+    "excerpt": "MOVE 103 TO WS-VALIDATION-FAIL-REASON",
+    "file": "CBTRN02C.cbl",
+    "line": 417,
+    "object": "103",
+    "relation": "sets_reason",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "1500-B-LOOKUP-ACCT",
+    "topic": "validation"
+  },
+  {
+    "excerpt": "PERFORM 2700-UPDATE-TCATBAL",
+    "file": "CBTRN02C.cbl",
+    "line": 440,
+    "object": "2700-UPDATE-TCATBAL",
+    "relation": "performs",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2000-POST-TRANSACTION",
+    "topic": "posting"
+  },
+  {
+    "excerpt": "PERFORM 2800-UPDATE-ACCOUNT-REC",
+    "file": "CBTRN02C.cbl",
+    "line": 441,
+    "object": "2800-UPDATE-ACCOUNT-REC",
+    "relation": "performs",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2000-POST-TRANSACTION",
+    "topic": "posting"
+  },
+  {
+    "excerpt": "PERFORM 2900-WRITE-TRANSACTION-FILE",
+    "file": "CBTRN02C.cbl",
+    "line": 442,
+    "object": "2900-WRITE-TRANSACTION-FILE",
+    "relation": "performs",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2000-POST-TRANSACTION",
+    "topic": "posting"
+  },
+  {
+    "excerpt": "WRITE FD-TRAN-CAT-BAL-RECORD FROM TRAN-CAT-BAL-RECORD",
+    "file": "CBTRN02C.cbl",
+    "line": 510,
+    "object": "FD-TRAN-CAT-BAL-RECORD",
+    "relation": "write",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2700-A-CREATE-TCATBAL-REC",
+    "topic": "posting"
+  },
+  {
+    "excerpt": "REWRITE FD-TRAN-CAT-BAL-RECORD FROM TRAN-CAT-BAL-RECORD",
+    "file": "CBTRN02C.cbl",
+    "line": 528,
+    "object": "FD-TRAN-CAT-BAL-RECORD",
+    "relation": "rewrite",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2700-B-UPDATE-TCATBAL-REC",
+    "topic": "posting"
+  },
+  {
+    "excerpt": "REWRITE FD-ACCTFILE-REC FROM  ACCOUNT-RECORD",
+    "file": "CBTRN02C.cbl",
+    "line": 554,
+    "object": "FD-ACCTFILE-REC",
+    "relation": "rewrite",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2800-UPDATE-ACCOUNT-REC",
+    "topic": "posting"
+  },
+  {
+    "excerpt": "WRITE FD-TRANFILE-REC FROM TRAN-RECORD",
+    "file": "CBTRN02C.cbl",
+    "line": 564,
+    "object": "FD-TRANFILE-REC",
+    "relation": "write",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2900-WRITE-TRANSACTION-FILE",
+    "topic": "posting"
+  },
+  {
+    "excerpt": "DISPLAY 'ERROR WRITING TO TRANSACTION FILE'",
+    "file": "CBTRN02C.cbl",
+    "line": 574,
+    "object": "ERROR WRITING TO TRANSACTION FILE",
+    "relation": "display_literal",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2900-WRITE-TRANSACTION-FILE",
+    "topic": "errors"
+  },
+  {
+    "excerpt": "PERFORM 9910-DISPLAY-IO-STATUS",
+    "file": "CBTRN02C.cbl",
+    "line": 576,
+    "object": "9910-DISPLAY-IO-STATUS",
+    "relation": "performs",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2900-WRITE-TRANSACTION-FILE",
+    "topic": "errors"
+  },
+  {
+    "excerpt": "PERFORM 9999-ABEND-PROGRAM",
+    "file": "CBTRN02C.cbl",
+    "line": 577,
+    "object": "9999-ABEND-PROGRAM",
+    "relation": "performs",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "2900-WRITE-TRANSACTION-FILE",
+    "topic": "errors"
+  },
+  {
+    "excerpt": "DISPLAY 'ABENDING PROGRAM'",
+    "file": "CBTRN02C.cbl",
+    "line": 708,
+    "object": "ABENDING PROGRAM",
+    "relation": "display_literal",
+    "source_sha256": "708f3cadc555acab63f11e2f3238f5372ac7180e6b01197bf960d96bf0d2e83f",
+    "subject": "9999-ABEND-PROGRAM",
+    "topic": "errors"
+  },
+  {
+    "excerpt": "//STEP15 EXEC PGM=CBTRN02C",
+    "file": "POSTTRAN.jcl",
+    "line": 23,
+    "object": "CBTRN02C",
+    "relation": "executes",
+    "source_sha256": "ecff62c691e6ce101de08690e72ec065bc98bd845744ddf914899097d37c9191",
+    "subject": "POSTTRAN.STEP15",
+    "topic": "step"
+  },
+  {
+    "excerpt": "//TRANFILE DD DISP=SHR,",
+    "file": "POSTTRAN.jcl",
+    "line": 28,
+    "object": "TRANFILE",
+    "relation": "allocates",
+    "source_sha256": "ecff62c691e6ce101de08690e72ec065bc98bd845744ddf914899097d37c9191",
+    "subject": "POSTTRAN.STEP15",
+    "topic": "step"
+  },
+  {
+    "excerpt": "//DALYTRAN DD DISP=SHR,",
+    "file": "POSTTRAN.jcl",
+    "line": 30,
+    "object": "DALYTRAN",
+    "relation": "allocates",
+    "source_sha256": "ecff62c691e6ce101de08690e72ec065bc98bd845744ddf914899097d37c9191",
+    "subject": "POSTTRAN.STEP15",
+    "topic": "step"
+  },
+  {
+    "excerpt": "//XREFFILE DD DISP=SHR,",
+    "file": "POSTTRAN.jcl",
+    "line": 32,
+    "object": "XREFFILE",
+    "relation": "allocates",
+    "source_sha256": "ecff62c691e6ce101de08690e72ec065bc98bd845744ddf914899097d37c9191",
+    "subject": "POSTTRAN.STEP15",
+    "topic": "step"
+  },
+  {
+    "excerpt": "//DALYREJS DD DISP=(NEW,CATLG,DELETE),",
+    "file": "POSTTRAN.jcl",
+    "line": 34,
+    "object": "DALYREJS",
+    "relation": "allocates",
+    "source_sha256": "ecff62c691e6ce101de08690e72ec065bc98bd845744ddf914899097d37c9191",
+    "subject": "POSTTRAN.STEP15",
+    "topic": "step"
+  },
+  {
+    "excerpt": "//ACCTFILE DD DISP=SHR,",
+    "file": "POSTTRAN.jcl",
+    "line": 39,
+    "object": "ACCTFILE",
+    "relation": "allocates",
+    "source_sha256": "ecff62c691e6ce101de08690e72ec065bc98bd845744ddf914899097d37c9191",
+    "subject": "POSTTRAN.STEP15",
+    "topic": "step"
+  },
+  {
+    "excerpt": "//TCATBALF DD DISP=SHR,",
+    "file": "POSTTRAN.jcl",
+    "line": 41,
+    "object": "TCATBALF",
+    "relation": "allocates",
+    "source_sha256": "ecff62c691e6ce101de08690e72ec065bc98bd845744ddf914899097d37c9191",
+    "subject": "POSTTRAN.STEP15",
+    "topic": "step"
+  },
+  {
+    "excerpt": "05  DALYTRAN-AMT                            PIC S9(09)V99.",
+    "file": "CVTRA06Y.cpy",
+    "line": 10,
+    "object": "S9(09)V99",
+    "relation": "declares_pic",
+    "source_sha256": "c5c69f1b86c5a10156d3c5881d7cf387e6b925aae32825360f85bf4056a554a1",
+    "subject": "CVTRA06Y.DALYTRAN-AMT",
+    "topic": "layout"
+  },
+  {
+    "excerpt": "05  ACCT-CURR-BAL                     PIC S9(10)V99.",
+    "file": "CVACT01Y.cpy",
+    "line": 7,
+    "object": "S9(10)V99",
+    "relation": "declares_pic",
+    "source_sha256": "81a08bad15af5664326a6f0af3650f570821c4857ffdec3a6a39f91f07dca728",
+    "subject": "CVACT01Y.ACCT-CURR-BAL",
+    "topic": "layout"
+  },
+  {
+    "excerpt": "05  ACCT-CREDIT-LIMIT                 PIC S9(10)V99.",
+    "file": "CVACT01Y.cpy",
+    "line": 8,
+    "object": "S9(10)V99",
+    "relation": "declares_pic",
+    "source_sha256": "81a08bad15af5664326a6f0af3650f570821c4857ffdec3a6a39f91f07dca728",
+    "subject": "CVACT01Y.ACCT-CREDIT-LIMIT",
+    "topic": "layout"
+  }
+]

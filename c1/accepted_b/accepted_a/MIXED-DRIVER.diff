@@ -1,0 +1,71 @@
+--- reference/drill.py
++++ mixed_drill.py
+@@ -8,8 +8,10 @@
+ import time
+ from pathlib import Path
+ 
+-from stores import (CUTS, JOBS, LANES, accept_result, advance, connect, delivery, digest, fence,
+-                    initialize, invoice_for, lookup_supported, recovery_lookup, reserve_batch, state_of)
++from reference.stores import (CUTS, JOBS, LANES, connect, delivery, digest, invoice_for,
++                              lookup_supported, recovery_lookup)
++from pg_control import accept_result, advance, fence, reserve_batch, session, state_of, worker_role
++from mixed_setup import initialize_mixed
+ 
+ 
+ def write_json(path, obj):
+@@ -21,7 +23,7 @@
+ 
+ 
+ def scheduler(pipe, root, crash):
+-    db = connect(root, "control")
++    db = session("a_scheduler")
+     try:
+         while pipe.recv() == "next":
+             batch = reserve_batch(db)
+@@ -35,7 +37,7 @@
+ 
+ 
+ def worker(pipe, root):
+-    ctl = connect(root, "control")
++    ctl = None
+     remote = connect(root, "endpoint")
+     try:
+         while True:
+@@ -43,6 +45,11 @@
+             if task is None:
+                 break
+             j, gen, cut = task
++            role = worker_role(j)
++            if ctl is None or ctl.info.user != role:
++                if ctl is not None:
++                    ctl.close()
++                ctl = session(role)
+             current, state, sid = state_of(ctl, j)
+             if current != gen:
+                 raise ValueError("stale assignment")
+@@ -78,7 +85,8 @@
+                 state = accept_result(ctl, j, gen, sid, digest(f"fixture-result/{sid}/5"))
+             pipe.send(("finished", j, gen, state))
+     finally:
+-        ctl.close()
++        if ctl is not None:
++            ctl.close()
+         remote.close()
+ 
+ 
+@@ -130,13 +138,13 @@
+     if sys.platform != "linux":
+         raise ValueError("Linux SIGKILL required")
+     root.mkdir(mode=0o700)  # Fresh directory only; preserve partial and completed runs.
+-    initialize(root, seed)
++    initialize_mixed(root, seed)
+     ordered = sorted(range(JOBS), key=lambda j: digest(f"order/{seed}/{j}"))
+     schedule = {ordered[w * LANES + i]: cut for w, cut in enumerate(CUTS)
+                 for i in range(10)}
+     unknown = ordered[2 * LANES] if negative else None
+     write_json(root / "schedule.json", {"seed": seed, "cuts": schedule, "unknown": unknown})
+-    ctl = connect(root, "control")
++    ctl = session("a_scheduler")
+     remote = connect(root, "endpoint")
+     if unknown is not None:
+         remote.execute("INSERT INTO unavailable VALUES(?)", (unknown,))

@@ -1,0 +1,65 @@
+--- accepted_a/mixed_drill.py
++++ dual_drill.py
+@@ -8,10 +8,10 @@
+ import time
+ from pathlib import Path
+ 
+-from reference.stores import (CUTS, JOBS, LANES, connect, delivery, digest, invoice_for,
+-                              lookup_supported, recovery_lookup)
++from reference.stores import CUTS, JOBS, LANES, digest
++from endpoint import (delivery, initialize, invoice_for, lookup_supported, recovery_lookup,
++                      session as endpoint_session)
+ from pg_control import accept_result, advance, fence, reserve_batch, session, state_of, worker_role
+-from mixed_setup import initialize_mixed
+ 
+ 
+ def write_json(path, obj):
+@@ -38,7 +38,7 @@
+ 
+ def worker(pipe, root):
+     ctl = None
+-    remote = connect(root, "endpoint")
++    remote = None
+     try:
+         while True:
+             task = pipe.recv()
+@@ -50,6 +50,9 @@
+                 if ctl is not None:
+                     ctl.close()
+                 ctl = session(role)
++                if remote is not None:
++                    remote.close()
++                remote = endpoint_session(f"b_t{j//500}")
+             current, state, sid = state_of(ctl, j)
+             if current != gen:
+                 raise ValueError("stale assignment")
+@@ -87,7 +90,8 @@
+     finally:
+         if ctl is not None:
+             ctl.close()
+-        remote.close()
++        if remote is not None:
++            remote.close()
+ 
+ 
+ class Child:
+@@ -138,16 +142,16 @@
+     if sys.platform != "linux":
+         raise ValueError("Linux SIGKILL required")
+     root.mkdir(mode=0o700)  # Fresh directory only; preserve partial and completed runs.
+-    initialize_mixed(root, seed)
++    initialize(root, seed)
+     ordered = sorted(range(JOBS), key=lambda j: digest(f"order/{seed}/{j}"))
+     schedule = {ordered[w * LANES + i]: cut for w, cut in enumerate(CUTS)
+                 for i in range(10)}
+     unknown = ordered[2 * LANES] if negative else None
+     write_json(root / "schedule.json", {"seed": seed, "cuts": schedule, "unknown": unknown})
+     ctl = session("a_scheduler")
+-    remote = connect(root, "endpoint")
++    remote = endpoint_session("b_coordinator")
+     if unknown is not None:
+-        remote.execute("INSERT INTO unavailable VALUES(?)", (unknown,))
++        remote.execute("INSERT INTO unavailable VALUES(%s)", (unknown,))
+     children = []
+     started = time.monotonic()
+     deadline = started + 1200

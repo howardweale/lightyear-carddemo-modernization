@@ -1,0 +1,112 @@
+{
+  "accepted_plan": "5c761d56bc1c71c0390b6ef51b8114741a3afd1bd878028bb45e43ffb089122d",
+  "files": [
+    {
+      "bytes": 3594,
+      "name": "ci-review.sh",
+      "sha256": "2ecac8e889801f0d0c46e599bcd8f862f95040dc0efd820b75b9193b8c08f3d1"
+    },
+    {
+      "bytes": 3265,
+      "name": "control.sql",
+      "sha256": "1d439f705a6eeac9535ed816907ad0872289b4e7e8b57c0cb03243780a713446"
+    },
+    {
+      "bytes": 3819,
+      "name": "evidence.py",
+      "sha256": "71778de07595d3ff6d3f7b58567ae5e314383356715a18587903fc85548a8af7"
+    },
+    {
+      "bytes": 2545,
+      "name": "MIXED-DRIVER.diff",
+      "sha256": "7b5c8cc7a1c8af2943f9fe1189fc8bb2af0a8a6fe2e296d28887c17e7f7023ce"
+    },
+    {
+      "bytes": 9238,
+      "name": "mixed_drill.py",
+      "sha256": "8bd7d8418612a7c5df67c64602a1d62eef241fc7409ce55e187caa5e2a568002"
+    },
+    {
+      "bytes": 765,
+      "name": "mixed_setup.py",
+      "sha256": "70552339ffa0bb0ba080660ef619680f398ad9a4eada880c299020c17713471a"
+    },
+    {
+      "bytes": 6492,
+      "name": "pg_control.py",
+      "sha256": "232fe3b19b6bc7a658e676e418d6bd484959059405d3bab43304f3d3aad7c908"
+    },
+    {
+      "bytes": 1015,
+      "name": "PINS.json",
+      "sha256": "edb786ae277ffada13c523c0b805c666c336b9b231a940bed7f21adfaafc0b78"
+    },
+    {
+      "bytes": 0,
+      "name": "reference/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 7435,
+      "name": "reference/check.py",
+      "sha256": "7eb97661c1c505af83cefb6ee0653cf916af25d7f2aa4179b21e924dae06c9e3"
+    },
+    {
+      "bytes": 8940,
+      "name": "reference/drill.py",
+      "sha256": "bd638b74495c79b6ea4402273a48a87ee0251b3f31d827b47b80149bdc6f028a"
+    },
+    {
+      "bytes": 7297,
+      "name": "reference/stores.py",
+      "sha256": "d2a10e5b01683419332a0fba99e7b91c12c700dfb38fe0399e223e05b0aafd0c"
+    },
+    {
+      "bytes": 498,
+      "name": "REFERENCE.json",
+      "sha256": "a573c71e485440f01406ed3579f1dd700342fe452ec6ca9a974a85fd066fa008"
+    },
+    {
+      "bytes": 5240,
+      "name": "replay.py",
+      "sha256": "1956bfa5f06bc70c237fbdf2bfbae464ad1abf0016ce9c237d19b6b926b9c1df"
+    },
+    {
+      "bytes": 302,
+      "name": "requirements.lock",
+      "sha256": "745e7602b889e0b130600b0f9a2304e922dc1f5fc034742eaf468ad69c782648"
+    },
+    {
+      "bytes": 6510,
+      "name": "REVIEW.md",
+      "sha256": "5d734748cfa979b35bf47da5414be82dc20d4dd0e958a3b043eb7e3b001714d3"
+    },
+    {
+      "bytes": 1877,
+      "name": "run_increment.py",
+      "sha256": "3a2325c44e6f295d4fdfcf601c94d999e65d1382bfeefeb098e10132e2f48d3a"
+    },
+    {
+      "bytes": 856,
+      "name": "sqlite_control.sql",
+      "sha256": "e72fb28bd0d1eea6499bdfe07780b66b68b031cde03c6b85340deec15f84d83e"
+    },
+    {
+      "bytes": 396,
+      "name": "sqlite_endpoint.sql",
+      "sha256": "53a45cf0a143713cb03da6eb53d906b9818fc8c17911e0ddca2999952ba62968"
+    },
+    {
+      "bytes": 1146,
+      "name": "STATIC-VALIDATION.txt",
+      "sha256": "0e21858910c9962a88e1fa3cff8f860d3aea791c999de969a51a067f656259fa"
+    },
+    {
+      "bytes": 4360,
+      "name": "test_control.py",
+      "sha256": "4615b102b610da285b0287082e1b9101d3458ecf6dd2ab0dde5d0f1337d2ad66"
+    }
+  ],
+  "packet": "orchestrator-postgres-increment-a-20261201-r1",
+  "status": "local-code-review"
+}

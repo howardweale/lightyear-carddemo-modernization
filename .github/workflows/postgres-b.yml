@@ -1,0 +1,81 @@
+name: Increment B PostgreSQL 17.12 parity
+on:
+  push:
+    branches: [codex/orchestrator-pg17-increment-b-ci-20261201]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  parity:
+    if: github.repository == 'howardweale/lightyear-carddemo-modernization' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the accepted source packet
+        working-directory: increment-b
+        run: |
+          set -euo pipefail
+          echo '5da8aaf812a9b9dfcbecb5eb7e2fc0a9334781ef3a4ae3fda7a061c30f4c9247  MANIFEST.json' | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          python3.12 -c 'import sys; assert sys.version_info[:2] == (3, 12)'
+      - name: Stage the original archived SQLite evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base='repos/howardweale/lightyear-carddemo-modernization/actions/artifacts/15560677173'
+          gh api "$base" > sqlite-metadata.json
+          jq -e '.id == 15560677173 and .name == "public-kill-evidence" and .size_in_bytes == 1338359 and .expired == false and .digest == "sha256:fb074ef6d475d75bcf947b49a31748dfc9ca3f05512a0a610d9fb44e62c856c6" and .workflow_run.id == 46790379339 and .workflow_run.head_sha == "9e3821aab373247a369be71e37d3cd97cb2ae94a"' sqlite-metadata.json
+          gh api "$base/zip" > public-kill-evidence.zip
+          echo 'fb074ef6d475d75bcf947b49a31748dfc9ca3f05512a0a610d9fb44e62c856c6  public-kill-evidence.zip' | sha256sum -c -
+          test "$(stat -c '%s' public-kill-evidence.zip)" = 1338359
+      - name: Stage the three hash-locked wheels and pull the pinned amd64 image
+        working-directory: increment-b
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/wheels"
+          python3.12 -m pip --isolated --disable-pip-version-check download --index-url https://pypi.org/simple --no-cache-dir --no-deps --only-binary=:all: --require-hashes -r accepted_a/requirements.lock -d "$RUNNER_TEMP/wheels"
+          count=$(find "$RUNNER_TEMP/wheels" -maxdepth 1 -type f -name '*.whl' | wc -l)
+          test "$count" -eq 3
+          sha256sum "$RUNNER_TEMP"/wheels/*.whl
+          image='docker.io/library/postgres@sha256:c7a16500f728a9c09731e772f228ee7a29615585e8019772f05b620522f62d03'
+          test "$(jq -r .image accepted_a/PINS.json)" = "$image"
+          docker pull --platform linux/amd64 "$image"
+      - name: Run the unchanged increment B entry point
+        working-directory: increment-b
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash review-dual.sh "$RUNNER_TEMP/public-kill-evidence.zip" "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/pg-b"
+      - name: Collect both dual-database reconciliations
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pg-b"
+          for variant in normal ambiguous; do
+            cell="dual-$variant"
+            for leaf in control-dump.sql endpoint-dump.sql "$variant/control.sqlite" "$variant/endpoint.sqlite" "$variant/schedule.json" "$variant/observations.json"; do
+              test -s "$cell/$leaf"
+            done
+            printf '%s ' "$cell"
+            jq -ce '.' "$cell/result.json"
+          done
+      - name: Preserve public readbacks and partial diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-pg17-increment-b
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/sqlite-metadata.json
+            ${{ runner.temp }}/pg-b/versions.txt
+            ${{ runner.temp }}/pg-b/image-digests.json
+            ${{ runner.temp }}/pg-b/partial-*
+            ${{ runner.temp }}/pg-b/*/result.json
+            ${{ runner.temp }}/pg-b/*/control-dump.sql
+            ${{ runner.temp }}/pg-b/*/endpoint-dump.sql
+            ${{ runner.temp }}/pg-b/dual-normal/normal/
+            ${{ runner.temp }}/pg-b/dual-ambiguous/ambiguous/

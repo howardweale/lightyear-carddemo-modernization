@@ -1,0 +1,9 @@
+Local static checks and read-only input inspection
+- 11 Python sources compiled in memory with CPython 3.12.14; bytecode not written.
+- pyflakes 3.4.0: 11 Python sources, exit 0, no diagnostics.
+- Git Bash -n ci-review.sh: exit 0 (parse only).
+- 3 reference Python files matched the reviewed r1 manifest and local originals; both SQLite schema files matched the original literal schemas.
+- AST comparison: Child, write_json and expect are identical to the frozen driver. The complete mixed-driver diff is included.
+- Official public registry: joined linux/amd64 descriptor to child manifest by length and SHA-256, then config descriptor to config bytes; read image version. Public PyPI metadata verified the wheel pins. No installation or image execution.
+- Retained reference archive SHA-256 checked before read-only SQL inspection on disposable copies with their WAL/SHM companions. Each archived variant contains 20 batches of 50 reservation entries. Reference event/snapshot counts and independent logical row digests are in REFERENCE.json.
+- Runtime tests, PostgreSQL SQL execution, service start, CI, and performance measurements: not run.

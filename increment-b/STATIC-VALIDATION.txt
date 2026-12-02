@@ -1,0 +1,7 @@
+CPython syntax compilation in memory and pyflakes 3.4.0: 16 Python sources, exit 0; no diagnostics.
+Git Bash -n: review-dual.sh parsed, exit 0; script not invoked.
+Accepted A packet: all 23 files matched originals; A manifest SHA-256 5bbec5a47db920f37b9427804d1555364b6f5b6a9a8c984893e53732c5fe7870.
+AST equality: scheduler, Child supervisor class, expect and write_json unchanged; all five worker barrier arguments match A.
+Same pinned image in review-dual.sh. Dual worker/supervisor have no SQLite endpoint connection.
+Native endpoint logical hashes computed separately from authenticated source ZIP copies using read-only SQL and checked row counts.
+PostgreSQL execution, runtime tests, CI, sends and spend: none.

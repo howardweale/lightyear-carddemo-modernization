@@ -1,5 +1,13 @@
 # Changelog
 
+## Milestone update · 1–2 December 2026
+
+- **Website.** Website PR #6 merged on 2 December. Its reviewed head was `de64728f`. GitHub Pages deployed merge commit `ad2727a5` to lightyr.ai. [Website PR #6](https://github.com/howardweale/lightyear-website/pull/6)
+- **Orchestrator.** The reviewer accepted close-out appendix r3 (SHA-256 `cc8ad8e7e10d9c8f92529f05dee1bc41c1380b02db87064b53cf70f4baf1e4ce`) as the final record of the synthetic crash and failover drills. Revision 2 is retained as history.
+- **POSTTRAN public reference.** The reviewer found zero discrepancies across the 16 public witnesses, including all 238 pairs of output files from two clean runs. Oracle promotion remains provisional. The operator reported a Part A PASS, but the required reproduction receipts were not retained. Their absence leaves the operator-machine comparison unverified. There is no evidence of a build mismatch. Howard approved build-only rerun sheet r2. The rerun is pending.
+- **Sample signing.** The reviewer approved the sample adapter r1, authority r2, Tower signing r1 and trust-refresh r1. The attended signing session for the 16 public decisions is scheduled for 3 December.
+- **Funding.** The paired POSTTRAN graph-on and graph-off funding proposal has not been submitted.
+
 ## Unreleased — MS #73 Run history and action activity
 
 - Add a permanent run index and operator-invoked 396-day journal retention with

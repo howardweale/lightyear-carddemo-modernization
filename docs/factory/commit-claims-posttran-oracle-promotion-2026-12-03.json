@@ -1,0 +1,38 @@
+{
+  "schema": "record-commit-claims/1",
+  "policy_start": "2026-10-17",
+  "claims": [
+    {
+      "record": "docs/factory/decisions/2026-12-03-posttran-oracle-promotion/DECISION.json",
+      "reference": "0e307f482ec6cf49bdf96e492ef6819dbf9c3fb7",
+      "commit": "0e307f482ec6cf49bdf96e492ef6819dbf9c3fb7",
+      "role": "source",
+      "source_path": ".ci/posttran-domain/DOMAIN-POLICY.json",
+      "source_sha256": "f9272e013b0c3d792bf371f3675abd53fef583f87c134e472f8b37dfe78ac992"
+    },
+    {
+      "record": "docs/factory/decisions/2026-12-03-posttran-oracle-promotion/DECISION.json",
+      "reference": "e2dcf33c294b8517eedcdf7d920c8ec466d8a166",
+      "commit": "e2dcf33c294b8517eedcdf7d920c8ec466d8a166",
+      "role": "source",
+      "source_path": "tools/legacy_twin/reproducible_build.py",
+      "source_sha256": "bf70d495ffb197aeedf5f1b691284f35e7286e639a323820b0da1f653969e9bf"
+    },
+    {
+      "record": "docs/factory/decisions/2026-12-03-posttran-oracle-promotion/DECISION.md",
+      "reference": "0e307f482ec6cf49bdf96e492ef6819dbf9c3fb7",
+      "commit": "0e307f482ec6cf49bdf96e492ef6819dbf9c3fb7",
+      "role": "source",
+      "source_path": ".ci/posttran-domain/DOMAIN-POLICY.json",
+      "source_sha256": "f9272e013b0c3d792bf371f3675abd53fef583f87c134e472f8b37dfe78ac992"
+    },
+    {
+      "record": "docs/factory/decisions/2026-12-03-posttran-oracle-promotion/DECISION.md",
+      "reference": "e2dcf33c294b8517eedcdf7d920c8ec466d8a166",
+      "commit": "e2dcf33c294b8517eedcdf7d920c8ec466d8a166",
+      "role": "source",
+      "source_path": "tools/legacy_twin/reproducible_build.py",
+      "source_sha256": "bf70d495ffb197aeedf5f1b691284f35e7286e639a323820b0da1f653969e9bf"
+    }
+  ]
+}

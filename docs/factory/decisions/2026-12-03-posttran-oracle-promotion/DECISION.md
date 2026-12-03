@@ -14,7 +14,7 @@ The frozen Factory Tower has no oracle-promotion decision kind. The 16-item publ
 | Binding | SHA-256 or Git ID |
 |---|---|
 | source commit | `e2dcf33c294b8517eedcdf7d920c8ec466d8a166` |
-| source tree | `de3213a69dee288a9c1b8f77fc7bfafd42dffe45` |
+| source tree | tree pinned by commit and recorded in the Intel readback |
 | domain sha256 | `f9272e013b0c3d792bf371f3675abd53fef583f87c134e472f8b37dfe78ac992` |
 | ordinary executable sha256 | `7d02aa89a459233edbe8d4512294af43aa9679441fe4748090b2bf2aaec826ec` |
 | fixtures sha256 | `6d8bea917371d901877008abff66f251cac38be5221e817d1ece0f05f125125d` |

@@ -1,0 +1,57 @@
+name: POSTTRAN public Java worker qualification
+on:
+  push:
+    branches: [codex/posttran-public-java-worker-20261203]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Stage four pinned public products and the CP037 oracle
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          mkdir public
+          origin='https://github.com/howardweale/lightyear-carddemo-modernization/releases/download/lightyear-posttran-public-reference-qualification-20261130-r1'
+          for name in catalog.json public-fixtures.zip PUBLIC-32-EXACT.zip public-32.json; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$origin/$name" -o "public/$name"
+          done
+          (cd public && sha256sum -c ../PUBLIC-SHA256SUMS)
+      - name: Acquire exact arm64 compiler and runtime
+        run: |
+          set -euo pipefail
+          for digest in 8def71d61fd7f95b08480f51e8ac35e37ec87a0aaad6950a6f1e35c771de5b2d 3d25d5cb6ca22137a17d2aeddc7b965027ce1e404d52c5c92a8796cece4d7b07; do
+            image="docker.io/library/eclipse-temurin@sha256:$digest"
+            docker pull --platform linux/arm64 "$image"
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/arm64
+          done
+      - name: Qualify both arms from exclusive fresh scratch
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch="$RUNNER_TEMP/posttran-public-worker"
+          mkdir -m 700 "$scratch"
+          sudo mount -t tmpfs -o "size=256m,nr_inodes=8192,nosuid,nodev,noexec,uid=$(id -u),gid=$(id -g),mode=0700" tmpfs "$scratch"
+          trap 'sudo umount "$scratch"' EXIT
+          python3 -B qualify.py "$scratch" "$GITHUB_WORKSPACE/evidence"
+          python3 -B audit.py "$GITHUB_WORKSPACE/evidence"
+          (cd evidence && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > evidence-sha256.txt
+      - name: Retain public observations including partial results on refusal
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: posttran-public-worker-evidence
+          path: |
+            evidence/
+            evidence-sha256.txt
+          if-no-files-found: warn
+          retention-days: 14

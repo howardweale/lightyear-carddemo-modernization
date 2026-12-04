@@ -855,6 +855,8 @@ unavailable. Session uses POST; reads use GET and the four write routes use POST
 - `/api/tower/item`
 - `/api/tower/knowledge`
 - `/api/tower/logout`
+- `/api/tower/posttran-close-capability` (GET) returns the export schema for an eligible Factory campaign authorizer. Other eligible readers receive an empty object.
+- `/api/tower/close-posttran-proof` (POST) checks the human campaign-authorizer role before reading the selection. It closes the Factory session and returns the spend and backfill proofs bound to the closing journal head.
 - `/api/tower/program`
 - `/api/tower/programs`
 - `/api/tower/proof`

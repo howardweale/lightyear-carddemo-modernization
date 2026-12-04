@@ -6,6 +6,9 @@ on:
       - 'tools/posttran_pair/**'
       - 'src/lightyear_control_tower/posttran_receipt_export.py'
       - '.github/workflows/posttran-pair-pair-review.yml'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'branch' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:

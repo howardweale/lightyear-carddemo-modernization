@@ -4,7 +4,7 @@ import json
 from tools.posttran_pair.protocol import HEX, require, sha
 from tools.posttran_pair.isolation import admit_lineage, admit_static
 
-EXCLUSIONS = "158dca76cd0c31f42a35a26142414b67475051f316c475784a22cc65b2260592"
+EXCLUSIONS = "0a176ab2d79c157aa373c2d5321860ac1869dd9ddc2000fbf8fbd599bb1d27e5"
 
 
 def exclusions():

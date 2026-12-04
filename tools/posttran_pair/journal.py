@@ -8,7 +8,7 @@ import warnings
 
 from tools.posttran_pair.protocol import ACTIONS, HEX, canonical, check_decision, require, sha
 
-SEQUENCES = {"intel": ("custody", "generate"), "publication": ("publish",),
+SEQUENCES = {"intel-key-test": ("custody", "key-test", "generate"), "intel": ("custody", "generate"), "publication": ("publish",),
              "mac-check": ("offline-check",), "arm": ("issue-seal-preflight","launch")}
 
 

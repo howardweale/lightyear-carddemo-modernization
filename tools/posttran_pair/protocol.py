@@ -12,7 +12,7 @@ import stat
 FUNDING = "709033314016385aa1373eb7003d15b19dff55bc70d92ba7de47d541735783c1"
 FREEZE = "305fa405208a0569b9cb52ef602f562a5b3e5c84a3e5f06e117549b1ae303eb2"
 HEX = re.compile("[a-f0-9]{64}")
-ACTIONS = {"custody", "generate", "publish", "offline-check", "issue-seal-preflight", "launch"}
+ACTIONS = {"key-test", "custody", "generate", "publish", "offline-check", "issue-seal-preflight", "launch"}
 CAPS = (112000, 128000) + (224000, 240000) * 5
 
 
@@ -70,6 +70,7 @@ def check_decision(row, expected_action, now):
     paid = expected_action in {"issue-seal-preflight", "launch"}
     require(row["arm"] in (("graph-on", "graph-off") if paid else ("none",)), "decision-arm")
     mandatory = {
+        "key-test": {"challenge","marker","designation","lock","custody"},
         "custody": {"kit","profile","lock"}, "generate": {"kit","lock","profile","custody","proposal","host","recipient"},
         "publish": {"asset","completion","destination"}, "offline-check": {"dummy","kit","sandbox"},
         "issue-seal-preflight": {"asset","publication","binding","intent","approval","proofs","order"},

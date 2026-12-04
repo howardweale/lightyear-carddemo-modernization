@@ -3,7 +3,7 @@ import argparse
 import sys
 
 PUBLIC_CODES = frozenset("""
-ACCTFILE-closure ACCTFILE-pin TCATBALF-closure TCATBALF-pin TRANFILE-closure TRANFILE-pin
+windows-record libraries sandbox key-test key-mount key-removal ACCTFILE-closure ACCTFILE-pin TCATBALF-closure TCATBALF-pin TRANFILE-closure TRANFILE-pin
 XREFFILE-closure XREFFILE-pin abend-streams age-closure age-pin answer-deadline
 append-readback arguments asset-bytes asset-format asset-pin authority-key closing-deadline
 confirmation core-limit core-pipe coverage-closure coverage-implementation coverage-pin

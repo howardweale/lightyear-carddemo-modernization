@@ -68,13 +68,17 @@ class Custody:
                 designation["public_recipient"] == recipient and
                 designation["recipient_sha256"] == sha(recipient.encode("ascii")) and
                 designation["program"] == "POSTTRAN" and "heldout-encryption" in designation["purposes"] and
-                designation["source_commit"] == self.profile["source_commit"], "recipient-designation")
+                designation["source_commit"] == host.strict(private_leaf(self.directory/"KIT.json"))["source_commit"], "recipient-designation")
+        from tools.posttran_private.staging import WINDOWS_SCOPE
         # The container/host supervisor must measure the actual closure separately.
         raw = private_leaf(self.directory/"RUNTIME-READBACK.json")
         require(sha(raw) == self.joins["runtime"], "runtime-readback-pin")
         row = host.strict(raw)
         require(row["operation"] == operation and row["network"] == "none" and row["readonly_root"] is True
-                and row["no_swap"] is True and row["no_dump"] is True and row["key_absent"] is True
+                and row["guest_swap_entries"] == 0 and row["core_limits"] == [0,0] and
+                row["core_handler_piped"] is False and row["windows_scope"] == WINDOWS_SCOPE and
+                row["key_continuity_sha256"] == self.joins["key_continuity"] and
+                row["windows_record_sha256"] == sha(private_leaf(self.directory/"WINDOWS-RECORD.txt")) and row["key_absent"] is True
                 and row["usbip_rules_disabled"] is True and row["libraries_exact"] is True
                 and row["runtime_closure"] == hashlib.file_digest(held["runtime_closure"],"sha256").hexdigest(),
                 "runtime-observation")
@@ -95,7 +99,7 @@ class Custody:
 
     def closing_checkpoint(self, operation):
         began = datetime.now(timezone.utc)
-        print("CLOSING CHECKPOINT Ã‚Â· complete the attended C06 observation now",flush=True)
+        print("CLOSING CHECKPOINT - complete the attended C06 observation now",flush=True)
         while datetime.now(timezone.utc) < self.end:
             if (self.directory/"POSTFLIGHT.json").is_file():
                 row, digest = self.observation("POSTFLIGHT.json",closing=True)

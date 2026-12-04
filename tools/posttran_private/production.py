@@ -54,6 +54,14 @@ def run(root, lock_bytes, approved_lock, operation, scratch, destination, contro
         destination.mkdir(mode=0o700, exist_ok=False)
         completion = receiver.encrypt(held, approved_lock, operation, scratch, destination, deadline)
         completion["postflight_sha256"] = controls.closing_checkpoint(operation)
+        runtime = controls.directory / "RUNTIME-READBACK.json"
+        observation = runtime.read_bytes()
+        require(sha(observation) == controls.joins["runtime"], "runtime-readback-pin")
+        measured = json.loads(observation)
+        completion.update(windows_exposure=measured["windows_scope"],
+                          windows_record_sha256=measured["windows_record_sha256"],
+                          runtime_readback_sha256=sha(observation),
+                          key_continuity_sha256=controls.joins["key_continuity"])
         raw = canonical(completion)
         with receiver.exclusive(destination/"completion.json") as output:
             output.write(raw)

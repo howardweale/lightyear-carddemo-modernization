@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+if [ -z "${PRODUCTION_PYTHON:-}" ] || [ ! -f "$PRODUCTION_PYTHON" ] || [ ! -x "$PRODUCTION_PYTHON" ]; then
+    echo 'INTEL-GENERATION-REFUSED interpreter' >&2
+    exit 2
+fi
+repo=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P) || {
+    echo 'INTEL-GENERATION-REFUSED operation-fault' >&2
+    exit 2
+}
+exec "$PRODUCTION_PYTHON" -I -B -c '
+import runpy, sys
+from pathlib import Path
+repo = Path(sys.argv.pop(1))
+sys.path[:0] = [str(repo), str(repo / "src")]
+try:
+    runpy.run_module("tools.posttran_private.intel", run_name="__main__")
+except Exception:
+    print("INTEL-GENERATION-REFUSED operation-fault", file=sys.stderr)
+    raise SystemExit(2) from None
+' "$repo" "$@"

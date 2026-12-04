@@ -1,19 +1,6 @@
 name: POSTTRAN public review · pair
 on:
-  pull_request:
-    paths:
-      - 'tools/posttran_private/**'
-      - 'tools/posttran_pair/**'
-      - 'src/carddemo_oracle/**'
-      - 'src/lightyear_business_rules/**'
-      - 'src/lightyear_common/**'
-      - 'src/lightyear_control_tower/**'
-      - 'src/lightyear_data/**'
-      - 'src/lightyear_factory/**'
-      - 'src/lightyear_mainframe/**'
-      - 'src/lightyear_workflow/**'
-      - 'tools/factory_install/**'
-      - '.github/workflows/posttran-pair-pair-review.yml'
+  pull_request: {}
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'branch' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}

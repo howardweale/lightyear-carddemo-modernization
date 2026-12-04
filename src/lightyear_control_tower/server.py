@@ -56,9 +56,11 @@ class ConsoleAPI:
 
     def read(self, route, token, args):
         if route == "posttran-close-capability":
-            if self.service.scope != "factory":
-                raise KeyError("Unknown read route")
-            self.service.authenticate(token, "campaign-authorizer")
+            session = self.service._read_access(token)
+            if (self.service.scope != "factory" or session["actor"]["kind"] != "human"
+                    or "campaign-authorizer" not in session["roles"]
+                    or {"auditor", "agent"} & set(session["roles"])):
+                return {}
             return {"schema": "posttran-spend-closed-export/1"}
         if route in {"programs", "program", "status", "unresolved"}:
             self.service._read_access(token)
@@ -277,6 +279,8 @@ def create_server(service, *, port=8766, assets=None):
                 route = url.path.removeprefix("/api/tower/")
                 token = self.headers.get("Authorization", "").removeprefix("Bearer ")
                 if write:
+                    if route == "close-posttran-proof":
+                        service._write_access(token, route, {"campaign-authorizer"}, deciding=True)
                     size = int(self.headers.get("Content-Length", "0"))
                     if not 0 < size <= 65536:
                         raise ValueError("Request size refused")

@@ -5,10 +5,10 @@ from .factory_policy import require
 
 
 def close_and_export(service, token, selection):
-    require(service.scope == "factory" and set(selection) == {"spend","backfill"})
     with service.lock:
         session = service._write_access(token, "close-posttran-proof", {"campaign-authorizer"}, deciding=True)
         require(session["actor"]["kind"] == "human")
+        require(service.scope == "factory" and set(selection) == {"spend","backfill"})
         with service.transaction() as db:
             events = service.events(db)
             indexed = {event["content_sha256"]:event for event in events}

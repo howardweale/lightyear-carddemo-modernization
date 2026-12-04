@@ -17,4 +17,4 @@ jobs:
       - name: Check public synthetic contracts
         env:
           PYTHONPATH: src:.
-        run: python3 -B -m unittest -v tools.posttran_private.test_admission tools.posttran_private.test_capture_contract
+        run: python3 -B -m unittest -v tools.posttran_private.test_admission tools.posttran_private.test_capture_contract tools.posttran_private.test_intel_sitting tools.posttran_private.test_intel_boundary

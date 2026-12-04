@@ -1,9 +1,7 @@
 #!/bin/sh
 set -eu
-if [ -z "${PRODUCTION_PYTHON:-}" ] || [ ! -f "$PRODUCTION_PYTHON" ] || [ ! -x "$PRODUCTION_PYTHON" ]; then
-    echo 'INTEL-GENERATION-REFUSED interpreter' >&2
-    exit 2
-fi
+# Bootstrap from the distro interpreter; its exact executable is independently pinned in DAY.
+PRODUCTION_PYTHON=/usr/bin/python3
 repo=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P) || {
     echo 'INTEL-GENERATION-REFUSED operation-fault' >&2
     exit 2

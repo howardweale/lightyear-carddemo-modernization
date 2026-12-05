@@ -12,7 +12,10 @@ PIN_FIELDS = ("task_freeze", "execution_lock", "generator", "coverage", "oracle"
               "exporter", "verifier", "runtime", "scoring", "encoder", "exclusions")
 PLAN_V2 = "posttran-beacon-commitment/2"
 FREEZE_V2 = "posttran-beacon-pair-freeze/2"
-FILENAMES = {PLAN: "COMMITMENT.json", PLAN_V2: "COMMITMENT.json",
+PLAN_V3 = "posttran-beacon-commitment/3"
+FREEZE_V3 = "posttran-beacon-pair-freeze/3"
+FILENAMES = {PLAN_V3: "COMMITMENT.json", FREEZE_V3: "PAIR-FREEZE.json",
+             PLAN: "COMMITMENT.json", PLAN_V2: "COMMITMENT.json",
              FREEZE: "PAIR-FREEZE.json", FREEZE_V2: "PAIR-FREEZE.json"}
 
 

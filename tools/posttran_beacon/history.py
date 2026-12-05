@@ -10,7 +10,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from .schema import ENVELOPE, FILENAMES, FREEZE_V2, FUNDING, canonical, digest, fields, pair_key, require
+from .schema import ENVELOPE, FILENAMES, FREEZE_V2, FREEZE_V3, FUNDING, canonical, digest, fields, pair_key, require
 
 
 DOMAIN = b"LIGHTYEAR-PUBLIC-COMMITMENTS-v1\x00"
@@ -75,7 +75,7 @@ class History:
         require(int(self.git("cat-file", "-s", oid)) <= MAX_BLOB, "venue-blob-size")
         return self.git("cat-file", "blob", oid)
 
-    def audit(self, *, branch, genesis, prior, tip, key, expected, external=()):
+    def audit(self, *, branch, genesis, prior, tip, key, expected, external=(), round_lock=None):
         for oid in (genesis, prior, tip):
             require(isinstance(oid, str) and re.fullmatch("[a-f0-9]{40}", oid), "commit-id")
         require(branch == "main", "venue-branch")
@@ -111,10 +111,14 @@ class History:
         for blob in external:
             collect(blob)
         at_tip = immutable[tip]
+        if FREEZE_V3 in expected:
+            lock_path = prefix + "ROUND-LOCK.json"
+            require(isinstance(round_lock, bytes) and lock_path in at_tip and
+                    self.blob(at_tip[lock_path]) == round_lock, "public-round-lock")
         for kind, raw in expected.items():
             path = prefix + FILENAMES[kind]
             require(path in at_tip and self.blob(at_tip[path]) == raw, "published-bytes")
-            if kind == FREEZE_V2:
+            if kind in (FREEZE_V2, FREEZE_V3):
                 # Authority is checked by the Tower verifier at the audit boundary.
                 require(path + ".signed.json" not in at_tip and FILENAMES[kind] not in evidence,
                         "unexpected-human-freeze")

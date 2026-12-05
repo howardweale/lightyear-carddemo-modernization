@@ -64,6 +64,10 @@ def timestamp(raw, query, response, roots, policy, cutoff, *, max_accuracy_secon
     if max_accuracy_seconds is not None:
         require(uncertainty and timedelta(0) < delta <= timedelta(seconds=max_accuracy_seconds),
                 "signed-accuracy-range")
+    if max_accuracy_seconds is not None:
+        # Reject rather than truncate fractional seconds beyond datetime precision.
+        require(re.fullmatch(rb"[0-9]{14}(?:\.[0-9]{1,6})?Z", info["gen_time"].contents),
+                "tsa-time-precision")
     instant = info["gen_time"].native
     require(instant + delta < datetime.fromtimestamp(cutoff, timezone.utc), "tsa-late")
     # Pass the same verified bytes to OpenSSL. No URLs, lookups or token issuance.

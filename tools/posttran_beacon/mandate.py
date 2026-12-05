@@ -1,6 +1,6 @@
 """Canonical signed pair mandate and automatic Tower freeze, schema version two."""
 from .schema import (
-    FREEZE_V2, FUNDING, PIN_FIELDS, PLAN_V2, canonical, decode, digest, fields,
+    FREEZE_V2, FREEZE_V3, FUNDING, PIN_FIELDS, PLAN_V2, PLAN_V3, canonical, decode, digest, fields,
     freeze_arms, integer, pair_key, pin, require, validate_chain,
 )
 
@@ -20,10 +20,12 @@ DISPATCH = ("concurrent", "fixed-alternation-on-off")
 
 def mandate(raw):
     obj = decode(raw)
+    dynamic = isinstance(obj, dict) and obj.get("schema") == PLAN_V3
+    round_field = "round_rule" if dynamic else "reveal_round"
     fields(obj, ("schema", "funding", "pair", "pins", "venue_id", "chain",
-                 "launch_not_before", "launch_before", "freeze_before", "reveal_round",
+                 "launch_not_before", "launch_before", "freeze_before", round_field,
                  "dispatch", "spend", "actions", "case_count", "disclosure", "seed_rule"))
-    require(obj["schema"] == PLAN_V2 and obj["funding"] == FUNDING
+    require(obj["schema"] in (PLAN_V2, PLAN_V3) and obj["funding"] == FUNDING
             and obj["pair"] == pair_key(FUNDING), "entitlement")
     require(canonical(obj["spend"]) == canonical(SPEND), "spend-policy")
     require(obj["actions"] == ACTIONS and obj["dispatch"] in DISPATCH, "execution-policy")
@@ -35,24 +37,34 @@ def mandate(raw):
         pin(value)
     require(obj["pins"]["task_freeze"] == TASK_FREEZE, "task-freeze")
     validate_chain(obj["chain"])
-    for name in ("venue_id", "launch_not_before", "launch_before", "freeze_before", "reveal_round"):
+    for name in ("venue_id", "launch_not_before", "launch_before", "freeze_before"):
         integer(obj[name])
     chain = obj["chain"]
-    reveal_time = chain["genesis"] + (obj["reveal_round"] - 1) * chain["period"]
-    first_round_time = obj["freeze_before"] + 1800
-    require(obj["launch_not_before"] < obj["launch_before"]
-            and obj["freeze_before"] >= obj["launch_before"] + 17520 + 1800
-            and first_round_time <= reveal_time < first_round_time + chain["period"]
-            and chain["genesis"] <= obj["launch_not_before"], "pair-schedule")
+    if dynamic:
+        require(obj["round_rule"] == "first-round-at-or-after-verified-freeze-genTime-plus-1800s/v1",
+                "dynamic-round-rule")
+    else:
+        integer(obj["reveal_round"])
+        reveal_time = chain["genesis"] + (obj["reveal_round"] - 1) * chain["period"]
+        first_round_time = obj["freeze_before"] + 1800
+        require(first_round_time <= reveal_time < first_round_time + chain["period"], "pair-schedule")
+    require(chain["genesis"] <= obj["launch_not_before"] < obj["launch_before"]
+            and obj["freeze_before"] >= obj["launch_before"] + 17520 + 1800, "pair-schedule")
     return obj, obj["launch_not_before"]
 
 
 def tower_freeze(raw, registered):
     plan, _ = mandate(registered)
     obj = decode(raw)
+    dynamic = plan["schema"] == PLAN_V3
+    extra = ("terminal_utc_second",) if dynamic else ()
     fields(obj, ("schema", "funding", "pair", "commitment_sha256", "tower_closure",
-                 "spend_proof", "dispatch", "closure_proofs", "arms"))
-    require(obj["schema"] == FREEZE_V2 and obj["commitment_sha256"] == digest(registered)
+                 "spend_proof", "dispatch", "closure_proofs", "arms", *extra))
+    if dynamic:
+        integer(obj["terminal_utc_second"])
+        require(plan["launch_not_before"] <= obj["terminal_utc_second"] < plan["freeze_before"],
+                "terminal-time")
+    require(obj["schema"] == (FREEZE_V3 if dynamic else FREEZE_V2) and obj["commitment_sha256"] == digest(registered)
             and obj["funding"] == plan["funding"] and obj["pair"] == plan["pair"]
             and obj["dispatch"] == plan["dispatch"], "freeze-binding")
     pin(obj["tower_closure"])

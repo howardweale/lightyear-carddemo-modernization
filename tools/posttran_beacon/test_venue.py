@@ -199,3 +199,27 @@ class VenueTest(unittest.TestCase):
             (proof_dir/"wayback.bin").write_bytes(b"rewritten")
             with self.assertRaisesRegex(Refused,"archive-payload"):
                 audit(args)
+
+    def test_unsigned_tower_freeze_at_canonical_path(self):
+        from .mandate import mandate
+        from .schema import FREEZE_V2, PLAN_V2
+        from .test_mandate import example
+        # Isolate the v2 entitlement from this class's historical v1 fixture.
+        self.git("checkout", "--detach", self.genesis)
+        self.git("switch", "-c", "unsigned-freeze")
+        self.folder.mkdir(parents=True)
+        raw = canonical(example())
+        mandate(raw)
+        (self.folder/"COMMITMENT.json").write_bytes(raw)
+        (self.folder/"COMMITMENT.json.signed.json").write_bytes(envelope(raw))
+        first = self.commit("mandate")
+        freeze_bytes = b"independent projection under test\n"
+        (self.folder/"PAIR-FREEZE.json").write_bytes(freeze_bytes)
+        tip = self.commit("automatic freeze")
+        self.git("branch", "-f", "main", tip)
+        def read(external=()):
+            return History(self.repo).audit(branch="main", genesis=self.genesis, prior=first,
+                tip=tip, key=self.key, expected={PLAN_V2:raw, FREEZE_V2:freeze_bytes}, external=external)
+        self.assertEqual(read()[FREEZE_V2], digest(freeze_bytes))
+        with self.assertRaisesRegex(Refused, "duplicate"):
+            read([envelope(self.raw)])

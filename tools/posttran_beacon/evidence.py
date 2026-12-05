@@ -30,7 +30,7 @@ def archive(raw, live, replay, observation, source_url, cutoff):
     return observation["replay_url"]
 
 
-def timestamp(raw, query, response, roots, policy, cutoff):
+def timestamp(raw, query, response, roots, policy, cutoff, *, max_accuracy_seconds=None):
     require(digest(roots) == policy["ca_file_sha256"], "tsa-root-pin")
     req = tsp.TimeStampReq.load(query, strict=True)
     rep = tsp.TimeStampResp.load(response, strict=True)
@@ -61,6 +61,9 @@ def timestamp(raw, query, response, roots, policy, cutoff):
         bound = policy["absent_accuracy_bound_seconds"]
         require(type(bound) is int and bound > 0, "tsa-accuracy-unknown")
         delta = timedelta(seconds=bound)
+    if max_accuracy_seconds is not None:
+        require(uncertainty and timedelta(0) < delta <= timedelta(seconds=max_accuracy_seconds),
+                "signed-accuracy-range")
     instant = info["gen_time"].native
     require(instant + delta < datetime.fromtimestamp(cutoff, timezone.utc), "tsa-late")
     # Pass the same verified bytes to OpenSSL. No URLs, lookups or token issuance.

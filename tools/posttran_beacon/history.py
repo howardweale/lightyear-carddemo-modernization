@@ -10,7 +10,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from .schema import ENVELOPE, FILENAMES, FUNDING, canonical, digest, fields, pair_key, require
+from .schema import ENVELOPE, FILENAMES, FREEZE_V2, FUNDING, canonical, digest, fields, pair_key, require
 
 
 DOMAIN = b"LIGHTYEAR-PUBLIC-COMMITMENTS-v1\x00"
@@ -95,7 +95,7 @@ class History:
             entry = signed_statement(blob, key)
             if entry is not None:
                 kind, raw = entry
-                require(evidence.setdefault(kind, raw) == raw, "duplicate-entitlement-record")
+                require(evidence.setdefault(FILENAMES[kind], raw) == raw, "duplicate-entitlement-record")
 
         for ancestry in parents:
             commit = ancestry[0]
@@ -113,8 +113,12 @@ class History:
         at_tip = immutable[tip]
         for kind, raw in expected.items():
             path = prefix + FILENAMES[kind]
-            require(path in at_tip and self.blob(at_tip[path]) == raw and
-                    evidence.get(kind) == raw, "published-signed-bytes")
+            require(path in at_tip and self.blob(at_tip[path]) == raw, "published-bytes")
+            if kind == FREEZE_V2:
+                # Authority is checked by the Tower verifier at the audit boundary.
+                require(path + ".signed.json" not in at_tip, "unexpected-human-freeze")
+                continue
+            require(evidence.get(FILENAMES[kind]) == raw, "published-signed-bytes")
             require(path + ".signed.json" in at_tip and
                     signed_statement(self.blob(at_tip[path + ".signed.json"]), key) == (kind, raw),
                     "canonical-publisher-envelope")

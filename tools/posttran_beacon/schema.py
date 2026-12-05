@@ -10,7 +10,10 @@ ENVELOPE = "posttran-beacon-signed/1"
 FUNDING = "709033314016385aa1373eb7003d15b19dff55bc70d92ba7de47d541735783c1"
 PIN_FIELDS = ("task_freeze", "execution_lock", "generator", "coverage", "oracle",
               "exporter", "verifier", "runtime", "scoring", "encoder", "exclusions")
-FILENAMES = {PLAN: "COMMITMENT.json", FREEZE: "PAIR-FREEZE.json"}
+PLAN_V2 = "posttran-beacon-commitment/2"
+FREEZE_V2 = "posttran-beacon-pair-freeze/2"
+FILENAMES = {PLAN: "COMMITMENT.json", PLAN_V2: "COMMITMENT.json",
+             FREEZE: "PAIR-FREEZE.json", FREEZE_V2: "PAIR-FREEZE.json"}
 
 
 class Refused(ValueError):
@@ -54,6 +57,16 @@ def pair_key(funding):
     return digest(b"POSTTRAN-PAIR-ENTITLEMENT-v1" + bytes.fromhex(funding))
 
 
+def validate_chain(chain):
+    fields(chain, ("hash", "public_key", "scheme", "genesis", "period"))
+    pin(chain["hash"])
+    require(isinstance(chain["public_key"], str) and
+            re.fullmatch("(?:[0-9a-f]{2}){48}|(?:[0-9a-f]{2}){96}", chain["public_key"]), "beacon-key")
+    require(isinstance(chain["scheme"], str) and re.fullmatch("[a-z0-9-]+", chain["scheme"]), "scheme")
+    integer(chain["genesis"])
+    integer(chain["period"])
+
+
 def plan(raw):
     obj = decode(raw)
     fields(obj, ("schema", "funding", "pair", "pins", "venue_id", "chain", "order_round",
@@ -67,13 +80,8 @@ def plan(raw):
     for value in obj["pins"].values():
         pin(value)
     chain = obj["chain"]
-    fields(chain, ("hash", "public_key", "scheme", "genesis", "period"))
-    pin(chain["hash"])
-    require(isinstance(chain["public_key"], str) and
-            re.fullmatch("(?:[0-9a-f]{2}){48}|(?:[0-9a-f]{2}){96}", chain["public_key"]), "beacon-key")
-    require(isinstance(chain["scheme"], str) and re.fullmatch("[a-z0-9-]+", chain["scheme"]), "scheme")
-    for value in (obj["venue_id"], obj["order_round"], obj["freeze_before"], obj["reveal_round"],
-                  chain["genesis"], chain["period"]):
+    validate_chain(chain)
+    for value in (obj["venue_id"], obj["order_round"], obj["freeze_before"], obj["reveal_round"]):
         integer(value)
     order = chain["genesis"] + (obj["order_round"] - 1) * chain["period"]
     reveal = chain["genesis"] + (obj["reveal_round"] - 1) * chain["period"]
@@ -87,8 +95,13 @@ def freeze(raw, registered):
     require(obj["schema"] == FREEZE and obj["commitment_sha256"] == digest(registered) and
             obj["funding"] == FUNDING and obj["pair"] == pair_key(FUNDING), "freeze-binding")
     pin(obj["tower_closure"])
-    fields(obj["arms"], ("graph-on", "graph-off"))
-    for arm in obj["arms"].values():
+    freeze_arms(obj["arms"])
+    return obj
+
+
+def freeze_arms(arms):
+    fields(arms, ("graph-on", "graph-off"))
+    for arm in arms.values():
         fields(arm, ("operation", "status", "jar", "build", "lineage", "public_result",
                      "models_closed", "provider_closed", "spend"))
         for key in ("operation", "public_result", "models_closed", "provider_closed", "spend"):
@@ -98,5 +111,4 @@ def freeze(raw, registered):
             if arm["status"] != "PUBLIC_FAIL" or arm[key] is not None:
                 pin(arm[key])
         require(len({arm[key] is None for key in ("jar", "build", "lineage")}) == 1, "artifact-set")
-    require(obj["arms"]["graph-on"]["operation"] != obj["arms"]["graph-off"]["operation"], "arm-alias")
-    return obj
+    require(arms["graph-on"]["operation"] != arms["graph-off"]["operation"], "arm-alias")

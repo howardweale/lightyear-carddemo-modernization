@@ -116,7 +116,8 @@ class History:
             require(path in at_tip and self.blob(at_tip[path]) == raw, "published-bytes")
             if kind == FREEZE_V2:
                 # Authority is checked by the Tower verifier at the audit boundary.
-                require(path + ".signed.json" not in at_tip, "unexpected-human-freeze")
+                require(path + ".signed.json" not in at_tip and FILENAMES[kind] not in evidence,
+                        "unexpected-human-freeze")
                 continue
             require(evidence.get(FILENAMES[kind]) == raw, "published-signed-bytes")
             require(path + ".signed.json" in at_tip and

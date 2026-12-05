@@ -223,3 +223,6 @@ class VenueTest(unittest.TestCase):
         self.assertEqual(read()[FREEZE_V2], digest(freeze_bytes))
         with self.assertRaisesRegex(Refused, "duplicate"):
             read([envelope(self.raw)])
+
+        with self.assertRaisesRegex(Refused, "unexpected-human-freeze"):
+            read([envelope(canonical({"schema":FREEZE, "funding":FUNDING, "pair":pair_key(FUNDING)}))])

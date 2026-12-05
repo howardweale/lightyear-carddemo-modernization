@@ -83,7 +83,7 @@ class History:
         require(self.git("rev-parse", "--is-shallow-repository").strip() == b"false", "shallow-history")
         grafts = self.git("rev-parse", "--path-format=absolute", "--git-path", "info/grafts").decode().strip()
         require(not Path(grafts).exists(), "grafted-history")
-        parents = [row.split() for row in self.git("rev-list", "--parents", "--reverse", tip).decode().splitlines()]
+        parents = [row.split() for row in self.git("rev-list", "--parents", "--topo-order", "--reverse", tip).decode().splitlines()]
         require([r[0] for r in parents if len(r) == 1] == [genesis] and
                 prior in {r[0] for r in parents}, "history-replaced")
         seen = set()

@@ -88,3 +88,38 @@ class ProtocolTests(TestCase):
         with self.assertRaisesRegex(Refused,"oracle-nondeterminism"):
             aggregate(freeze,bytes(32),Mock(side_effect=[outputs,dict(outputs,rc=12)]),worker)
         worker.assert_not_called()
+
+    def test_finish_pair_locks_the_verified_fractional_timestamp(self):
+        from contextlib import ExitStack, nullcontext
+        from unittest.mock import patch
+        from . import paired_run
+        from .schema import canonical, decode
+
+        when = "1970-01-01T00:21:40.500000+00:00"
+        pair = "a" * 64
+        plan = {"pair": pair, "dispatch": "fixed-alternation-on-off",
+                "launch_not_before": 1000, "launch_before": 1200,
+                "freeze_before": 5000, "chain": {"genesis": 1000, "period": 3, "hash": "b" * 64}}
+        raw = canonical(plan)
+        frozen = canonical({"terminal_utc_second": 1300, "commitment_sha256": digest(raw)})
+        install = Mock()
+        owners = {arm: Mock(turn=Mock(return_value=True)) for arm in ("graph-on", "graph-off")}
+        install.isolated_owners.return_value = nullcontext(owners)
+        install.new_nonce_query.return_value = b"query"
+        install.timestamp_once.return_value = b"response"
+        install.post_atomic_freeze_lock_and_archive.return_value = b"published"
+        with TemporaryDirectory() as tmp, ExitStack() as patches:
+            record = RunRecord(Path(tmp) / "effects", pair, digest(raw))
+            patches.enter_context(patch.object(paired_run.tower, "issue", return_value={"proof": 1}))
+            patches.enter_context(patch.object(paired_run.tower, "reserve", return_value={"holds": 2}))
+            patches.enter_context(patch.object(paired_run, "verified_projection", return_value=frozen))
+            patches.enter_context(patch.object(paired_run, "timestamp", return_value=when))
+            patches.enter_context(patch.object(paired_run, "score", return_value=b"scored"))
+            result = paired_run.finish_pair(install, record, raw, b"envelope", plan)
+        self.assertEqual(result, b"scored")
+        freeze_bytes, lock_bytes, query, reply, deadline = install.post_atomic_freeze_lock_and_archive.call_args.args
+        self.assertEqual((freeze_bytes, query, reply, deadline), (frozen, b"query", b"response", 2200))
+        lock = decode(lock_bytes)
+        self.assertEqual(lock["reveal_round"], 702)
+        self.assertEqual(lock["gen_time_utc"], when)
+        install.require_before_cutoff_and_no_early_round.assert_called_once_with(2200, plan["chain"], 702)

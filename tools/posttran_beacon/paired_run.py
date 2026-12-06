@@ -1,5 +1,4 @@
 """One-touch flow. Installation supplies separately qualified, narrowly scoped services."""
-from datetime import datetime
 from threading import Event
 from pathlib import Path
 
@@ -116,7 +115,7 @@ def finish_pair(install, record, raw, envelope, plan):
     reply = record.once("freeze-tsa-dispatch", digest(query), lambda: install.timestamp_once(query))
     when = timestamp(frozen, query, reply, install.tsa_ca, install.tsa_policy, plan["freeze_before"],
                      max_accuracy_seconds=1)
-    lock, deadline, r = derive_round_lock(plan, frozen, query, reply, datetime.fromisoformat(when))
+    lock, deadline, r = derive_round_lock(plan, frozen, query, reply, when)
     def post_selector():
         install.require_before_cutoff_and_no_early_round(deadline, plan["chain"], r)
         return install.post_atomic_freeze_lock_and_archive(frozen, lock, query, reply, deadline)

@@ -52,7 +52,7 @@ class AuthorityTests(unittest.TestCase):
             client_sha256="5"*64), s.public_key)
         self.raw = canonical(self.doc)
         self.envelope = canonical(dict(schema=ENVELOPE, statement_b64=base64.b64encode(self.raw).decode(),
-                                        signature_der_hex=self.key.sign(self.raw, ec.ECDSA(hashes.SHA256())).hex()))
+                                        signature_der_hex=self.key.sign(DOMAIN + self.raw, ec.ECDSA(hashes.SHA256())).hex()))
         args = SimpleNamespace(phase="reservation", plan_sha256=digest(self.raw),
                                policy_sha256=self.doc["pins"]["venue_policy"])
         self.install = SimpleNamespace(actor_id="fixture", role="campaign-authorizer", scope="factory",

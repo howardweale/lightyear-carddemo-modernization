@@ -1,4 +1,5 @@
 """CI-only check of the installed Maven client against an isolated synthetic repository."""
+from contextlib import ExitStack
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -44,7 +45,7 @@ def distribution():
 
 
 def qualify(folder, name, statuses, transporter, env, *, bad_checksum=False,
-            retry_after=None, retry_after_at=None, repository_id="probe", timeout=85, minimum_gap=0):
+            retry_after=None, retry_after_at=None, repository_id="probe", timeout=85, minimum_gap=0, route=None):
     folder.mkdir()
     events = []
 
@@ -72,11 +73,13 @@ def qualify(folder, name, statuses, transporter, env, *, bad_checksum=False,
             self.end_headers()
             self.wfile.write(body)
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Repository) as server:
+    with ThreadingHTTPServer(("127.0.0.1", 0), Repository) as server, ExitStack() as routing:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/"
+            if route is not None:
+                url = routing.enter_context(route(url))
             settings = (f"<settings><mirrors><mirror><id>{repository_id}</id><mirrorOf>*</mirrorOf>"
                         f"<url>{url}</url></mirror></mirrors></settings>")
             (folder / "settings.xml").write_text(settings, encoding="utf-8")

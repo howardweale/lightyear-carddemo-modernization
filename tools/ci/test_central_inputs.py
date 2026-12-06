@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 import central_inputs as c
+from central_retry_mirror import retry_after
 
 
 class CentralTests(unittest.TestCase):
@@ -25,6 +26,14 @@ class CentralTests(unittest.TestCase):
             f.write_bytes(b"altered")
             with self.assertRaises(ValueError):c.jar("probe",f,hit=True,opener=acquire)
             self.assertEqual(acquire.call_count,2)
+
+    def test_prefetch_retry_header(self):
+        for values, expected in [(None, 60), (["0"], 60), (["1"], 60), (["60"], 60),
+                                 (["65"], 65), (["120"], 120), (["121"], 121),
+                                 (["bad"], 121), (["1", "65"], 121),
+                                 (["Thu, 01 Jan 1970 00:01:05 GMT"], 65)]:
+            with self.subTest(values=values):
+                self.assertEqual(retry_after(values, 0.25), expected)
 
     def test_terminal_responses(self):
         for status,after,count in [(429,"3",2),(403,"3",1),(429,"121",1),(500,None,1)]:

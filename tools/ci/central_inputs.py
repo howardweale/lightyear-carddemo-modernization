@@ -11,6 +11,7 @@ from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
+from central_retry_mirror import central_mirror
 from cloudbank_maven_cache import prepare_work, stage_seed
 from qualify_maven_http_retries import distribution, qualify
 
@@ -83,7 +84,7 @@ def single_retry_policy():
                                        ("forbidden", [403], None), ("server-error", [500], None),
                                        ("over-budget", [429], "121"), ("retry-after", [429,200], "65")):
             qualify(Path(temp)/label, label, sequence, transporter, env, retry_after=after,
-                    repository_id="central", minimum_gap=60, timeout=105)
+                    repository_id="central", minimum_gap=60, timeout=105, route=central_mirror)
     return policy
 
 
@@ -108,7 +109,16 @@ def qualify_closure(job, repository, pom, *, online):
             f.write_text(text+"\n", encoding="utf-8")
         args=["mvn","-B","-C",f"-Dmaven.repo.local={repository}"]
         if online:
-            subprocess.run([*args,goal],cwd=root,env=env,check=True)
+            with central_mirror() as url:
+                settings = root / "prefetch-settings.xml"
+                settings.write_text(
+                    "<settings><mirrors><mirror><id>central</id><mirrorOf>*</mirrorOf>"
+                    f"<url>{url}</url></mirror></mirrors></settings>", encoding="utf-8")
+                # Ignore host mirrors in global settings, as in the transport probe.
+                global_settings = root / "empty-global.xml"
+                global_settings.write_text("<settings/>", encoding="utf-8")
+                subprocess.run([*args, "-gs", str(global_settings), "-s", str(settings), goal],
+                               cwd=root, env=env, check=True)
         subprocess.run([*args,"-o",goal],cwd=root,env=env,check=True)
 
 
@@ -131,6 +141,7 @@ def main():
             h.update(JARS[name][1].encode())
         else:
             for path in (Path(POMS[name]),Path(__file__),Path(__file__).with_name("cloudbank_maven_cache.py"),
+                         Path(__file__).with_name("central_retry_mirror.py"),
                          Path(__file__).with_name("qualify_maven_http_retries.py")):
                 h.update(hashlib.sha256(path.read_bytes()).digest())
             h.update(subprocess.check_output(["java","-version"],stderr=subprocess.STDOUT))

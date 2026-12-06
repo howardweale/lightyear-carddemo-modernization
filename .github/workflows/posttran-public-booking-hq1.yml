@@ -1,0 +1,69 @@
+name: POSTTRAN public booking on hosted Windows
+on:
+  pull_request:
+    paths:
+      - .github/workflows/posttran-public-booking-hq1.yml
+      - tools/posttran_hq1_public/**
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'branch' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  public-booking:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Run the reviewed probe once and independently audit its six leaves
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $kit = Join-Path $env:GITHUB_WORKSPACE 'tools/posttran_hq1_public'
+          $pins = @{
+            'booking.py' = 'a1e14a91c27c3f69cc38d95b148c027b1a3647d68b89b9d2c74353a2e2e994a2'
+            'hq1.py' = '7d4da1e1de302c1b139d38c7dec815347acb26d10e6331e34b06c7149db13d74'
+            'audit_hq1.py' = 'd0d6a44d9d8cc8314c8711b7dabe651ba81de62909b3f8f62cdc9a312c43d419'
+          }
+          foreach ($name in $pins.Keys) {
+            if ((Get-FileHash -LiteralPath (Join-Path $kit $name)).Hash -ine $pins[$name]) { throw 'source pin' }
+          }
+          $python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
+          $version = & $python -I -B --version
+          if ($LASTEXITCODE) { throw 'python' }
+          $out = @(& $python -I -B (Join-Path $kit 'hq1.py') public-booking)
+          if ($LASTEXITCODE -or $out.Count -ne 1 -or $out[0] -cnotmatch '^HQ1 PUBLIC BOOKING VERIFIED ([0-9a-f]{64})$') {
+            Write-Output $out
+            throw 'public booking'
+          }
+          $anchor = $Matches[1]
+          $scratch = Join-Path $env:LOCALAPPDATA 'Lightyear-Public-Booking-HQ1-20261206-r1'
+          $audit = @(& $python -I -B (Join-Path $kit 'audit_hq1.py') $scratch $anchor)
+          if ($LASTEXITCODE -or $audit.Count -ne 1) { throw 'audit' }
+          $members = $audit[0] | ConvertFrom-Json -AsHashtable
+          $names = @('one.ready','two.ready','race.go','booking.sqlite','fixture-effect.marker','HQ1-RESULT.json')
+          if ($members.Count -ne 6 -or $members['HQ1-RESULT.json'] -cne $anchor) { throw 'audit set' }
+          $dest = Join-Path $env:RUNNER_TEMP 'hq1-public-evidence'
+          $null = New-Item -ItemType Directory -Path $dest -ErrorAction Stop
+          $copy = New-Item -ItemType Directory -Path (Join-Path $dest 'scratch')
+          foreach ($name in $names) {
+            Copy-Item -LiteralPath (Join-Path $scratch $name) -Destination $copy.FullName
+            if ((Get-FileHash -LiteralPath (Join-Path $copy.FullName $name)).Hash -ine $members[$name]) { throw 'copy pin' }
+          }
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE) { throw 'source readback' }
+          $meta = [ordered]@{head=$head; run=$env:GITHUB_RUN_ID; attempt=$env:GITHUB_RUN_ATTEMPT; image=$env:ImageVersion; python=$version; result_sha256=$anchor}
+          $meta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dest 'run.json') -Encoding utf8NoBOM
+          $audit[0] | Set-Content -LiteralPath (Join-Path $dest 'audit.json') -Encoding utf8NoBOM
+          Write-Output $out
+          "Six leaves audited on hosted NTFS. Result SHA-256 $anchor" >> $env:GITHUB_STEP_SUMMARY
+      - name: Retain public booking receipts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-booking-hq1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hq1-public-evidence
+          if-no-files-found: error
+          retention-days: 7

@@ -66,9 +66,25 @@ jobs:
       - name: Qualify Maven HTTP retries on the installed transport
         id: retry_policy
         run: python3 tools/ci/qualify_maven_http_retries.py
-      - run: mvn -B -f candidate-java/pom.xml package
+      - name: Identify exact judge dependency cache
+        id: central_key_judge
+        run: python -B tools/ci/central_inputs.py key judge
+      - name: Restore judge dependencies
+        id: central_restore_judge
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        continue-on-error: true
+        with:
+          key: ${{ steps.central_key_judge.outputs.key }}
+          path: ${{ runner.temp }}/central-judge/seed
+      - name: Open isolated Maven repository
         env:
-          MAVEN_ARGS: -C ${{ steps.retry_policy.outputs.maven_args }}
+          EXACT_HIT: ${{ steps.central_restore_judge.outcome == 'success' && steps.central_restore_judge.outputs.cache-hit == 'true' }}
+        run: python -B tools/ci/central_inputs.py prepare judge
+      - name: Qualify dependency closure on synthetic inputs
+        env:
+          EXACT_HIT: ${{ steps.central_restore_judge.outcome == 'success' && steps.central_restore_judge.outputs.cache-hit == 'true' }}
+        run: python -B tools/ci/central_inputs.py prefetch judge
+      - run: mvn -B -o -C "-Dmaven.repo.local=$RUNNER_TEMP/central-judge/work" -f candidate-java/pom.xml package
       - name: Real graph-off and graph-on MCP, isolation, full inventory scan and replay
         env:
           SOURCE_SHA: ${{ github.sha }}
@@ -85,3 +101,13 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       # Only four explicitly produced public files; no private logs or captures.
+      - name: Validate Central-only seed with a clean offline fixture
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'howardweale/lightyear-carddemo-modernization' && steps.central_restore_judge.outputs.cache-hit != 'true'
+        run: python -B tools/ci/central_inputs.py stage judge
+      - name: Save exact judge dependencies from trusted main
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'howardweale/lightyear-carddemo-modernization' && steps.central_restore_judge.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        continue-on-error: true
+        with:
+          key: ${{ steps.central_key_judge.outputs.key }}
+          path: ${{ runner.temp }}/central-judge/seed

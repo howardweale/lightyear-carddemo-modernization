@@ -44,7 +44,7 @@ def distribution():
 
 
 def qualify(folder, name, statuses, transporter, env, *, bad_checksum=False,
-            retry_after=None, retry_after_at=None, repository_id="probe", timeout=85):
+            retry_after=None, retry_after_at=None, repository_id="probe", timeout=85, minimum_gap=0):
     folder.mkdir()
     events = []
 
@@ -108,7 +108,7 @@ def qualify(folder, name, statuses, transporter, env, *, bad_checksum=False,
         expected = index * 5
         if retry_after is not None and (retry_after_at is None or retry_after_at == index):
             expected = int(retry_after)
-        if gap < expected - 0.25:
+        if gap < max(minimum_gap, expected) - 0.25:
             raise ValueError(f"{name}: retry backoff too short on request {index}")
 
 

@@ -24,6 +24,43 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install checksum-pinned Apache Maven 3.9.11
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/apache-maven-3.9.11-bin.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz
+          python3 - "$archive" bcfe4fe305c962ace56ac7b5fc7a08b87d5abd8b7e89027ab251069faebee516b0ded8961445d6d91ec1985dfe30f8153268843c89aa392733d1a3ec956c9978 <<'PY'
+          import hashlib
+          from pathlib import Path
+          import sys
+
+          if hashlib.sha512(Path(sys.argv[1]).read_bytes()).hexdigest() != sys.argv[2]:
+              raise SystemExit("Maven distribution SHA-512 mismatch")
+          PY
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          maven_home="$RUNNER_TEMP/apache-maven-3.9.11"
+          test -f "$maven_home/lib/maven-resolver-transport-http-1.9.24.jar"
+          echo "$maven_home/bin" >> "$GITHUB_PATH"
+          "$maven_home/bin/mvn" --version
+
+      - name: Identify exact format dependency cache
+        id: central_key_format
+        run: python -B tools/ci/central_inputs.py key format
+      - name: Restore format dependencies
+        id: central_restore_format
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        continue-on-error: true
+        with:
+          key: ${{ steps.central_key_format.outputs.key }}
+          path: ${{ runner.temp }}/central-format/seed
+      - name: Open isolated Maven repository
+        env:
+          EXACT_HIT: ${{ steps.central_restore_format.outcome == 'success' && steps.central_restore_format.outputs.cache-hit == 'true' }}
+        run: python -B tools/ci/central_inputs.py prepare format
+      - name: Qualify dependency closure on synthetic inputs
+        env:
+          EXACT_HIT: ${{ steps.central_restore_format.outcome == 'success' && steps.central_restore_format.outputs.cache-hit == 'true' }}
+        run: python -B tools/ci/central_inputs.py prefetch format
       - name: Prove scope refusals and produce a review patch
         env:
           PYTHONPATH: src:.:tests
@@ -32,8 +69,8 @@ jobs:
           set -euo pipefail
           python -B -m unittest test_java_format_unfenced -v
           python -B -m tools.java_format_unfenced capture --base "$BASE" --out work/unfenced-format
-          mvn -B -f java-format-unfenced.pom.xml com.diffplug.spotless:spotless-maven-plugin:2.43.0:apply
-          mvn -B -f java-format-unfenced.pom.xml com.diffplug.spotless:spotless-maven-plugin:2.43.0:check
+          mvn -B -o -C "-Dmaven.repo.local=$RUNNER_TEMP/central-format/work" -f java-format-unfenced.pom.xml com.diffplug.spotless:spotless-maven-plugin:2.43.0:apply
+          mvn -B -o -C "-Dmaven.repo.local=$RUNNER_TEMP/central-format/work" -f java-format-unfenced.pom.xml com.diffplug.spotless:spotless-maven-plugin:2.43.0:check
           python -B -m tools.java_format_unfenced report --base "$BASE" --out work/unfenced-format --require-clean
       - uses: actions/upload-artifact@v6
         with:
@@ -43,3 +80,13 @@ jobs:
             work/unfenced-format/manifest.json
           if-no-files-found: error
           retention-days: 90
+      - name: Validate Central-only seed with a clean offline fixture
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'howardweale/lightyear-carddemo-modernization' && steps.central_restore_format.outputs.cache-hit != 'true'
+        run: python -B tools/ci/central_inputs.py stage format
+      - name: Save exact format dependencies from trusted main
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'howardweale/lightyear-carddemo-modernization' && steps.central_restore_format.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        continue-on-error: true
+        with:
+          key: ${{ steps.central_key_format.outputs.key }}
+          path: ${{ runner.temp }}/central-format/seed

@@ -316,10 +316,26 @@ jobs:
           work/cloudbank-ms65-ci
       - *cloudbank_restore
       - *cloudbank_prepare
+      - name: Identify exact otel dependency cache
+        id: central_key_otel
+        run: python -B tools/ci/central_inputs.py key otel
+      - name: Restore otel dependencies
+        id: central_restore_otel
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        continue-on-error: true
+        with:
+          key: ${{ steps.central_key_otel.outputs.key }}
+          path: ${{ runner.temp }}/central-otel/artifact.jar
+      - name: Verify pinned Central artifact
+        env:
+          EXACT_HIT: ${{ steps.central_restore_otel.outcome == 'success' && steps.central_restore_otel.outputs.cache-hit == 'true' }}
+        run: python -B tools/ci/central_inputs.py jar otel
+      - name: Check Central artifact collision and retry cases
+        run: python -B -m unittest discover -s tools/ci -p test_central_inputs.py
       - name: Verify request log privacy and real OpenTelemetry span correlation
         env:
           MAVEN_ARGS: -C -Dmaven.repo.local=${{ runner.temp }}/cloudbank-m2/work ${{ steps.retry_policy.outputs.maven_args }}
-        run: python tools/test_cloudbank_request_logging.py
+        run: python tools/test_cloudbank_request_logging.py --agent "$CI_OTEL_AGENT"
 
       - name: Verify and compile the pinned upstream service set
         env:
@@ -460,6 +476,13 @@ jobs:
           if-no-files-found: error
       - *cloudbank_stage
       - *cloudbank_save
+      - name: Save exact otel dependencies from trusted main
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'howardweale/lightyear-carddemo-modernization' && steps.central_restore_otel.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        continue-on-error: true
+        with:
+          key: ${{ steps.central_key_otel.outputs.key }}
+          path: ${{ runner.temp }}/central-otel/artifact.jar
 
   pli-build-attestation:
     runs-on: ubuntu-24.04
@@ -603,23 +626,20 @@ jobs:
           Invoke-FactoryDarkPython -m pip install -e ".[control-tower,tsql,test]"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Provision checksum-pinned Equinox for the JVM fixture tests
-        shell: bash
-        run: |
-          python - <<'PY'
-          import hashlib, os, pathlib, urllib.request
-          url = 'https://repo.maven.apache.org/maven2/org/eclipse/platform/org.eclipse.osgi/3.18.500/org.eclipse.osgi-3.18.500.jar'
-          with urllib.request.urlopen(url, timeout=60) as response:
-              raw = response.read(2_000_001)
-          if len(raw) != 1541578 or hashlib.sha256(raw).hexdigest() != '80b275d58379723b291ea650249cc3809c8f10b34f78aaf988132cd6d434ab4e':
-              raise SystemExit('Equinox dependency size or checksum mismatch')
-          target = pathlib.Path(os.environ['RUNNER_TEMP']) / 'org.eclipse.osgi-3.18.500.jar'
-          with target.open('xb') as output:
-              output.write(raw)
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
-              output.write('B06_REHEARSAL_EQUINOX=' + str(target) + '\n')
-          PY
-
+      - name: Identify exact equinox dependency cache
+        id: central_key_equinox
+        run: python -B tools/ci/central_inputs.py key equinox
+      - name: Restore equinox dependencies
+        id: central_restore_equinox
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        continue-on-error: true
+        with:
+          key: ${{ steps.central_key_equinox.outputs.key }}
+          path: ${{ runner.temp }}/central-equinox/artifact.jar
+      - name: Verify pinned Central artifact
+        env:
+          EXACT_HIT: ${{ steps.central_restore_equinox.outcome == 'success' && steps.central_restore_equinox.outputs.cache-hit == 'true' }}
+        run: python -B tools/ci/central_inputs.py jar equinox
       - name: Run unit and differential verification
         if: runner.os == 'Linux'
         run: |
@@ -654,3 +674,10 @@ jobs:
           path: work/ci/test-execution/
           if-no-files-found: error
           retention-days: 90
+      - name: Save exact equinox dependencies from trusted main
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'howardweale/lightyear-carddemo-modernization' && steps.central_restore_equinox.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        continue-on-error: true
+        with:
+          key: ${{ steps.central_key_equinox.outputs.key }}
+          path: ${{ runner.temp }}/central-equinox/artifact.jar

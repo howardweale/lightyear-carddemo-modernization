@@ -44,6 +44,8 @@ def authenticate(expected_plan, expected_contract, proof, *, authority_required,
             expected_contract["kind"] == "model-spend-approval" and expected_contract["program"] == "POSTTRAN"
             and expected_contract["details"] == details(expected_plan), "pair-spend-proof")
     authority.spend(expected_plan, proof, expected_contract, phase=1)
+    from lightyear_control_tower.beacon_entitlement import refuse_beacon_authority
+    refuse_beacon_authority(proof["journal"]["events"], expected_plan["funding_sha256"])
     from datetime import date, datetime, timezone
     event_id = proof["decision_sha256"]
     events = [event for event in proof["journal"]["events"] if event["content_sha256"] == event_id]

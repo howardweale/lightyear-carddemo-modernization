@@ -17,6 +17,40 @@ LEGACY_EXTENSIONS = {
 }
 ASSEMBLER_EXTENSIONS = {".asm", ".mac"}
 
+# Settings for the legacy system being extracted. The defaults keep CardDemo's behaviour
+# unchanged; configure_legacy() sets them for any other system (see legacy_build.py).
+LEGACY_SUBDIR = "app"
+DEFAULT_SCHEMA = "CARDDEMO"
+DDL_EXTENSIONS = {".ddl"}
+_UNSET = object()
+
+
+def configure_legacy(*, source_id=None, subdir=_UNSET, default_schema=_UNSET, ddl_extensions=None) -> None:
+    """Point the extractor at a system other than CardDemo.
+
+    source_id: the evidence label for the legacy source; subdir: the folder under the root that
+    holds the source ("" for the root itself); default_schema: the schema given to tables named
+    without one ("" keeps them unqualified); ddl_extensions: file suffixes parsed as DDL.
+    """
+    global LEGACY_SOURCE_ID, LEGACY_SUBDIR, DEFAULT_SCHEMA, DDL_EXTENSIONS, LEGACY_EXTENSIONS
+    if source_id is not None:
+        LEGACY_SOURCE_ID = source_id
+    if subdir is not _UNSET:
+        LEGACY_SUBDIR = subdir
+    if default_schema is not _UNSET:
+        DEFAULT_SCHEMA = default_schema
+    if ddl_extensions is not None:
+        DDL_EXTENSIONS = {value.lower() for value in ddl_extensions}
+        LEGACY_EXTENSIONS = LEGACY_EXTENSIONS | DDL_EXTENSIONS
+
+
+def _legacy_base(root: Path) -> Path:
+    return root / LEGACY_SUBDIR if LEGACY_SUBDIR else root
+
+
+def _qualified(schema: str, name: str) -> str:
+    return f"{schema.upper()}.{name.upper()}" if schema else name.upper()
+
 
 def _relative(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
@@ -53,7 +87,7 @@ def _add_file_node(
 
 
 def extract_legacy(graph: KnowledgeGraph, root: Path, *, include_decisions=False) -> None:
-    app_root = root / "app"
+    app_root = _legacy_base(root)
     assembler_programs = {
         path.stem.upper()
         for path in app_root.rglob("*")
@@ -73,7 +107,7 @@ def extract_legacy(graph: KnowledgeGraph, root: Path, *, include_decisions=False
             _extract_csd(graph, path, root)
         elif suffix in ASSEMBLER_EXTENSIONS:
             _extract_assembler(graph, path, root)
-        elif suffix == ".ddl":
+        elif suffix in DDL_EXTENSIONS:
             _extract_db2_ddl(graph, path, root)
         elif suffix == ".dcl":
             _extract_db2_dcl(graph, path, root)
@@ -352,7 +386,7 @@ def _resolve_ims_dli_segments(graph: KnowledgeGraph) -> None:
 
 
 def _db2_table_id(schema: str, table: str) -> str:
-    return f"legacy:db2-table:{schema.upper()}.{table.upper()}"
+    return f"legacy:db2-table:{_qualified(schema, table)}"
 
 
 def _extract_db2_ddl(graph: KnowledgeGraph, path: Path, root: Path) -> None:
@@ -360,37 +394,41 @@ def _extract_db2_ddl(graph: KnowledgeGraph, path: Path, root: Path) -> None:
     text = "\n".join(lines)
     relative = _relative(path, root)
     file_id = _add_file_node(graph, "legacy", path, root, LEGACY_SOURCE_ID, "db2-ddl")
-    table = re.search(r"CREATE\s+TABLE\s+([A-Z0-9_]+)\.([A-Z0-9_]+)\s*\((.*?)\)\s*;", text, re.I | re.S)
-    if table:
+    column_types = r"CHAR|VARCHAR|DECIMAL|NUMERIC|SMALLINT|INTEGER|INT|BIGINT|DATE|TIMESTAMP|TIME|TEXT|BOOLEAN"
+    for table in re.finditer(r"CREATE\s+TABLE\s+(?:([A-Z0-9_]+)\.)?([A-Z0-9_]+)\s*\((.*?)\)\s*;", text, re.I | re.S):
         schema, name, body = table.groups()
+        schema = (schema or DEFAULT_SCHEMA or "").upper()
+        qualified = _qualified(schema, name)
         table_id = _db2_table_id(schema, name)
         line = text[:table.start()].count("\n") + 1
         ev = [evidence(LEGACY_SOURCE_ID, relative, line, line + table.group(0).count("\n"))]
-        graph.add_node(table_id, "db2_table", f"{schema.upper()}.{name.upper()}", properties={"schema": schema.upper(), "table": name.upper()}, evidence_items=ev)
+        graph.add_node(table_id, "db2_table", qualified, properties={"schema": schema, "table": name.upper()}, evidence_items=ev)
         graph.add_edge(file_id, "DECLARES", table_id, evidence_items=ev)
-        for ordinal, match in enumerate(re.finditer(r"^\s*([A-Z][A-Z0-9_]*)\s+(CHAR|VARCHAR|DECIMAL|SMALLINT|INTEGER|DATE|TIMESTAMP)\s*(?:\(([^)]*)\))?([^,\n]*)", body, re.I | re.M), 1):
+        body_line = line + text[table.start():table.start(3)].count("\n")
+        for ordinal, match in enumerate(re.finditer(r"^\s*([A-Z][A-Z0-9_]*)\s+(" + column_types + r")\b\s*(?:\(([^)]*)\))?([^,\n]*)", body, re.I | re.M), 1):
             column, source_type, arguments, tail = match.groups()
-            column_id = f"legacy:db2-column:{schema.upper()}.{name.upper()}.{column.upper()}"
-            column_line = line + body[:match.start()].count("\n") + 1
+            column_id = f"legacy:db2-column:{qualified}.{column.upper()}"
+            column_line = body_line + body[:match.start(1)].count("\n")
             column_ev = [evidence(LEGACY_SOURCE_ID, relative, column_line)]
             graph.add_node(column_id, "db2_column", column.upper(), properties={"ordinal": ordinal, "source_type": source_type.upper(), "arguments": arguments or "", "nullable": not bool(re.search(r"NOT\s+NULL", tail, re.I))}, evidence_items=column_ev)
             graph.add_edge(table_id, "HAS_COLUMN", column_id, evidence_items=column_ev)
         primary = re.search(r"PRIMARY\s+KEY\s*\(([^)]*)\)", body, re.I)
         if primary:
-            constraint_id = f"legacy:db2-constraint:{schema.upper()}.{name.upper()}:PRIMARY_KEY"
-            constraint_line = line + body[:primary.start()].count("\n") + 1
+            constraint_id = f"legacy:db2-constraint:{qualified}:PRIMARY_KEY"
+            constraint_line = body_line + body[:primary.start()].count("\n")
             constraint_ev = [evidence(LEGACY_SOURCE_ID, relative, constraint_line)]
             graph.add_node(constraint_id, "db2_constraint", f"{name.upper()} primary key", properties={"kind": "primary_key", "columns": [value.strip().upper() for value in primary.group(1).split(",")]}, evidence_items=constraint_ev)
             graph.add_edge(table_id, "HAS_CONSTRAINT", constraint_id, evidence_items=constraint_ev)
-    index = re.search(r"CREATE\s+(UNIQUE\s+)?INDEX\s+([A-Z0-9_]+)\.([A-Z0-9_]+)\s+ON\s+([A-Z0-9_]+)\.([A-Z0-9_]+)\s*\(([^)]*)\)", text, re.I | re.S)
-    if index:
+    for index in re.finditer(r"CREATE\s+(UNIQUE\s+)?INDEX\s+(?:([A-Z0-9_]+)\.)?([A-Z0-9_]+)\s+ON\s+(?:([A-Z0-9_]+)\.)?([A-Z0-9_]+)\s*\(([^)]*)\)", text, re.I | re.S):
         unique, index_schema, index_name, table_schema, table_name, columns = index.groups()
-        index_id = f"legacy:db2-index:{index_schema.upper()}.{index_name.upper()}"
+        index_schema = (index_schema or DEFAULT_SCHEMA or "").upper()
+        table_schema = (table_schema or DEFAULT_SCHEMA or "").upper()
+        index_id = f"legacy:db2-index:{_qualified(index_schema, index_name)}"
         table_id = _db2_table_id(table_schema, table_name)
         line = text[:index.start()].count("\n") + 1
         ev = [evidence(LEGACY_SOURCE_ID, relative, line, line + index.group(0).count("\n"))]
-        graph.add_node(table_id, "db2_table", f"{table_schema.upper()}.{table_name.upper()}")
-        graph.add_node(index_id, "db2_index", f"{index_schema.upper()}.{index_name.upper()}", properties={"unique": bool(unique), "columns": re.sub(r"\s+", " ", columns).strip()}, evidence_items=ev)
+        graph.add_node(table_id, "db2_table", _qualified(table_schema, table_name))
+        graph.add_node(index_id, "db2_index", _qualified(index_schema, index_name), properties={"unique": bool(unique), "columns": re.sub(r"\s+", " ", columns).strip()}, evidence_items=ev)
         graph.add_edge(file_id, "DECLARES", index_id, evidence_items=ev)
         graph.add_edge(index_id, "INDEXES", table_id, evidence_items=ev)
 
@@ -428,7 +466,7 @@ def _extract_embedded_sql(graph: KnowledgeGraph, lines: list[str], relative: str
         if not operation_match or not table_match:
             continue
         operation = operation_match.group(1).upper()
-        schema = (table_match.group(1) or "CARDDEMO").upper()
+        schema = (table_match.group(1) or DEFAULT_SCHEMA or "").upper()
         table_name = table_match.group(2).upper()
         line_start = text[:match.start()].count("\n") + 1
         line_end = line_start + match.group(0).count("\n")
@@ -438,8 +476,8 @@ def _extract_embedded_sql(graph: KnowledgeGraph, lines: list[str], relative: str
         statement_id = f"legacy:db2-sql:{program_name}:{line_start}:{occurrence}"
         table_id = _db2_table_id(schema, table_name)
         ev = [evidence(LEGACY_SOURCE_ID, relative, line_start, line_end)]
-        graph.add_node(table_id, "db2_table", f"{schema}.{table_name}")
-        graph.add_node(statement_id, "db2_sql_statement", f"{operation} {schema}.{table_name}", properties={"operation": operation, "program": program_name, "paragraph": paragraph or "PROGRAM", "normalized_sql": body}, evidence_items=ev)
+        graph.add_node(table_id, "db2_table", _qualified(schema, table_name))
+        graph.add_node(statement_id, "db2_sql_statement", f"{operation} {_qualified(schema, table_name)}", properties={"operation": operation, "program": program_name, "paragraph": paragraph or "PROGRAM", "normalized_sql": body}, evidence_items=ev)
         graph.add_edge(scope_id, "ISSUES_SQL", statement_id, evidence_items=ev)
         graph.add_edge(statement_id, "READS_TABLE" if operation == "SELECT" else "WRITES_TABLE", table_id, evidence_items=ev)
         referenced: set[str] = set()
@@ -455,7 +493,7 @@ def _extract_embedded_sql(graph: KnowledgeGraph, lines: list[str], relative: str
         if where:
             referenced.update(value.upper() for value in re.findall(r"\b([A-Z][A-Z0-9_]*)\s*=", where.group(1), re.I))
         for column in sorted(referenced):
-            column_id = f"legacy:db2-column:{schema}.{table_name}.{column}"
+            column_id = f"legacy:db2-column:{_qualified(schema, table_name)}.{column}"
             graph.add_node(column_id, "db2_column", column)
             graph.add_edge(statement_id, "REFERENCES_COLUMN", column_id, evidence_items=ev)
 
@@ -791,7 +829,7 @@ def _extract_assembler(graph: KnowledgeGraph, path: Path, root: Path) -> None:
     instruction_sequence = 0
     known_macro_files = {
         candidate.stem.upper()
-        for candidate in (root / "app" / "maclib").glob("*.mac")
+        for candidate in (_legacy_base(root) / "maclib").glob("*.mac")
     }
     for line_number, (label, operation, operands) in parsed:
         ev = [evidence(LEGACY_SOURCE_ID, relative, line_number)]

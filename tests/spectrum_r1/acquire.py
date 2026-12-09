@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import sys
+from time import sleep
+from urllib.error import HTTPError
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -26,11 +28,18 @@ def fetch(url, expected):
     if not url.startswith(("https://raw.githubusercontent.com/howardweale/lightyear-carddemo-modernization/",
                            "https://github.com/howardweale/lightyear-carddemo-modernization/releases/download/")):
         raise ValueError("unlisted-network-origin")
-    with urlopen(url, timeout=60) as response:
-        raw = response.read(2_000_001)
-    if len(raw) > 2_000_000 or sha256(raw).hexdigest() != expected:
-        raise ValueError("public-dependency-digest")
-    return raw
+    for attempt in range(3):
+        try:
+            with urlopen(url, timeout=60) as response:
+                raw = response.read(2_000_001)
+        except HTTPError as error:
+            if attempt == 2 or not (error.code == 429 or 500 <= error.code <= 599):
+                raise
+            sleep((5, 20)[attempt])
+            continue
+        if len(raw) > 2_000_000 or sha256(raw).hexdigest() != expected:
+            raise ValueError("public-dependency-digest")
+        return raw
 
 
 def prepare(spec, get):

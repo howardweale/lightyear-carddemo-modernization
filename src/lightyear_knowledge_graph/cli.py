@@ -58,6 +58,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Curated workload manifest; repeat to compose multiple vertical slices",
     )
 
+    legacy = subparsers.add_parser(
+        "build-legacy", help="Build a source-only graph of any legacy system (no CardDemo assumptions)"
+    )
+    legacy.add_argument("--legacy-root", type=Path, required=True)
+    legacy.add_argument("--output", type=Path, required=True)
+    legacy.add_argument("--graph-id", required=True)
+    legacy.add_argument("--source-id", required=True, help="evidence label, e.g. source:my-system")
+    legacy.add_argument("--source-label", default="", help="free text naming the source, e.g. a tar file")
+    legacy.add_argument("--subdir", default="", help="folder under the root holding the source ('' = root)")
+    legacy.add_argument("--default-schema", default="", help="schema for tables named without one ('' = none)")
+    legacy.add_argument("--ddl-ext", action="append", default=None, help="suffix parsed as DDL; repeatable")
+    legacy.add_argument("--step-manifest", default=None, help="step manifest path relative to the source folder")
+    legacy.add_argument("--include-decisions", action="store_true")
+
     composite = subparsers.add_parser(
         "build-composite", help="Build a read-only base-plus-extension estate projection"
     )
@@ -436,6 +450,19 @@ def main(argv: list[str] | None = None) -> int:
                 sort_keys=True,
             )
         )
+        return 0
+
+    if args.command == "build-legacy":
+        from .legacy_build import build_legacy_graph
+        payload = build_legacy_graph(
+            args.legacy_root, graph_id=args.graph_id, source_id=args.source_id,
+            source_label=args.source_label, subdir=args.subdir, default_schema=args.default_schema,
+            ddl_extensions=tuple(args.ddl_ext or (".ddl", ".sql")), step_manifest=args.step_manifest,
+            include_decisions=args.include_decisions,
+        )
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(payload, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps(payload["statistics"], sort_keys=True))
         return 0
 
     if args.command == "build-composite":

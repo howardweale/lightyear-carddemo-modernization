@@ -37,15 +37,31 @@ def build_legacy_graph(
     include_decisions: bool = False,
 ) -> dict[str, Any]:
     root = root.resolve()
-    extractors.configure_legacy(
-        source_id=source_id, subdir=subdir, default_schema=default_schema, ddl_extensions=ddl_extensions
+    previous = (
+        extractors.LEGACY_SOURCE_ID,
+        extractors.LEGACY_SUBDIR,
+        extractors.DEFAULT_SCHEMA,
+        extractors.DDL_EXTENSIONS,
+        extractors.LEGACY_EXTENSIONS,
     )
-    graph = KnowledgeGraph(graph_id, [{"id": source_id, "kind": "source_tree", "label": source_label}], {})
-    extractors.extract_legacy(graph, root, include_decisions=include_decisions)
-    if step_manifest:
-        _add_step_manifest(graph, root, step_manifest, source_id)
-    graph.relationship_ontology = _trimmed_ontology(graph)
-    return graph.to_dict()
+    try:
+        extractors.configure_legacy(
+            source_id=source_id, subdir=subdir, default_schema=default_schema, ddl_extensions=ddl_extensions
+        )
+        graph = KnowledgeGraph(graph_id, [{"id": source_id, "kind": "source_tree", "label": source_label}], {})
+        extractors.extract_legacy(graph, root, include_decisions=include_decisions)
+        if step_manifest:
+            _add_step_manifest(graph, root, step_manifest, source_id)
+        graph.relationship_ontology = _trimmed_ontology(graph)
+        return graph.to_dict()
+    finally:
+        (
+            extractors.LEGACY_SOURCE_ID,
+            extractors.LEGACY_SUBDIR,
+            extractors.DEFAULT_SCHEMA,
+            extractors.DDL_EXTENSIONS,
+            extractors.LEGACY_EXTENSIONS,
+        ) = previous
 
 
 def _add_step_manifest(graph: KnowledgeGraph, root: Path, relative: str, source_id: str) -> None:

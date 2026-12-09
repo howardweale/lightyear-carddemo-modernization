@@ -1,0 +1,41 @@
+name: Spectrum r1 public fixtures
+on:
+  pull_request:
+    paths: [src/lightyear_spectrum/**, tests/spectrum_r1/**, .github/workflows/spectrum-r1.yml]
+  push:
+    branches: [codex/spectrum-r1-admission-20261209, codex/spectrum-r1-retrieval-20261209]
+permissions:
+  contents: read
+concurrency:
+  group: spectrum-r1-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  spectrum-fixtures:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      SOURCE_REPO: ${{ github.repository }}
+      SPECTRUM_FIXTURE_ROOT: spectrum-r1-fixtures
+      SPECTRUM_PUBLIC_ARCHIVE: spectrum-r1-fixtures/public-capture.zip
+      SPECTRUM_TEST_COMMAND: python3 -B source/tests/spectrum_r1/run.py
+    steps:
+      - name: Checkout only Spectrum source and fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$SOURCE_REPO" = howardweale/lightyear-carddemo-modernization
+          git init -q --template= source
+          git -C source remote add origin "https://github.com/$SOURCE_REPO.git"
+          git -C source config core.sparseCheckout true
+          mkdir -p source/.git/info
+          printf '/src/lightyear_spectrum/\n/tests/spectrum_r1/\n' > source/.git/info/sparse-checkout
+          git -C source -c core.hooksPath=/dev/null fetch --depth=1 --filter=blob:none --no-tags origin "$SOURCE_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
+      - name: Acquire only hash-pinned public Spectrum inputs
+        run: python3 -B source/tests/spectrum_r1/acquire.py
+      - name: Run only Spectrum offline unittest fixtures
+        run: python3 -B source/tests/spectrum_r1/run.py

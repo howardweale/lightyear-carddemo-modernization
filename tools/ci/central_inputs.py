@@ -1,8 +1,10 @@
 """CI cache inputs for the two pinned JARs and the two offline Maven consumers."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -122,6 +124,37 @@ def qualify_closure(job, repository, pom, *, online):
         subprocess.run([*args,"-o",goal],cwd=root,env=env,check=True)
 
 
+def maven_seed_key(target, pom, helpers, distribution_sha512, jdk_release, maven_banner, runner_os, runner_arch):
+    """Bind the verified distribution and actual JDK, independent of runner installation paths."""
+    if not re.fullmatch(r"[0-9a-f]{128}", distribution_sha512):
+        raise ValueError("Missing or invalid verified Maven distribution SHA-512")
+    banner = re.sub(r"\x1b\[[0-9;]*m", "", maven_banner)
+    release = re.search(r"^Apache Maven (\S+) \(([0-9a-f]{40})\)[ \t]*$", banner, re.MULTILINE)
+    if not release:
+        raise ValueError("Maven release and revision unavailable")
+
+    jdk = {}
+    for line in jdk_release.splitlines():
+        field, _, value = line.partition("=")
+        if field in ("IMPLEMENTOR", "JAVA_RUNTIME_VERSION"):
+            if field in jdk or not re.fullmatch(r'"[^"]+"', value):
+                raise ValueError(f"Invalid JDK release field: {field}")
+            jdk[field] = value[1:-1]
+    if not jdk.get("IMPLEMENTOR", "").strip() or not re.search(r"\+[0-9]+(?:-|$)", jdk.get("JAVA_RUNTIME_VERSION", "")):
+        raise ValueError("JDK vendor and exact runtime build required")
+
+    identity = {
+        "pom_sha256": hashlib.sha256(pom.read_bytes()).hexdigest(),
+        "helpers_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in helpers},
+        "maven_distribution_sha512": distribution_sha512,
+        "maven_release": release.group(1),
+        "maven_revision": release.group(2),
+        "jdk": jdk,
+    }
+    raw = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return f"central-v2-{target}-{runner_os}-{runner_arch}-{hashlib.sha256(raw).hexdigest()}"
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("step",choices=("key","jar","prepare","prefetch","stage"))
@@ -136,17 +169,20 @@ def main():
         with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:
             print(f"{var}={root/'artifact.jar'}",file=f)
     elif args.step=="key":
-        h=hashlib.sha256()
         if name in JARS:
-            h.update(JARS[name][1].encode())
+            digest = hashlib.sha256(JARS[name][1].encode()).hexdigest()
+            key = "-".join(["central-v1", name, os.environ["RUNNER_OS"], os.environ["RUNNER_ARCH"], digest])
         else:
-            for path in (Path(POMS[name]),Path(__file__),Path(__file__).with_name("cloudbank_maven_cache.py"),
-                         Path(__file__).with_name("central_retry_mirror.py"),
-                         Path(__file__).with_name("qualify_maven_http_retries.py")):
-                h.update(hashlib.sha256(path.read_bytes()).digest())
-            h.update(subprocess.check_output(["java","-version"],stderr=subprocess.STDOUT))
-            h.update(subprocess.check_output(["mvn","--version"]))
-        key="-".join(["central-v1",name,os.environ["RUNNER_OS"],os.environ["RUNNER_ARCH"],h.hexdigest()])
+            helpers = [Path(__file__).with_name(filename) for filename in (
+                "central_inputs.py", "cloudbank_maven_cache.py", "central_retry_mirror.py",
+                "qualify_maven_http_retries.py",
+            )]
+            key = maven_seed_key(
+                name, Path(POMS[name]), helpers, os.environ["CENTRAL_MAVEN_DISTRIBUTION_SHA512"],
+                (Path(os.environ["JAVA_HOME"]) / "release").read_text(encoding="utf-8"),
+                subprocess.check_output(["mvn", "--version"], text=True),
+                os.environ["RUNNER_OS"], os.environ["RUNNER_ARCH"],
+            )
         with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:print(f"key={key}",file=f)
     elif args.step=="prepare":
         prepare_work(root,hit)

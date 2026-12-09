@@ -51,11 +51,14 @@ jobs:
           curl --fail --location --retry 3 --output "$archive" https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz
           python3 - "$archive" bcfe4fe305c962ace56ac7b5fc7a08b87d5abd8b7e89027ab251069faebee516b0ded8961445d6d91ec1985dfe30f8153268843c89aa392733d1a3ec956c9978 <<'PY'
           import hashlib
+          import os
           from pathlib import Path
           import sys
 
           if hashlib.sha512(Path(sys.argv[1]).read_bytes()).hexdigest() != sys.argv[2]:
               raise SystemExit("Maven distribution SHA-512 mismatch")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              print(f"CENTRAL_MAVEN_DISTRIBUTION_SHA512={sys.argv[2]}", file=env)
           PY
           tar -xzf "$archive" -C "$RUNNER_TEMP"
           maven_home="$RUNNER_TEMP/apache-maven-3.9.11"

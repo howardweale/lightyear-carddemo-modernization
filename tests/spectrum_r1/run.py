@@ -28,7 +28,7 @@ def main():
     hashes.update({item["path"]: sha256((root / item["path"]).read_bytes()).hexdigest() for item in manifest["items"]})
     stream = io.StringIO()
     suite = unittest.defaultTestLoader.discover(str(Path(__file__).parent), pattern="test_*.py",
-                                              top_level_dir=str(REPO / "tests"))
+                                              top_level_dir=str(Path(__file__).parent))
     result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
     record = {"command": os.environ["SPECTRUM_TEST_COMMAND"],
               "python_path": sys.executable, "python_version": sys.version,

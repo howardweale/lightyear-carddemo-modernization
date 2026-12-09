@@ -1,7 +1,10 @@
 # Spectrum r1 public fixtures
 
 This isolated standard-library unittest suite exercises only Spectrum. The
-acquisition file pins sixteen public source/map/catalog/receipt resources and one
+fixture directory is a namespace, so normal repository discovery does not import
+its unconfigured evidence fixtures. The dedicated runner discovers this directory
+explicitly and executes every Spectrum test; no global skip policy is changed.
+The acquisition file pins sixteen public source/map/catalog/receipt resources and one
 public W-capture archive. The CI bootstrap verifies those digests and the complete
 302-input manifest before writing any input, then re-hashes each materialized file.
 It reads only the 286 named W-capture members, never unrestricted archive paths.

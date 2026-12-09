@@ -14,8 +14,8 @@ jobs:
     env:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       SOURCE_REPO: ${{ github.repository }}
-      SPECTRUM_FIXTURE_ROOT: ${{ runner.temp }}/spectrum-r1-fixtures
-      SPECTRUM_PUBLIC_ARCHIVE: ${{ runner.temp }}/spectrum-r1-fixtures/public-capture.zip
+      SPECTRUM_FIXTURE_ROOT: spectrum-r1-fixtures
+      SPECTRUM_PUBLIC_ARCHIVE: spectrum-r1-fixtures/public-capture.zip
       SPECTRUM_TEST_COMMAND: python3 -B source/tests/spectrum_r1/run.py
     steps:
       - name: Checkout only Spectrum source and fixtures

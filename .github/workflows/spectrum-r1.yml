@@ -27,6 +27,7 @@ jobs:
           git init -q --template= source
           git -C source remote add origin "https://github.com/$SOURCE_REPO.git"
           git -C source config core.sparseCheckout true
+          mkdir -p source/.git/info
           printf '/src/lightyear_spectrum/\n/tests/spectrum_r1/\n' > source/.git/info/sparse-checkout
           git -C source -c core.hooksPath=/dev/null fetch --depth=1 --filter=blob:none --no-tags origin "$SOURCE_SHA"
           git -C source -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD

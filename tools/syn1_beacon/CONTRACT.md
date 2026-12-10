@@ -1,0 +1,39 @@
+# SYN1 evaluator handoff and commitment
+
+## Review boundary
+
+This slice validates public digest records before launch. It contains no operational mandate, installed route, generator, case data, provider client or scoring executable. The evaluator supplies the designation. Howard approves its full digest independently before signing the commitment. No existing POSTTRAN entitlement, budget, task freeze, or approval transfers.
+
+## Evaluator handoff
+
+The evaluator supplies canonical `syn1-evaluator-designation/1` bytes in the shape checked by contract.py. Supply digests only, including the private source archive, step manifest, executable generator closure, coverage policy, observation contract, complete reference COBOL profile (reported prefix e35f9f87), four-arm preview report and two exact arm-definition files. Pin each dependency of the generator within its executable closure. The evaluator fixes positive integer N in scenario_count before signing. Reviewers compare the whole profile digest to the evaluator's independently retained original. A prefix alone cannot be submitted.
+
+Each arm-definition digest covers the unmodified evaluator preview harness setup: a single isolated translation agent, exact prompt bytes, model snapshot and settings, time limit, attempt and selection rule, visible feedback, input layout, and every supplied treatment file. For a Spectrum treatment deliver the catalog as one file, with its digest. Use retrieval only if the evaluator's preview harness actually used it. The evaluator checks these joins against the preview harness before issuing the designation; this component neither reads the private files nor attests their equivalence. Both arms get identical common settings and the approved difference is enumerated. The on-treatment stays undecided until the four-arm preview reports.
+
+Only the current ten visible business days may be used in development. The ten existing sealed days are outside development and this scoring protocol. After freeze, the evaluator invokes its pinned generator with the verified 32-byte SYN1 seed and obtains exactly N scenarios under the committed policy. Reject a wrong count or failed coverage without substitution, reselection or a new seed. The evaluator retains the ordered input-manifest hash. No fixed case list determines the score.
+
+## Entitlement, signature and venue
+
+One canonical entitlement per authorized pair binds the serial, evaluator designation digest, combined ceiling and two nontransferable holds in integer micro-USD. Allocation and numbering are Howard's decisions. Do not issue another entitlement for the same authorized pair. The pair namespace is SHA-256 of the ASCII label SYN1-PAIR-ENTITLEMENT-v1, one NUL byte, then the 32 raw bytes of the entitlement digest. Canonical JSON is sorted compact ASCII with a final LF, as in the merged protocol. The commitment transitively binds both arm definitions, N, all evaluator pins and the approved budget. It also binds the venue-policy and execution-lock digests and the launch/freeze cutoffs.
+
+Use the existing public commitments venue, genesis and enrolled P-256 publisher. Verify the existing ECDSA/SHA-256 signature domain over the canonical SYN1 statement. A different signed commitment for this entitlement voids it even at another filename or in an earlier reachable commit. The qualified venue policy and the independent observation receipt retain original provenance; the signed policy hash, archived body, TSA token with signed accuracy, and OTS evidence must join. Calendar-pending is acceptable at launch. Re-read the same scoped venue history at freeze and reveal in the later coordinator. A local audit is read-only. The signer needs a separately reviewed SYN1 document binding before live use.
+
+## Translation freeze and scoring contract for later integration
+
+Each arm closes exactly once with its selected Java translation. Retain a canonical bundle manifest, ordered by relative path, with unique paths, lengths and SHA-256 for source, runnable JARs, required resources and the cycle entry-point mapping. Pin the actual Java runtime, build receipt, selected lineage, exact arm definition, visible-result receipt, model and provider closure, operation and spend settlement. No substitution, recompilation or additional agent input after closure. Preserve a failed arm's original disposition. Pair-freeze bytes are projected from independently verified original Tower terminal records.
+
+Keep the existing signed hard freeze deadline and early-round/publication checks. The authenticated freeze timestamp fixes R to the first Quicknet round at or after verified genTime + 1,800 s. Publish the immutable freeze and round selector before R. Only that round qualifies, whenever its signature arrives. The adapter first verifies the pinned native exact-round binary, chain and BLS signature. SYN1 seed = SHA-256 of ASCII SYN1-BEACON-SEED-v1, commitment digest bytes, chain digest bytes, unsigned round as eight big-endian bytes, and SHA-256 of signature bytes, concatenated in order.
+
+The evaluator uses the same ordered scenarios for two independent clean COBOL oracle passes and both frozen Java translations, resetting files and database state between independent executions. Its precommitted observation contract defines exact scenario equality, order, adverse exits, database/file state, restart cuts and output normalization. Refuse scoring on nondeterministic oracle output, unexpected oracle failure, incomplete inputs/evidence or evaluator infrastructure failure. Keep candidate mismatches as outcomes. Report per-arm exact matches out of N for eligible arms and the joint matched/mismatched counts when both qualify. Privately retain replay receipts and publish the agreed digest-only result. Spectrum content and candidate outputs cannot supply expectations.
+
+## Qualification and attendance
+
+| Order | Evidence and owner | Estimated effort | Howard |
+|---|---|---:|---|
+| 1 | Evaluator concludes the four-arm preview, designates exact arm hashes, N, coverage, oracle and scoring pins | 1–3 h after preview | Asynchronous selection and review |
+| 2 | Hosted CI exercises public disposable repository, synthetic entitlement, duplicate/altered records and native Quicknet vector; independent reviewer reproduces | 1–3 h after push approval | Exact commit/branch approval; separate green-head merge decision |
+| 3 | Later integration adds the two terminal translation receipts, signed freeze and evaluator scorer interface; hosted Linux/Windows exercise the full zero-provider path on disposable accounts | 8–14 engineering h | Separate implementation decision |
+| 4 | Existing PC performs approved, unattended read-only checks of actual installation identity, publisher environment, governing trust/backfill and original terminal writer; reconcile deployed members and gates against CI and native evidence | 4–8 engineering h, conditional on working noninteractive readbacks | Asynchronous scope/installation approvals |
+| 5 | Live launch verifies the installed pins and clock, displays mandate, obtains PIN and one hardware touch; coordinator runs automatically and evaluator scores after R | 2–4 engineering h for final lock/cap review; run time separate | One launch interaction |
+
+The current proposal performs none of steps 3–5. Hosted CI establishes platform behavior and exercises failure paths. It cannot attest the particular PC, physical publisher, production ACLs or current Tower state. Reuse the accepted publisher/venue qualification and qualify routing with public fixtures. No separate Windows machine or attended rehearsal is assumed. If a required production check needs a password prompt, privilege adjustment, cross-account setup or another hardware touch, stop before integration depends on it and return the specific gap for decision. No inference of native readiness from CI.

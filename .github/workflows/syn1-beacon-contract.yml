@@ -1,0 +1,43 @@
+name: SYN1 public beacon contract
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'branch' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  public-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare public test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/syn1-python"
+          "$RUNNER_TEMP/syn1-python/bin/pip" install -r tools/posttran_beacon/requirements.txt
+      - name: Build the existing exact-round verifier
+        working-directory: tools/posttran_beacon/quicknet
+        run: go build -mod=readonly -o "$RUNNER_TEMP/syn1-quicknet" ./cmd/derive
+      - name: Check public contracts and the historical round vector
+        run: |
+          export SYN1_PUBLIC_QUICKNET="$RUNNER_TEMP/syn1-quicknet"
+          "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest -v tools.syn1_beacon.test_protocol
+  windows-contract:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise the Windows public commitment and venue fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install -r tools/posttran_beacon/requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m unittest -v tools.syn1_beacon.test_protocol.ContractTests tools.syn1_beacon.test_protocol.VenueTests

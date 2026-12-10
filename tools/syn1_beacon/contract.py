@@ -2,6 +2,7 @@
 from tools.posttran_beacon.schema import decode, digest, fields, integer, pin, require
 
 SCHEMA = "syn1-beacon-commitment/1"
+ORACLE_PROFILE = "e35f9f87726c36d7c8878257b2244822cd9c4bb9afc87e510834ca73a834e76b"
 SEED_LABEL = "SYN1-BEACON-SEED-v1"
 ROUND_RULE = "first-round-at-or-after-verified-freeze-genTime-plus-1800s/v1"
 PUBLISHER = "d36eea77cd5656dfda9348d441d2db9305a505c27e9fa00c3776265dc8f010cb"
@@ -42,7 +43,7 @@ def validate(raw, *, entitlement_raw, approved_entitlement_sha256, evaluator_raw
                   "source", "step_manifest", "preview_report"):
         pin(study[field])
     # The full reviewed digest is bound by the independent evaluator designation.
-    require(study["oracle_profile"].startswith("e35f9f87"), "oracle-profile-family")
+    require(study["oracle_profile"] == ORACLE_PROFILE, "oracle-profile")
     fields(study["arms"], ("off", "on"))
     for sha in study["arms"].values():
         pin(sha)

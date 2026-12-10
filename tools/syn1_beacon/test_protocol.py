@@ -16,11 +16,11 @@ from .seed import verified_seed
 from .venue import ENVELOPE, audit, history, statement
 
 
-def fixture(n=7):
+def fixture(n=7, *, oracle_profile="e35f9f87726c36d7c8878257b2244822cd9c4bb9afc87e510834ca73a834e76b"):
     study = {field: digest(field.encode()) for field in (
         "generator", "coverage_policy", "observation_contract", "source", "step_manifest", "preview_report")}
     study.update(schema="syn1-evaluator-designation/1", scenario_count=n,
-                 oracle_profile="e35f9f87" + "0" * 56, arms={"off": "a"*64, "on": "b"*64})
+                 oracle_profile=oracle_profile, arms={"off": "a"*64, "on": "b"*64})
     e = canonical(study)
     a = canonical(dict(schema="syn1-pair-entitlement/1", evaluator=digest(e), pair_serial=1,
                        holds={"off": 1, "on": 1}, combined_micro_usd=2))
@@ -43,6 +43,11 @@ class ContractTests(unittest.TestCase):
                 data[field] = 0
                 with self.assertRaisesRegex(Refused, "reviewed-evaluator"):
                     c.validate(canonical(doc), **dict(bindings, evaluator_raw=canonical(data)))
+
+        # Keep all outer hashes consistent while changing only the designated profile.
+        doc, bindings = fixture(oracle_profile="e35f9f87" + "0" * 56)
+        with self.assertRaisesRegex(Refused, "^oracle-profile$"):
+            c.validate(canonical(doc), **bindings)
 
     def test_placeholders_replay_and_round_selection_refused(self):
         doc, bindings = fixture()
@@ -115,7 +120,7 @@ class SeedTests(unittest.TestCase):
         sha = digest(binary.read_bytes())
         chain = dict(hash=c.QUICKNET, genesis=1692803367, period=3, scheme="bls-unchained-g1-rfc9380",
             public_key="83cf0f2896adee7eb8b5f01fcad3912212c437e0073e911fb90022d3e760183c8c4b450b6a0a6c3ac6a5776a2d1064510d1fec758c921cc22b0e17e63aaf4bcb5ed66304de9cf809bd274ca73bab4af5a6e9c76a4bc09e76eae8991ef5ece45a")
-        pulse = dict(round=1, signature="b55e7cb2d5c613ee0b2e28d6750aabbb78c39dcc96bd9d38c2c2e12198df95571de8e8e8e402a0cc48871c7089a2b3af4b")
+        pulse = dict(round=1, signature="b55e7cb2d5c613ee0b2e28d6750aabbb78c39dcc96bd9d38c2c2e12198df95571de8e8e402a0cc48871c7089a2b3af4b")
         self.assertEqual(verified_seed(binary, sha, chain, "0"*64, 1, pulse).hex(),
                          "ed4fe66c5073e7ae26edbcce3bc297bf4d4f9f014511f4c37c7d9df17fd5c0f8")
         for r, p in [(2, pulse), (2, dict(pulse, round=2)), (1, dict(pulse, randomness="0"*64))]:

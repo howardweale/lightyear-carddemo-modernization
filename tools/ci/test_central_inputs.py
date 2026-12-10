@@ -51,3 +51,87 @@ class CentralTests(unittest.TestCase):
             with self.assertRaises(ValueError):c.jar("otel",f,hit=False,opener=get)
             self.assertFalse(f.exists())
             get.assert_called_once()
+
+
+class MavenSeedKeyTests(unittest.TestCase):
+    # Maven banners from trusted-main job 146294157243 and PR job 148540028270.
+    # The JDK release fixture uses the vendor and resolved Temurin build from those logs.
+    AZURE = (
+        "Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)\n"
+        "Maven home: /home/runner/work/_temp/apache-maven-3.9.11\n"
+        "Java version: 21.0.13.1, vendor: Eclipse Adoptium, runtime: /usr/lib/jvm/temurin-21-jdk-amd64\n"
+        "Default locale: en, platform encoding: UTF-8\n"
+        'OS name: "linux", version: "7.0.0-1020-azure", arch: "amd64", family: "unix"\n'
+    )
+    AWS = AZURE.replace("7.0.0-1020-azure", "7.0.0-1018-aws")
+    RELEASE = 'IMPLEMENTOR="Eclipse Adoptium"\nJAVA_RUNTIME_VERSION="21.0.13+2"\n'
+    PIN = ("bcfe4fe305c962ace56ac7b5fc7a08b87d5abd8b7e89027ab251069faebee516"
+           "b0ded8961445d6d91ec1985dfe30f8153268843c89aa392733d1a3ec956c9978")
+    ROOT = Path(__file__).resolve().parents[2]
+
+    def key(self, **changes):
+        args = dict(
+            target="judge", pom=self.ROOT / c.POMS["judge"],
+            helpers=[Path(c.__file__).with_name(name) for name in (
+                "central_inputs.py", "cloudbank_maven_cache.py", "central_retry_mirror.py",
+                "qualify_maven_http_retries.py",
+            )],
+            distribution_sha512=self.PIN, jdk_release=self.RELEASE, maven_banner=self.AZURE,
+            runner_os="Linux", runner_arch="X64",
+        )
+        args.update(changes)
+        return c.maven_seed_key(**args)
+
+    def test_observed_banners_and_relocated_installations(self):
+        azure = self.key()
+        aws = self.key(maven_banner=self.AWS)
+        self.assertEqual(azure, aws)
+        moved = self.AWS.replace("/home/runner/work/_temp", "/opt/build").replace("/usr/lib/jvm", "/opt/jdk")
+        self.assertEqual(aws, self.key(maven_banner=moved))
+        self.assertRegex(azure, r"^central-v2-judge-Linux-X64-[a-f0-9]{64}$")
+        print(f"Azure key: {azure}\nAWS key:   {aws}")
+
+    def test_toolchain_and_platform_changes_miss(self):
+        for change in (
+            {"distribution_sha512": "1" * 128},
+            {"jdk_release": self.RELEASE.replace("+2", "+3")},
+            {"jdk_release": self.RELEASE.replace("Eclipse Adoptium", "Other Vendor")},
+            {"maven_banner": self.AZURE.replace("3e54c", "4e54c")},
+            {"runner_os": "Windows"}, {"runner_arch": "ARM64"}, {"target": "format"},
+        ):
+            with self.subTest(field=next(iter(change))):
+                self.assertNotEqual(self.key(), self.key(**change))
+
+    def test_pom_and_helper_contents_change_key(self):
+        with TemporaryDirectory() as tmp:
+            pom = Path(tmp) / "pom.xml"
+            pom.write_bytes((self.ROOT / c.POMS["judge"]).read_bytes() + b"\n")
+            self.assertNotEqual(self.key(), self.key(pom=pom))
+            helper = Path(tmp) / "central_inputs.py"
+            helper.write_bytes(b"# fixture\n")
+            before = self.key(helpers=[helper])
+            helper.write_bytes(b"# changed fixture\n")
+            self.assertNotEqual(before, self.key(helpers=[helper]))
+
+    def test_incomplete_toolchain_identity_refuses(self):
+        for change in (
+            {"distribution_sha512": ""}, {"maven_banner": "unknown"},
+            {"jdk_release": 'JAVA_RUNTIME_VERSION="21.0.13+2"'},
+            {"jdk_release": self.RELEASE.replace("+2", "")},
+            {"jdk_release": self.RELEASE + 'IMPLEMENTOR="Other Vendor"'},
+        ):
+            with self.subTest(field=next(iter(change))), self.assertRaises(ValueError):
+                self.key(**change)
+
+    def test_key_command_uses_the_release_file_and_verified_pin(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "release").write_text(self.RELEASE, encoding="utf-8")
+            output = folder / "output"
+            env = dict(JAVA_HOME=tmp, RUNNER_TEMP=tmp, RUNNER_OS="Linux", RUNNER_ARCH="X64",
+                       CENTRAL_MAVEN_DISTRIBUTION_SHA512=self.PIN, GITHUB_OUTPUT=str(output))
+            with patch.dict(c.os.environ, env), patch("sys.argv", ["central_inputs.py", "key", "judge"]), \
+                    patch.object(c.subprocess, "check_output", return_value=self.AWS) as banner:
+                c.main()
+            banner.assert_called_once_with(["mvn", "--version"], text=True)
+            self.assertEqual(output.read_text().splitlines(), ["key=" + self.key()])

@@ -11,6 +11,11 @@ GENESIS = "837c5f6296b15e51bcbb1444e64c03f417754846"
 QUICKNET = "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971"
 
 
+SUBSCRIPTION = "syn1-beacon-commitment/2"
+ALLOWANCE = "syn1-subscription-entitlement/1"
+ACCOUNTING = digest(b"SYN1 one subscription run per arm; no metered fallback; billed USD unknown/v1")
+
+
 def pair_key(entitlement):
     pin(entitlement)
     return digest(b"SYN1-PAIR-ENTITLEMENT-v1\0" + bytes.fromhex(entitlement))
@@ -24,15 +29,23 @@ def validate(raw, *, entitlement_raw, approved_entitlement_sha256, evaluator_raw
     require(digest(entitlement_raw) == approved_entitlement_sha256, "approved-entitlement")
     require(digest(evaluator_raw) == reviewed_evaluator_sha256, "reviewed-evaluator")
     authority = decode(entitlement_raw)
-    fields(authority, ("schema", "pair_serial", "evaluator", "combined_micro_usd", "holds"))
-    require(authority["schema"] == "syn1-pair-entitlement/1" and
-            authority["evaluator"] == reviewed_evaluator_sha256, "entitlement-scope")
+    subscription = authority.get("schema") == ALLOWANCE
+    if subscription:
+        fields(authority, ("schema", "pair_serial", "evaluator", "accounting_policy", "allowances"))
+        require(authority["accounting_policy"] == ACCOUNTING, "accounting-policy")
+        fields(authority["allowances"], ("off", "on"))
+        for count in authority["allowances"].values():
+            require(type(count) is int and count == 1, "arm-allowance")
+    else:
+        fields(authority, ("schema", "pair_serial", "evaluator", "combined_micro_usd", "holds"))
+        require(authority["schema"] == "syn1-pair-entitlement/1", "entitlement-scope")
+        integer(authority["combined_micro_usd"])
+        fields(authority["holds"], ("off", "on"))
+        for hold in authority["holds"].values():
+            integer(hold)
+        require(sum(authority["holds"].values()) <= authority["combined_micro_usd"], "holds")
+    require(authority["evaluator"] == reviewed_evaluator_sha256, "entitlement-scope")
     integer(authority["pair_serial"])
-    integer(authority["combined_micro_usd"])
-    fields(authority["holds"], ("off", "on"))
-    for hold in authority["holds"].values():
-        integer(hold)
-    require(sum(authority["holds"].values()) <= authority["combined_micro_usd"], "holds")
 
     study = decode(evaluator_raw)
     fields(study, ("schema", "scenario_count", "generator", "coverage_policy", "observation_contract",
@@ -53,7 +66,7 @@ def validate(raw, *, entitlement_raw, approved_entitlement_sha256, evaluator_raw
     fields(doc, ("schema", "entitlement", "pair", "evaluator", "execution_lock", "venue_policy",
                  "chain", "seed_rule", "round_rule", "launch_not_before", "launch_before",
                  "freeze_before", "disclosure"))
-    require(doc["schema"] == SCHEMA and doc["entitlement"] == approved_entitlement_sha256 and
+    require(doc["schema"] == (SUBSCRIPTION if subscription else SCHEMA) and doc["entitlement"] == approved_entitlement_sha256 and
             doc["pair"] == pair_key(approved_entitlement_sha256) and
             doc["evaluator"] == reviewed_evaluator_sha256, "commitment-binding")
     pin(doc["execution_lock"])

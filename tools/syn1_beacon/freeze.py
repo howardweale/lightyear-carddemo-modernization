@@ -17,12 +17,16 @@ ARMS = ("off", "on")
 
 
 class Context:
-    def __init__(self, raw, bindings, lock_raw, read):
+    def __init__(self, raw, bindings, lock_raw, read, *, deployment_review=None):
         self.doc = validate(raw, **bindings)
         require(self.doc["schema"] == SUBSCRIPTION, "subscription-only")
         self.study = decode(bindings["evaluator_raw"])
         require(digest(lock_raw) == self.doc["execution_lock"], "execution-lock")
         self.lock = decode(lock_raw)
+        self.deployment_review = deployment_review
+        if deployment_review is not None:
+            from .deployment import reviewed_harness
+            self.lock = reviewed_harness(self.lock, deployment_review, read)
         fields(self.lock, ("schema", "tower_key", "authority", "writers", "route", "harness",
                            "visible_policy", "recipe", "scorer", "native_verifier", "model_setting"))
         require(self.lock["schema"] == "syn1-harness-lock/1", "lock-version")

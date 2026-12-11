@@ -1,4 +1,5 @@
 """Candidate-only public fixtures. TLS is real and confined to a local socket pair."""
+import json
 import socket
 import ssl
 import threading
@@ -96,7 +97,10 @@ class SubscriptionAdapterTests(unittest.TestCase):
         self.trust = SimpleNamespace(head=self.anchor, signed_only=True, public_key=self.service.public_key)
         self.authority = self.mock(route, "configured_authority", return_value=self.trust)
         self.tls = FixtureTLS(f.tmp)
-        config = canonical(dict(schema="syn1-tower-adapter/1", module_sha256=digest(Path(route.__file__).read_bytes()),
+        pins = json.loads((Path(__file__).parent/"build/inputs.json").read_bytes())
+        module_pin = pins["source"]["src/lightyear_control_tower/syn1_authority.py"]
+        self.assertEqual(module_pin, digest(Path(route.__file__).read_bytes()))
+        config = canonical(dict(schema="syn1-tower-adapter/1", module_sha256=module_pin,
                                 writers={a:self.tls.pins[a] for a in freeze.ARMS}))
         candidate, review, wrapper = test_deployment.records(f.put, f.lock)
         candidate["members"]["installation_adapter"] = {"bytes":len(config), "sha256":f.put(config)}

@@ -298,3 +298,9 @@ src/lightyear_mainframe/source.py -text
 src/lightyear_mainframe/zos_bindings.py -text
 tools/legacy_twin/install-pinned.sh -text
 tools/legacy_twin/reproducible.Containerfile -text
+
+# SYN1 hashes installed and checked-out bytes on both platforms.
+src/lightyear_control_tower/syn1_authority.py -text
+tools/syn1_beacon/*.py -text
+tools/syn1_beacon/build/** -text
+tools/syn1_beacon/fixtures/** -text

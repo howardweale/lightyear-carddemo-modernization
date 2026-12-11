@@ -17,12 +17,16 @@ ARMS = ("off", "on")
 
 
 class Context:
-    def __init__(self, raw, bindings, lock_raw, read):
+    def __init__(self, raw, bindings, lock_raw, read, *, deployment_review=None):
         self.doc = validate(raw, **bindings)
         require(self.doc["schema"] == SUBSCRIPTION, "subscription-only")
         self.study = decode(bindings["evaluator_raw"])
         require(digest(lock_raw) == self.doc["execution_lock"], "execution-lock")
         self.lock = decode(lock_raw)
+        self.deployment_review = deployment_review
+        if deployment_review is not None:
+            from .deployment import reviewed_harness
+            self.lock = reviewed_harness(self.lock, deployment_review, read)
         fields(self.lock, ("schema", "tower_key", "authority", "writers", "route", "harness",
                            "visible_policy", "recipe", "scorer", "native_verifier", "model_setting"))
         require(self.lock["schema"] == "syn1-harness-lock/1", "lock-version")
@@ -105,14 +109,17 @@ def deliver(ctx, service, authenticated_peer, original):
     with service.transaction() as db:
         events = service.events(db)
         hold = ctx.reservation(events)
-        ctx.checked(original, arm, hold)
+        _, run = ctx.checked(original, arm, hold)
         payload = dict(pair=ctx.doc["pair"], arm=arm, original=sha)
         previous = [e for e in ctx.relevant(events, CLOSE) if e["payload"]["arm"] == arm]
         if previous:
             require(len(previous) == 1 and previous[0]["actor"] == authenticated_peer
                     and previous[0]["payload"] == payload, "terminal-conflict")
             return previous[0]["content_sha256"]
-        return service.append(db, CLOSE, payload, authenticated_peer)["content_sha256"]
+        event = service.append(db, CLOSE, payload, authenticated_peer)
+        if ctx.deployment_review is not None:
+            require(run["end"] <= event_time(event) < ctx.doc["freeze_before"], "closure-time")
+        return event["content_sha256"]
 
 
 def project(ctx, journal, authority):

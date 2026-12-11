@@ -29,6 +29,20 @@ jobs:
         run: |
           export SYN1_PUBLIC_QUICKNET="$RUNNER_TEMP/syn1-quicknet"
           "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest -v tools.syn1_beacon.test_protocol tools.syn1_beacon.test_harness
+      - name: Qualify the SYN1 deployment binding, publisher and Tower adapter
+        run: |
+          "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest -v tools.syn1_beacon.test_deployment tools.syn1_beacon.test_signer tools.syn1_beacon.test_subscription_adapter
+      - name: Replay the unchanged POSTTRAN beacon suite
+        run: |
+          "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest discover -v -s tools/posttran_beacon -t .
+      - name: Replay the unchanged z/OS Tower public intake suite
+        env:
+          PYTHONPATH: src:.:tests
+        run: |
+          "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest -v test_carddemo_zos_tower
+      - name: Replay the unchanged POSTTRAN native adapter suite
+        working-directory: tools/posttran_beacon/quicknet
+        run: go test -mod=readonly ./...
   windows-contract:
     runs-on: windows-2025
     timeout-minutes: 10
@@ -43,3 +57,75 @@ jobs:
           python -m pip install -r tools/posttran_beacon/requirements.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B -m unittest -v tools.syn1_beacon.test_protocol.ContractTests tools.syn1_beacon.test_protocol.VenueTests tools.syn1_beacon.test_harness
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Qualify the SYN1 deployment binding, publisher and Tower adapter
+        shell: pwsh
+        run: |
+          python -B -m unittest -v tools.syn1_beacon.test_deployment tools.syn1_beacon.test_signer tools.syn1_beacon.test_subscription_adapter
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  candidate-dummy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12.10'
+      - name: Check native build comparison fixtures
+        run: python -B -m unittest -v tools.syn1_beacon.build.test_measure
+      - name: Perform two clean native builds and compare client bundles
+        id: double_build
+        shell: pwsh
+        run: |
+          python -I -B tools/syn1_beacon/build/measure.py "$env:RUNNER_TEMP/syn1-build"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain native build outputs on build failure
+        if: ${{ failure() && steps.double_build.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: syn1-build-diagnostics-${{ matrix.os }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/syn1-build/a/
+            ${{ runner.temp }}/syn1-build/b/
+      - name: Qualify recovery, run the dummy and independently replay the archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $build = Join-Path $env:RUNNER_TEMP 'syn1-build'
+          $out = Join-Path $env:RUNNER_TEMP 'syn1-evidence'
+          $envPath = Join-Path $env:RUNNER_TEMP 'syn1-closed-client'
+          python -I -m venv $envPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $py = if ($IsWindows) { Join-Path $envPath 'Scripts/python.exe' } else { Join-Path $envPath 'bin/python' }
+          $lock = Get-Content -Raw -LiteralPath "$build/BUILDS.json" | ConvertFrom-Json
+          if ((Get-FileHash -LiteralPath "$build/a/clients.zip").Hash.ToLowerInvariant() -cne $lock.first.'clients.zip'[1]) { throw 'client-archive-pin' }
+          & $py -I -m zipfile -e "$build/a/clients.zip" "$build/verified-client"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wheels = @(Get-ChildItem -LiteralPath "$build/verified-client/wheels" -Filter '*.whl' | ForEach-Object FullName)
+          if ($wheels.Count -ne 7) { throw 'client-wheel-count' }
+          & $py -I -m pip --disable-pip-version-check install --no-index --no-deps @wheels
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:SYN1_PUBLIC_QUICKNET = if ($IsWindows) { "$build/a/quicknet.exe" } else { "$build/a/quicknet" }
+          & $py -B -m unittest -v tools.syn1_beacon.test_protocol.SeedTests tools.syn1_beacon.test_recovery
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $py -B -m tools.syn1_beacon.public_dummy run $build $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pin = (Get-FileHash -LiteralPath "$out/EVIDENCE.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+          & $py -B -m tools.syn1_beacon.public_dummy replay $build $out --evidence-sha256 $pin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "EVIDENCE SHA256 $pin"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: syn1-public-candidate-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/syn1-build/a/
+            ${{ runner.temp }}/syn1-build/BUILDS.json
+            ${{ runner.temp }}/syn1-evidence/

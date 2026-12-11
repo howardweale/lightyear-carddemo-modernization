@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+env:
+  PYTHONPATH: src
 permissions:
   contents: read
 concurrency:
@@ -26,7 +28,7 @@ jobs:
       - name: Check public contracts and the historical round vector
         run: |
           export SYN1_PUBLIC_QUICKNET="$RUNNER_TEMP/syn1-quicknet"
-          "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest -v tools.syn1_beacon.test_protocol
+          "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest -v tools.syn1_beacon.test_protocol tools.syn1_beacon.test_harness
   windows-contract:
     runs-on: windows-2025
     timeout-minutes: 10
@@ -40,4 +42,4 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python -m pip install -r tools/posttran_beacon/requirements.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B -m unittest -v tools.syn1_beacon.test_protocol.ContractTests tools.syn1_beacon.test_protocol.VenueTests
+          python -B -m unittest -v tools.syn1_beacon.test_protocol.ContractTests tools.syn1_beacon.test_protocol.VenueTests tools.syn1_beacon.test_harness

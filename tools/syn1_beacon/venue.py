@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from tools.posttran_beacon.evidence import archive, ots_status, timestamp
 from tools.posttran_beacon.history import DOMAIN, History, publisher
 from tools.posttran_beacon.schema import canonical, decode, digest, fields, integer, require
-from .contract import GENESIS, PUBLISHER, SCHEMA, VENUE, validate
+from .contract import GENESIS, PUBLISHER, VENUE, validate
 
 ENVELOPE = "syn1-beacon-signed/1"
 
@@ -32,7 +32,7 @@ def statement(blob, key, doc):
         return None
     require(env.get("schema") == ENVELOPE and canonical(obj) == raw, "signed-envelope")
     fields(env, ("schema", "statement_b64", "signature_der_hex"))
-    require(obj.get("schema") == SCHEMA and obj.get("pair") == doc["pair"] and
+    require(obj.get("schema") == doc["schema"] and obj.get("pair") == doc["pair"] and
             obj.get("entitlement") == doc["entitlement"], "signed-alias")
     return raw
 

@@ -49,6 +49,9 @@ class Coordinator:
     def admission_event(self, kind, expected):
         ctx = self.ctx
         events = self.events()
+        for event in events:
+            if event["kind"] == freeze.ISSUE and event["payload"].get("entitlement") == ctx.doc["entitlement"]:
+                require(event["payload"].get("pair") == ctx.doc["pair"], "competing-event")
         issues = ctx.relevant(events, freeze.ISSUE)
         holds = ctx.relevant(events, freeze.HOLD)
         require(len(issues) <= 1 and len(holds) <= 1, "competing-event")
@@ -77,7 +80,8 @@ class Coordinator:
     def terminal_event(self, arm, hold):
         ctx = self.ctx
         events = self.events()
-        require(ctx.reservation(events)["content_sha256"] == hold, "reservation-binding")
+        reservation = ctx.reservation(events)
+        require(reservation["content_sha256"] == hold, "reservation-binding")
         rows = [e for e in ctx.relevant(events, freeze.CLOSE) if e["payload"]["arm"] == arm]
         if not rows:
             return None
@@ -86,7 +90,8 @@ class Coordinator:
         require(event["actor"] == freeze.service_actor(ctx.lock["writers"][arm])
                 and event.get("session_id") is None, "terminal-writer")
         original = event["payload"]["original"]
-        _, run = ctx.checked(retained(ctx.read, original), arm, ctx.reservation(events))
+        require(event["sequence"] > reservation["sequence"], "terminal-order")
+        _, run = ctx.checked(retained(ctx.read, original), arm, reservation)
         require(run["end"] <= freeze.event_time(event) < ctx.doc["freeze_before"], "closure-time")
         return event["content_sha256"]
 

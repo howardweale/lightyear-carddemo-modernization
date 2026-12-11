@@ -102,7 +102,9 @@ class SubscriptionAdapterTests(unittest.TestCase):
         self.assertEqual(module_pin, digest(Path(route.__file__).read_bytes()))
         config = canonical(dict(schema="syn1-tower-adapter/1", module_sha256=module_pin,
                                 writers={a:self.tls.pins[a] for a in freeze.ARMS}))
+        measured = self.fixture_members(f)
         candidate, review, wrapper = test_deployment.records(f.put, f.lock)
+        candidate["members"].update(measured)
         candidate["members"]["installation_adapter"] = {"bytes":len(config), "sha256":f.put(config)}
         subject = f.put(candidate)
         review["candidate"] = subject
@@ -128,6 +130,9 @@ class SubscriptionAdapterTests(unittest.TestCase):
         self.adapter = self.reopen()
         f.ctx = self.adapter.ctx
         f.now = test_harness.T
+
+    def fixture_members(self, f):
+        return {}
 
     def mock(self, obj, name, **kwargs):
         p = patch.object(obj, name, **kwargs)

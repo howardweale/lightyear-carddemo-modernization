@@ -10,7 +10,7 @@ from .seed import verified_seed
 from .terminal import record
 
 
-def scoring_request(ctx, journal, authority, *, policy_raw, chain, round_evidence, trusted_archive_pin, verifier, pulse):
+def _select(ctx, journal, authority, *, policy_raw, chain, round_evidence, trusted_archive_pin):
     """All archive pins must come from the independent pre-reveal venue readback."""
     frozen = project(ctx, journal, authority)
     require(digest(policy_raw) == ctx.doc["venue_policy"], "venue-policy")
@@ -27,6 +27,25 @@ def scoring_request(ctx, journal, authority, *, policy_raw, chain, round_evidenc
     require(proof["archived_selector_sha256"] == digest(selector) and
             type(proof["archive_utc"]) is int and
             datetime.fromisoformat(when).timestamp() <= proof["archive_utc"] < cutoff, "archived-selector")
+    return frozen, selector, number
+
+
+def reveal(ctx, journal, authority, *, policy_raw, chain, round_evidence, trusted_archive_pin,
+           verifier, utc_seconds, read_pulse):
+    """Online coordinator entry: audit the selector and enforce time before asking for a pulse."""
+    frozen, selector, number = _select(ctx, journal, authority, policy_raw=policy_raw, chain=chain,
+                                       round_evidence=round_evidence, trusted_archive_pin=trusted_archive_pin)
+    require(utc_seconds() >= chain["genesis"] + (number-1)*chain["period"], "early-pulse")
+    return _request(ctx, frozen, selector, number, chain, verifier, read_pulse(number))
+
+
+def scoring_request(ctx, journal, authority, *, policy_raw, chain, round_evidence, trusted_archive_pin, verifier, pulse):
+    frozen, selector, number = _select(ctx, journal, authority, policy_raw=policy_raw, chain=chain,
+                                       round_evidence=round_evidence, trusted_archive_pin=trusted_archive_pin)
+    return _request(ctx, frozen, selector, number, chain, verifier, pulse)
+
+
+def _request(ctx, frozen, selector, number, chain, verifier, pulse):
     seed = verified_seed(verifier, ctx.lock["native_verifier"], chain, ctx.commitment, number, pulse)
     f = decode(frozen)
     return canonical(dict(schema="syn1-evaluator-request/1", pair=ctx.doc["pair"], freeze=digest(frozen),

@@ -83,7 +83,8 @@ def build(inputs, work, out):
     env = dict(os.environ, GOENV="off", GOWORK="off", GOTOOLCHAIN="local", GOFLAGS="",
                GOROOT=str(work/"go"), GOPATH=str(work/"gp"), GOCACHE=str(work/"gc"),
                GOMODCACHE=str(work/"gm"), CGO_ENABLED="1", GOAMD64="v1",
-               CC='"'+zig.as_posix()+'" cc -target '+("x86_64-windows-gnu" if EXE else "x86_64-linux-gnu"), CGO_CFLAGS="-O2 -g0 -D__BLST_PORTABLE__",
+               PATH=str(zig.parent)+os.pathsep+os.environ["PATH"],
+               CC="zig cc -target "+("x86_64-windows-gnu" if EXE else "x86_64-linux-gnu"), CGO_CFLAGS="-O2 -g0 -D__BLST_PORTABLE__",
                CGO_CPPFLAGS="", CGO_LDFLAGS="", ZIG_GLOBAL_CACHE_DIR=str(work/"zc"),
                ZIG_LOCAL_CACHE_DIR=str(work/"zl"), SOURCE_DATE_EPOCH="0")
     def run(*args):
@@ -98,14 +99,22 @@ def build(inputs, work, out):
     run("build", *flags, "-ldflags", "-s -w -buildid= -linkmode=external -extldflags="+ld,
         "-o", str(binary), "./cmd/derive")
     binding = Path(run("list", *flags, "-export", "-f", "{{.Export}}", "github.com/supranational/blst/bindings/go"))
-    deps = subprocess.check_output(["objdump", "-p", str(binary)], text=True)
+    objdump = shutil.which("objdump")
+    if not objdump and TARGET == "win32":
+        objdump = "C:/msys64/mingw64/bin/objdump.exe"
+    check(objdump and Path(objdump).is_file(), "native-import-reader")
+    deps = subprocess.check_output([objdump, "-p", str(binary)], text=True)
     imports = sorted(line.strip() for line in deps.splitlines() if "DLL Name:" in line or "NEEDED" in line)
     check(imports, "native-import-inventory")
     write(out/"go_toolchain.json", {"version":"go1.25.0", "files":inventory(work/"go")})
     write(out/"blst_native_closure.json", {"version":"v0.3.16", "go_sum":pin(module/"go.sum"),
           "compiler":pin(zig), "compiler_archives":LOCK[TARGET]["archives"], "cflags":env["CGO_CFLAGS"],
           "ldflags":ld, "binding":pin(binding), "linked_into":pin(binary), "imports":imports})
-    write(out/"client-runtime.json", {name:pin(Path(shutil.which(name))) for name in ("openssl", "git")})
+    tools = {name:pin(Path(shutil.which(name))) for name in ("openssl", "git")}
+    tools["build_python"] = pin(Path(sys.executable))
+    write(out/"client-runtime.json", tools)
+    with zipfile.ZipFile(out/"clients.zip", "a") as z:
+        z.writestr(zipfile.ZipInfo("host-runtime.json"), (out/"client-runtime.json").read_bytes())
 
 
 def main():

@@ -58,6 +58,26 @@ class RecoveryTests(unittest.TestCase):
         self.adapter.reserve.assert_not_called()
         self.assertEqual(len(self.fx.events()), 3)
 
+    def check_competitor(self, actor, body):
+        def competitor(_):
+            with self.fx.service.transaction() as db:
+                event = self.fx.service.append(db, freeze.ISSUE, body, freeze.service_actor(actor))
+                self.fx.trust.head = event["content_sha256"]
+            raise ConnectionResetError
+        self.adapter.issue = Mock(side_effect=competitor)
+        with self.assertRaises(ConnectionResetError):
+            self.reopen().admit()
+        with self.assertRaisesRegex(Refused, "competing-event"):
+            self.reopen().admit()
+        self.adapter.issue.assert_called_once()
+        self.assertEqual(len(self.fx.events()), 2)
+
+    def test_wrong_actor(self):
+        self.check_competitor("competitor", self.fx.f.ctx.issue_payload())
+
+    def test_wrong_content(self):
+        self.check_competitor(self.fx.f.lock["authority"], dict(self.fx.f.ctx.issue_payload(), commitment="0"*64))
+
     def test_uncertain_without_original_stops(self):
         self.adapter.issue = Mock(side_effect=ConnectionResetError)
         with self.assertRaises(ConnectionResetError):

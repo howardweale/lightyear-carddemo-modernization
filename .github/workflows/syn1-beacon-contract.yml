@@ -29,6 +29,20 @@ jobs:
         run: |
           export SYN1_PUBLIC_QUICKNET="$RUNNER_TEMP/syn1-quicknet"
           "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest -v tools.syn1_beacon.test_protocol tools.syn1_beacon.test_harness
+      - name: Qualify the SYN1 deployment binding, publisher and Tower adapter
+        run: |
+          "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest -v tools.syn1_beacon.test_deployment tools.syn1_beacon.test_signer tools.syn1_beacon.test_subscription_adapter
+      - name: Replay the unchanged POSTTRAN beacon suite
+        run: |
+          "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest discover -v -s tools/posttran_beacon -t .
+      - name: Replay the unchanged z/OS Tower public intake suite
+        env:
+          PYTHONPATH: src:.:tests
+        run: |
+          "$RUNNER_TEMP/syn1-python/bin/python" -B -m unittest -v test_carddemo_zos_tower
+      - name: Replay the unchanged POSTTRAN native adapter suite
+        working-directory: tools/posttran_beacon/quicknet
+        run: go test -mod=readonly ./...
   windows-contract:
     runs-on: windows-2025
     timeout-minutes: 10
@@ -43,3 +57,9 @@ jobs:
           python -m pip install -r tools/posttran_beacon/requirements.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B -m unittest -v tools.syn1_beacon.test_protocol.ContractTests tools.syn1_beacon.test_protocol.VenueTests tools.syn1_beacon.test_harness
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Qualify the SYN1 deployment binding, publisher and Tower adapter
+        shell: pwsh
+        run: |
+          python -B -m unittest -v tools.syn1_beacon.test_deployment tools.syn1_beacon.test_signer tools.syn1_beacon.test_subscription_adapter
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

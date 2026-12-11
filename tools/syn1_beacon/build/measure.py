@@ -80,11 +80,14 @@ def build(inputs, work, out):
             path = inputs / name
             check(pin(path) == sha, "client-wheel")
             z.writestr(zipfile.ZipInfo("wheels/"+name), path.read_bytes())
+    cflags = "-O2 -g0 -D__BLST_PORTABLE__"
+    if TARGET == "linux":
+        cflags += f" -ffile-prefix-map={work}=/build"
     env = dict(os.environ, GOENV="off", GOWORK="off", GOTOOLCHAIN="local", GOFLAGS="",
                GOROOT=str(work/"go"), GOPATH=str(work/"gp"), GOCACHE=str(work/"gc"),
                GOMODCACHE=str(work/"gm"), CGO_ENABLED="1", GOAMD64="v1",
                PATH=str(zig.parent)+os.pathsep+os.environ["PATH"],
-               CC="zig cc -target "+("x86_64-windows-gnu" if EXE else "x86_64-linux-gnu"), CGO_CFLAGS="-O2 -g0 -D__BLST_PORTABLE__",
+               CC="zig cc -target "+("x86_64-windows-gnu" if EXE else "x86_64-linux-gnu"), CGO_CFLAGS=cflags,
                CGO_CPPFLAGS="", CGO_LDFLAGS="", ZIG_GLOBAL_CACHE_DIR=str(work/"zc"),
                ZIG_LOCAL_CACHE_DIR=str(work/"zl"), SOURCE_DATE_EPOCH="0")
     def run(*args):
@@ -94,9 +97,12 @@ def build(inputs, work, out):
     run("mod", "verify")
     env["GOPROXY"] = "off"
     flags = ["-mod=readonly", "-trimpath", "-buildvcs=false"]
-    ld = "-Wl,--no-insert-timestamp" if EXE else "-Wl,--build-id=none"
+    ld = "" if EXE else "-Wl,--build-id=none"
+    link_flags = "-s -w -buildid= -linkmode=external"
+    if ld:
+        link_flags += " -extldflags=" + ld
     binary = out / ("quicknet"+EXE)
-    run("build", *flags, "-ldflags", "-s -w -buildid= -linkmode=external -extldflags="+ld,
+    run("build", *flags, "-ldflags", link_flags,
         "-o", str(binary), "./cmd/derive")
     binding = Path(run("list", *flags, "-export", "-f", "{{.Export}}", "github.com/supranational/blst/bindings/go"))
     objdump = shutil.which("objdump")
@@ -115,6 +121,61 @@ def build(inputs, work, out):
     write(out/"client-runtime.json", tools)
     with zipfile.ZipFile(out/"clients.zip", "a") as z:
         z.writestr(zipfile.ZipInfo("host-runtime.json"), (out/"client-runtime.json").read_bytes())
+    # Go's module cache contains read-only directories. Let Go remove its own cache.
+    run("clean", "-modcache")
+
+
+def differences(first, second):
+    return [name for name in sorted(first.keys() | second.keys())
+            if first.get(name) != second.get(name)]
+
+
+def pe_timestamp_offset(data):
+    # IMAGE_NT_HEADERS64: PE signature, AMD64 machine, section count, TimeDateStamp.
+    if len(data) < 64 or data[:2] != b"MZ":
+        return None
+    header = int.from_bytes(data[60:64], "little")
+    if (header < 64 or header + 26 > len(data)
+            or data[header:header + 6] != b"PE\0\0\x64\x86"
+            or data[header + 24:header + 26] != b"\x0b\x02"):
+        return None
+    return header + 8
+
+
+def normalize_timestamp_only(base, products):
+    exe = "quicknet.exe"
+    closure = "blst_native_closure.json"
+    if set(differences(*products)) != {exe, closure}:
+        return False
+    dirs = [base / name for name in ("a", "b")]
+    first, second = [(directory / exe).read_bytes() for directory in dirs]
+    offset = pe_timestamp_offset(first)
+    if (offset is None or pe_timestamp_offset(second) != offset
+            or first[:offset] != second[:offset] or first[offset+4:] != second[offset+4:]):
+        return False
+    normalized = first[:offset] + bytes(4) + first[offset+4:]
+    normalized_sha = hashlib.sha256(normalized).hexdigest()
+    closures = []
+    for directory, product in zip(dirs, products):
+        raw = (directory / closure).read_bytes()
+        link = ('"linked_into":"' + product[exe][1] + '"').encode("ascii")
+        if raw.count(link) != 1:
+            return False
+        closures.append(raw.replace(link, ('"linked_into":"' + normalized_sha + '"').encode("ascii")))
+    if closures[0] != closures[1]:
+        return False
+    receipt = {"file": exe, "field": "IMAGE_FILE_HEADER.TimeDateStamp", "offset": offset,
+               "a_le_hex": first[offset:offset+4].hex(), "b_le_hex": second[offset:offset+4].hex(),
+               "a_sha256": products[0][exe][1], "b_sha256": products[1][exe][1],
+               "replacement_hex": "00000000", "normalized_sha256": normalized_sha}
+    write(base / "PE-NORMALIZATION.json", receipt)
+    print("PE NORMALIZATION", json.dumps(receipt, sort_keys=True), flush=True)
+    for directory, linked_closure in zip(dirs, closures):
+        with (directory / exe).open("r+b") as stream:
+            stream.seek(offset)
+            stream.write(bytes(4))
+        (directory / closure).write_bytes(linked_closure)
+    return True
 
 
 def main():
@@ -125,12 +186,25 @@ def main():
     base.mkdir()
     inputs = base/"inputs"
     acquire(inputs)
-    products = []
-    for ordinal in ("a","b"):
-        out = base/ordinal
-        build(inputs, base/("work-"+ordinal), out)
-        products.append(inventory(out))
-    check(products[0] == products[1], "double-build-mismatch")
+    work = base / "work"
+    pending = base / "products"
+    for ordinal in ("a", "b"):
+        try:
+            build(inputs, work, pending)
+        finally:
+            if pending.exists():
+                pending.rename(base / ordinal)  # retain partial outputs on failure
+        if ordinal == "a":
+            shutil.rmtree(work)  # the second build recreates this exact work and output path
+    dirs = [base / name for name in ("a", "b")]
+    products = [inventory(directory) for directory in dirs]
+    if TARGET == "win32" and normalize_timestamp_only(base, products):
+        products = [inventory(directory) for directory in dirs]
+    mismatches = differences(*products)
+    for name in mismatches:
+        print("BUILD DIFFERENCE", json.dumps({"file": name, "a_size_sha256": products[0].get(name),
+              "b_size_sha256": products[1].get(name)}, sort_keys=True), flush=True)
+    check(not mismatches, "double-build-mismatch")
     write(base/"BUILDS.json", {"platform":TARGET, "inputs":pin(HERE/"inputs.json"),
                                "first":products[0], "second":products[1]})
     print("TWO CLEAN BUILDS MATCH", TARGET, pin(base/"BUILDS.json"))

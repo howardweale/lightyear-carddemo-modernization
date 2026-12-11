@@ -77,11 +77,24 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12.10'
+      - name: Check native build comparison fixtures
+        run: python -B -m unittest -v tools.syn1_beacon.build.test_measure
       - name: Perform two clean native builds and compare client bundles
+        id: double_build
         shell: pwsh
         run: |
           python -I -B tools/syn1_beacon/build/measure.py "$env:RUNNER_TEMP/syn1-build"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain native build outputs on build failure
+        if: ${{ failure() && steps.double_build.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: syn1-build-diagnostics-${{ matrix.os }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/syn1-build/a/
+            ${{ runner.temp }}/syn1-build/b/
+            ${{ runner.temp }}/syn1-build/PE-NORMALIZATION.json
       - name: Qualify recovery, run the dummy and independently replay the archive
         shell: pwsh
         run: |
@@ -116,4 +129,5 @@ jobs:
           path: |
             ${{ runner.temp }}/syn1-build/a/
             ${{ runner.temp }}/syn1-build/BUILDS.json
+            ${{ runner.temp }}/syn1-build/PE-NORMALIZATION.json
             ${{ runner.temp }}/syn1-evidence/

@@ -94,7 +94,6 @@ jobs:
           path: |
             ${{ runner.temp }}/syn1-build/a/
             ${{ runner.temp }}/syn1-build/b/
-            ${{ runner.temp }}/syn1-build/PE-NORMALIZATION.json
       - name: Qualify recovery, run the dummy and independently replay the archive
         shell: pwsh
         run: |
@@ -129,5 +128,4 @@ jobs:
           path: |
             ${{ runner.temp }}/syn1-build/a/
             ${{ runner.temp }}/syn1-build/BUILDS.json
-            ${{ runner.temp }}/syn1-build/PE-NORMALIZATION.json
             ${{ runner.temp }}/syn1-evidence/

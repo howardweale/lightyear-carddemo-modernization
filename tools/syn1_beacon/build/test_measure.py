@@ -1,80 +1,57 @@
-"""Public fixtures for the hosted double-build comparison."""
-import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
+"""Public objdump transcripts for the hosted native build check."""
 import unittest
 
 from . import measure
 
 
+def sections(fmt, *names):
+    rows = [f"  {index} {name}  00000100  00000000  00000000  00000100  2**2"
+            for index, name in enumerate(names)]
+    return "\n".join([f"quicknet: file format {fmt}", "Sections:",
+                      "Idx Name  Size  VMA  LMA  File off  Algn", *rows])
+
+
+ELF = "elf64-x86-64"
+PE = "pei-x86-64"
+EMPTY = "Entry 6 0000000000000000 00000000 Debug Directory\n"
+NONEMPTY = "Entry 6 0000000000251000 0000001c Debug Directory\n"
+TABLE = "Type                Size     Rva      Offset\n"
+
+
 class MeasurementTests(unittest.TestCase):
-    def setUp(self):
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.base = Path(temp.name)
-        self.dirs = [self.base / name for name in ("a", "b")]
-        for ordinal, root in enumerate(self.dirs, 1):
-            root.mkdir()
-            image = bytearray(160)
-            image[:2] = b"MZ"
-            image[60:64] = (80).to_bytes(4, "little")
-            image[80:86] = b"PE\0\0\x64\x86"
-            image[88:92] = ordinal.to_bytes(4, "little")
-            image[104:106] = b"\x0b\x02"
-            (root / "quicknet.exe").write_bytes(image)
-            self.record_link(root)
+    def test_linux_clean(self):
+        measure.check_debug_info("linux", sections(ELF, ".text", ".rodata"), "")
 
-    def record_link(self, root):
-        measure.write(root / "blst_native_closure.json",
-                      {"linked_into": measure.pin(root / "quicknet.exe"), "version": "public-fixture"})
+    def test_linux_debug_sections(self):
+        for name in (".debug", ".debug_info", ".debug_line.dwo"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "^debug-info-present$"):
+                measure.check_debug_info("linux", sections(ELF, ".text", name), "")
 
-    def inventories(self):
-        return [measure.inventory(root) for root in self.dirs]
+    def test_windows_empty_or_non_codeview(self):
+        for headers in (EMPTY, EMPTY + "DLL Name: codeview.dll\n", NONEMPTY + TABLE + " 16           Repro 00000000 00000000 00000000\n"):
+            measure.check_debug_info("win32", sections(PE, ".text"), headers)
 
-    def assert_refused(self):
-        before = self.inventories()
-        self.assertFalse(measure.normalize_timestamp_only(self.base, before))
-        self.assertEqual(self.inventories(), before)
-        self.assertFalse((self.base / "PE-NORMALIZATION.json").exists())
+    def test_windows_buildid(self):
+        with self.assertRaisesRegex(ValueError, "^debug-info-present$"):
+            measure.check_debug_info("win32", sections(PE, ".text", ".buildid"), EMPTY)
 
-    def test_exact_timestamp_only(self):
-        originals = [(root / "quicknet.exe").read_bytes() for root in self.dirs]
-        before = self.inventories()
-        self.assertTrue(measure.normalize_timestamp_only(self.base, before))
-        after = self.inventories()
-        self.assertEqual(after[0], after[1])
-        receipt = json.loads((self.base / "PE-NORMALIZATION.json").read_bytes())
-        self.assertEqual(receipt["offset"], 88)
-        self.assertEqual(receipt["normalized_sha256"], after[0]["quicknet.exe"][1])
-        for root, raw, inventory in zip(self.dirs, originals, before):
-            self.assertEqual(receipt[root.name + "_sha256"], inventory["quicknet.exe"][1])
-            self.assertEqual(receipt[root.name + "_le_hex"], raw[88:92].hex())
-            self.assertEqual((root / "quicknet.exe").read_bytes(), raw[:88] + bytes(4) + raw[92:])
-            closure = json.loads((root / "blst_native_closure.json").read_bytes())
-            self.assertEqual(closure["linked_into"], receipt["normalized_sha256"])
+    def test_windows_codeview_without_buildid(self):
+        for label in ("CodeView", "unknown"):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, "^debug-info-present$"):
+                measure.check_debug_info("win32", sections(PE, ".text", ".rdata"),
+                                         NONEMPTY + TABLE + f"  2 {label} 00000022 0025101c 0024f61c\n")
 
-    def test_other_executable_byte(self):
-        root = self.dirs[1]
-        path = root / "quicknet.exe"
-        path.write_bytes(path.read_bytes() + b"x")
-        self.record_link(root)
-        self.assert_refused()
+    def test_missing_or_inconsistent_inspection(self):
+        for platform, listing, headers in (
+            ("linux", "", ""), ("linux", sections(PE, ".text"), ""),
+            ("win32", sections(PE), EMPTY), ("win32", sections(PE, ".text"), ""),
+            ("win32", sections(PE, ".text"), NONEMPTY), ("win32", sections(PE, ".text"), NONEMPTY + TABLE),
+            ("win32", sections(PE, ".text"), EMPTY.replace("00000000 Debug", "0000001c Debug")),
+        ):
+            with self.subTest(platform=platform, headers=headers), self.assertRaisesRegex(ValueError, "^debug-info-present$"):
+                measure.check_debug_info(platform, listing, headers)
 
-    def test_other_closure_byte(self):
-        path = self.dirs[1] / "blst_native_closure.json"
-        path.write_bytes(path.read_bytes() + b" ")
-        self.assert_refused()
-
-    def test_unrelated_member_and_missing_member(self):
-        (self.dirs[0] / "missing-in-b").touch()
-        (self.dirs[1] / "missing-in-a").touch()
-        self.assertEqual(measure.differences(*self.inventories()),
-                         ["blst_native_closure.json", "missing-in-a", "missing-in-b", "quicknet.exe"])
-        self.assert_refused()
-
-    def test_invalid_pe(self):
-        for root in self.dirs:
-            path = root / "quicknet.exe"
-            path.write_bytes(b"XX" + path.read_bytes()[2:])
-            self.record_link(root)
-        self.assert_refused()
+    def test_differing_or_missing_members(self):
+        self.assertEqual(measure.differences({"both": [3, "a"], "only-a": []},
+                                             {"both": [3, "b"], "only-b": []}),
+                         ["both", "only-a", "only-b"])

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -97,10 +98,9 @@ def build(inputs, work, out):
     run("mod", "verify")
     env["GOPROXY"] = "off"
     flags = ["-mod=readonly", "-trimpath", "-buildvcs=false"]
-    ld = "" if EXE else "-Wl,--build-id=none"
-    link_flags = "-s -w -buildid= -linkmode=external"
-    if ld:
-        link_flags += " -extldflags=" + ld
+    ld = "-s" if EXE else "-Wl,--build-id=none -Wl,--strip-debug"
+    # cmd/go needs the quote at the start of the token to preserve the embedded space.
+    link_flags = f"-s -w -buildid= -linkmode=external '-extldflags={ld}'"
     binary = out / ("quicknet"+EXE)
     run("build", *flags, "-ldflags", link_flags,
         "-o", str(binary), "./cmd/derive")
@@ -108,14 +108,16 @@ def build(inputs, work, out):
     objdump = shutil.which("objdump")
     if not objdump and TARGET == "win32":
         objdump = "C:/msys64/mingw64/bin/objdump.exe"
-    check(objdump and Path(objdump).is_file(), "native-import-reader")
-    deps = subprocess.check_output([objdump, "-p", str(binary)], text=True)
+    inspection(objdump and Path(objdump).is_file(), "objdump unavailable")
+    sections = dump(objdump, "-h", binary)
+    deps = dump(objdump, "-p", binary)
+    check_debug_info(TARGET, sections, deps)
     imports = sorted(line.strip() for line in deps.splitlines() if "DLL Name:" in line or "NEEDED" in line)
     check(imports, "native-import-inventory")
     write(out/"go_toolchain.json", {"version":"go1.25.0", "files":inventory(work/"go")})
     write(out/"blst_native_closure.json", {"version":"v0.3.16", "go_sum":pin(module/"go.sum"),
           "compiler":pin(zig), "compiler_archives":LOCK[TARGET]["archives"], "cflags":env["CGO_CFLAGS"],
-          "ldflags":ld, "binding":pin(binding), "linked_into":pin(binary), "imports":imports})
+          "ldflags":ld, "go_ldflags":link_flags, "binding":pin(binding), "linked_into":pin(binary), "imports":imports})
     tools = {name:pin(Path(shutil.which(name))) for name in ("openssl", "git")}
     tools["build_python"] = pin(Path(sys.executable))
     write(out/"client-runtime.json", tools)
@@ -130,52 +132,52 @@ def differences(first, second):
             if first.get(name) != second.get(name)]
 
 
-def pe_timestamp_offset(data):
-    # IMAGE_NT_HEADERS64: PE signature, AMD64 machine, section count, TimeDateStamp.
-    if len(data) < 64 or data[:2] != b"MZ":
-        return None
-    header = int.from_bytes(data[60:64], "little")
-    if (header < 64 or header + 26 > len(data)
-            or data[header:header + 6] != b"PE\0\0\x64\x86"
-            or data[header + 24:header + 26] != b"\x0b\x02"):
-        return None
-    return header + 8
+def inspection(ok, reason):
+    if not ok:
+        print("DEBUG INFO CHECK", reason, flush=True)
+        raise ValueError("debug-info-present")
 
 
-def normalize_timestamp_only(base, products):
-    exe = "quicknet.exe"
-    closure = "blst_native_closure.json"
-    if set(differences(*products)) != {exe, closure}:
-        return False
-    dirs = [base / name for name in ("a", "b")]
-    first, second = [(directory / exe).read_bytes() for directory in dirs]
-    offset = pe_timestamp_offset(first)
-    if (offset is None or pe_timestamp_offset(second) != offset
-            or first[:offset] != second[:offset] or first[offset+4:] != second[offset+4:]):
-        return False
-    normalized = first[:offset] + bytes(4) + first[offset+4:]
-    normalized_sha = hashlib.sha256(normalized).hexdigest()
-    closures = []
-    for directory, product in zip(dirs, products):
-        raw = (directory / closure).read_bytes()
-        link = ('"linked_into":"' + product[exe][1] + '"').encode("ascii")
-        if raw.count(link) != 1:
-            return False
-        closures.append(raw.replace(link, ('"linked_into":"' + normalized_sha + '"').encode("ascii")))
-    if closures[0] != closures[1]:
-        return False
-    receipt = {"file": exe, "field": "IMAGE_FILE_HEADER.TimeDateStamp", "offset": offset,
-               "a_le_hex": first[offset:offset+4].hex(), "b_le_hex": second[offset:offset+4].hex(),
-               "a_sha256": products[0][exe][1], "b_sha256": products[1][exe][1],
-               "replacement_hex": "00000000", "normalized_sha256": normalized_sha}
-    write(base / "PE-NORMALIZATION.json", receipt)
-    print("PE NORMALIZATION", json.dumps(receipt, sort_keys=True), flush=True)
-    for directory, linked_closure in zip(dirs, closures):
-        with (directory / exe).open("r+b") as stream:
-            stream.seek(offset)
-            stream.write(bytes(4))
-        (directory / closure).write_bytes(linked_closure)
-    return True
+def dump(objdump, option, binary):
+    try:
+        result = subprocess.run([objdump, option, str(binary)], capture_output=True, text=True,
+                                env=dict(os.environ, LC_ALL="C"))
+    except OSError as exc:
+        inspection(False, f"objdump {option}: {exc}")
+    inspection(result.returncode == 0 and not result.stderr.strip(),
+               f"objdump {option}: exit {result.returncode}, {result.stderr.strip()}")
+    return result.stdout
+
+
+def check_debug_info(target, sections, headers):
+    fmt = "pei-x86-64" if target == "win32" else "elf64-x86-64"
+    inspection(re.search(r"file format " + fmt + r"[ \t]*$", sections, re.MULTILINE),
+               "unrecognized section table format")
+    names = re.findall(r"^\s*\d+[ \t]+(\S+)[ \t]+[0-9a-fA-F]+[ \t]", sections, re.MULTILINE)
+    inspection(".text" in names, "unreadable section table")
+    if target == "linux":
+        forbidden = [name for name in names if name.startswith(".debug")]
+        inspection(not forbidden, "sections: " + ", ".join(forbidden))
+        return
+
+    inspection(".buildid" not in names, "section: .buildid")
+    hexword = r"([0-9a-fA-F]+)"
+    entries = re.findall(r"^Entry 6\s+" + hexword + r"\s+" + hexword + r"\s+Debug Directory\s*$",
+                         headers, re.MULTILINE)
+    inspection(len(entries) == 1, "unreadable PE debug directory entry")
+    rva, size = (int(field, 16) for field in entries[0])
+    # IMAGE_DEBUG_DIRECTORY records are 28 bytes. Require a decoded row per record.
+    table = re.search(r"^Type[ \t]+Size[ \t]+Rva[ \t]+Offset[ \t]*$", headers, re.MULTILINE)
+    if not rva and not size:
+        inspection(table is None, "unexpected decoded PE debug directory")
+        return
+    inspection(rva and size and size % 28 == 0 and table, "unreadable PE debug directory")
+    decoded = headers[table.end():]
+    inspection(not re.search(r"\bCodeView\b", decoded, re.IGNORECASE), "PE CodeView entry")
+    rows = re.findall(r"^[ \t]*(\d+)[ \t]+[^\n]*?[0-9a-fA-F]{8}[ \t]+[0-9a-fA-F]{8}"
+                      r"[ \t]+[0-9a-fA-F]{8}[ \t]*$", decoded, re.MULTILINE)
+    inspection(len(rows) == size // 28, "incomplete PE debug directory")
+    inspection(all(int(kind) != 2 for kind in rows), "PE debug type 2 (CodeView)")
 
 
 def main():
@@ -198,8 +200,6 @@ def main():
             shutil.rmtree(work)  # the second build recreates this exact work and output path
     dirs = [base / name for name in ("a", "b")]
     products = [inventory(directory) for directory in dirs]
-    if TARGET == "win32" and normalize_timestamp_only(base, products):
-        products = [inventory(directory) for directory in dirs]
     mismatches = differences(*products)
     for name in mismatches:
         print("BUILD DIFFERENCE", json.dumps({"file": name, "a_size_sha256": products[0].get(name),

@@ -20,6 +20,8 @@ PATTERNS = {
 MARKER = re.compile(r"^(?:planned|not yet|not performed|not executed|not installed|not activated|not deployed|not signed|not approved|not authorized|not accepted)\b", re.I)
 LINK = re.compile(r"\[[^\]]+\]\(([^\s)]+)\)")
 HTML_LINK = re.compile(r'<a\s+[^>]*href=[\"\x27]([^\"\x27]+)[\"\x27]', re.I)
+GENERATED_INDEX = "docs/milestones/index.html"
+SEARCH_ATTRIBUTE = re.compile(rb'data-search="[^"]*"')
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 PUBLIC = "https://github.com/howardweale/lightyear-carddemo-modernization/"
@@ -203,6 +205,9 @@ def check(root, base):
     # Never allow the link digest to become stale merely because prose is old.
     for name in sorted(n for n in present & (changed_names | linked_names) if in_scope(n)):
         raw = read_blob(name)
+        if name == GENERATED_INDEX:
+            # Search metadata repeats record bodies that are checked in their own files.
+            raw = SEARCH_ATTRIBUTE.sub(b'data-search=""', raw)
         if name not in changed_names and b"#sha256=" not in raw:
             continue
         changed = (added_lines(git(root, "diff", "--no-renames", "--unified=0", base, "HEAD", "--", name).decode("utf-8"))

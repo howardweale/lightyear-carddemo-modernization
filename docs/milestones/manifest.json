@@ -1065,9 +1065,9 @@
       "sha256": "68582c375b62ce4c319ed0c6fac95e346a15555da59a3cb9f6d15a6ee2157267"
     },
     {
-      "bytes": 587714,
+      "bytes": 587738,
       "path": "docs/milestones/index.html",
-      "sha256": "8c4fe175976fab33f1982a8005d6c4770902ec80c44ad1e08e4beab46d85c701"
+      "sha256": "990b1257839a9bc6a72d17f1197c11de46d675f04e3edd621e2ac577a968054a"
     },
     {
       "bytes": 805,
@@ -1078,7 +1078,7 @@
   "milestone_count": 70,
   "schema_version": "1.1",
   "searchable_milestone_count": 123,
-  "source_sha256": "6307cf1d25d6c7ab9d3fbbf592b55b0a1d8d8e49bf7e8c2cf3a7a33c9ce28065",
+  "source_sha256": "fafa76bf5f9c72b39730455d6835c81e1531f4a556a3b8141c26fb535511d5c3",
   "supplemental_artifacts": [
     {
       "bytes": 4374,
@@ -1651,9 +1651,9 @@
       "sha256": "555533b255d28911d3c433ffe592ed6e8656283aafe1e44ef3401cd3e3ba03b3"
     },
     {
-      "bytes": 4039,
+      "bytes": 4063,
       "path": "docs/milestones/MS-115/MS-115.md",
-      "sha256": "3b9589e22976f37021bd69a2a34b149d76c7113565fe9139b4e62b64cdd92366"
+      "sha256": "62a647c816f62f613214ce7aa489b272500709b8ab4e3b868a04c07ab48aaf07"
     },
     {
       "bytes": 3322,

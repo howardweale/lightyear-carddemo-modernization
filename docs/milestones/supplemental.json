@@ -602,6 +602,186 @@
       "formats": [
         "md"
       ]
+    },
+    {
+      "number": 126,
+      "path": "MS-126/MS-126.md",
+      "title": "Public evidence verifier and retained proof logs",
+      "customer_value": "A reviewer can tell which attempt supplied a log and whether the copy still matches the receipt.",
+      "status": "Verifier and retention routes in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 127,
+      "path": "MS-127/MS-127.md",
+      "title": "Hardware-key custody and attended human signing",
+      "customer_value": "A reviewer can connect a public reply to the exact request the operator saw without taking custody of the key.",
+      "status": "Human signing and one-use reply controls in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 128,
+      "path": "MS-128/MS-128.md",
+      "title": "Private helper route, Mac owner route and date controls",
+      "customer_value": "A reply for another request, ciphertext inventory or time window cannot silently stand in for the intended one.",
+      "status": "Public helper, owner and date bindings in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 129,
+      "path": "MS-129/MS-129.md",
+      "title": "Run metrics and outcome reporting from public receipts",
+      "customer_value": "A missing receipt remains visible instead of silently becoming a zero, a pass or an extra case.",
+      "status": "Reporting code distinguishes controls from behaviour",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 130,
+      "path": "MS-130/MS-130.md",
+      "title": "Public reference estates for platform and data checks",
+      "customer_value": "Reviewers can locate a difference at the schema, infrastructure or record level before interpreting it as a change in program behaviour.",
+      "status": "Three public comparisons with separate scopes",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 131,
+      "path": "MS-131/MS-131.md",
+      "title": "Native owner rehearsal and COPAU full-session capture",
+      "customer_value": "A reviewer can distinguish a process that returned from a session whose transaction effects were actually observed.",
+      "status": "No-key rehearsal and bounded session capture",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 132,
+      "path": "MS-132/MS-132.md",
+      "title": "Credential-free INTCALC candidate gate",
+      "customer_value": "The same gate can inspect a supplied candidate without handing it a credential or the answer data.",
+      "status": "Credential-free gate with platform-specific bindings",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 133,
+      "path": "MS-133/MS-133.md",
+      "title": "Bounded live INTCALC preview",
+      "customer_value": "A stopped planner can be accounted for without inventing a candidate score or silently starting again.",
+      "status": "First attempt stopped at planner; cause unknown",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 134,
+      "path": "MS-134/MS-134.md",
+      "title": "Original COBOL as reference and retired INTCALC routes",
+      "customer_value": "A reviewer can trace the comparison to a particular reference build and the input representation it covers.",
+      "status": "Original COBOL reference with a bounded public domain",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 135,
+      "path": "MS-135/MS-135.md",
+      "title": "Public repair controller and graph-on run implementation",
+      "customer_value": "A repair can use the permitted public feedback while a reviewer checks which graph context and candidate it used.",
+      "status": "Controller, public worker and query limits in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 136,
+      "path": "MS-136/MS-136.md",
+      "title": "Staged runs, private reference host and answer custody",
+      "customer_value": "A reviewer can inspect how a candidate reaches comparison without disclosing individual answers.",
+      "status": "Staged preparation and private comparison machinery",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 137,
+      "path": "MS-137/MS-137.md",
+      "title": "Public Mac rehearsal and USB custody canary",
+      "customer_value": "A public challenge can expose a custody or storage problem before private material is involved.",
+      "status": "Public rehearsal and custody canary procedures",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 138,
+      "path": "MS-138/MS-138.md",
+      "title": "Corrections to the staged private evaluation route",
+      "customer_value": "A reviewer can check exactly which source and host belong to each stage instead of assuming they were all the same.",
+      "status": "Reader, mount and admission corrections in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 139,
+      "path": "MS-139/MS-139.md",
+      "title": "CI reliability under external rate limits",
+      "customer_value": "A job that restores the exact dependency seed can build offline instead of failing on a fresh download.",
+      "status": "Pinned inputs, backoff and portable cache keys",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 140,
+      "path": "MS-140/MS-140.md",
+      "title": "POSTTRAN oracle promotion and paired-run checkpoints",
+      "customer_value": "The reference decision and the permission to launch a comparison can be inspected separately.",
+      "status": "Reference decision and paired-run controls in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 141,
+      "path": "MS-141/MS-141.md",
+      "title": "POSTTRAN beacon commitment and paired execution protocol",
+      "customer_value": "A reviewer can check that the evaluation seed follows the frozen outputs and that both arms belong to the same commitment.",
+      "status": "Beacon, pair freeze and public booking controls",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 142,
+      "path": "MS-142/MS-142.md",
+      "title": "Spectrum r1 and source-only legacy graph builder",
+      "customer_value": "A reader can follow a behaviour claim back to an identified paragraph and distinguish it from a relationship inferred from source alone.",
+      "status": "Public r1 claim retrieval and source-only graph build",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 143,
+      "path": "MS-143/MS-143.md",
+      "title": "SYN1 beacon protocol and deployment candidate",
+      "customer_value": "A reviewer can follow each arm from its designated inputs to the exact artifact covered by the freeze.",
+      "status": "Protocol, terminal binding and hosted deployment candidate",
+      "formats": [
+        "md"
+      ]
     }
   ],
   "addenda": [

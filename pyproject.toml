@@ -24,6 +24,7 @@ docs = [
 dependencies = []
 
 [project.scripts]
+spectrum-gen = "lightyear_spectrum.gen.cli:main"
 lightyear-mainframe = "lightyear_mainframe.cli:main"
 lightyear-calibrate = "lightyear_calibration.cli:main"
 carddemo-oracle = "carddemo_oracle.cli:main"

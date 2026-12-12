@@ -1065,9 +1065,9 @@
       "sha256": "68582c375b62ce4c319ed0c6fac95e346a15555da59a3cb9f6d15a6ee2157267"
     },
     {
-      "bytes": 587700,
+      "bytes": 587714,
       "path": "docs/milestones/index.html",
-      "sha256": "84c4ca6c124011d9bd57b542d827a406179bed9a7dcdcee57d5ee9a0124cc4fb"
+      "sha256": "8c4fe175976fab33f1982a8005d6c4770902ec80c44ad1e08e4beab46d85c701"
     },
     {
       "bytes": 805,
@@ -1078,7 +1078,7 @@
   "milestone_count": 70,
   "schema_version": "1.1",
   "searchable_milestone_count": 123,
-  "source_sha256": "bc68dd73613505946e5105b3439f2887d173408d7d1627d7edc67f118b9b6e80",
+  "source_sha256": "6307cf1d25d6c7ab9d3fbbf592b55b0a1d8d8e49bf7e8c2cf3a7a33c9ce28065",
   "supplemental_artifacts": [
     {
       "bytes": 4374,

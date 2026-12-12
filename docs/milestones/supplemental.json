@@ -597,7 +597,7 @@
       "number": 125,
       "path": "MS-125/MS-125.md",
       "title": "CI that reports what really happened, and evidence that lasts",
-      "customer_value": "Read a green CI result knowing what ran, what was skipped, and that the evidence will still be there.",
+      "customer_value": "Read a green CI result knowing what it covered, what was skipped, and that the evidence will still be there.",
       "status": "Stranded-work audit, explicit skips, traceable status and 90-day uploads",
       "formats": [
         "md"

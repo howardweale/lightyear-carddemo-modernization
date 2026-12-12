@@ -1060,14 +1060,14 @@
   "generator_version": "1.28",
   "library_files": [
     {
-      "bytes": 56212,
+      "bytes": 56248,
       "path": "docs/milestones/README.md",
-      "sha256": "68582c375b62ce4c319ed0c6fac95e346a15555da59a3cb9f6d15a6ee2157267"
+      "sha256": "0e778e9ba198c0e67dba1e7a680446c797cb7acd781bcbdff2912c013a3cdb88"
     },
     {
-      "bytes": 588744,
+      "bytes": 588816,
       "path": "docs/milestones/index.html",
-      "sha256": "90275d502ef20f4b98d616e42548d5faddc1e6ca15f47e66217a820b602e7afd"
+      "sha256": "8ccdd4197483e6991a6fcd655fca283117aac247242c865f31f867ae5ae9f530"
     },
     {
       "bytes": 805,
@@ -1078,7 +1078,7 @@
   "milestone_count": 70,
   "schema_version": "1.1",
   "searchable_milestone_count": 123,
-  "source_sha256": "0a0a784e87a3fc76e1d7d4c4d88dda35315e6cdda5ae76adea98a41de85b14b3",
+  "source_sha256": "30d534044cd511155b0e2674b82277b3b0332c7891388a760c858a2add615b58",
   "supplemental_artifacts": [
     {
       "bytes": 4374,

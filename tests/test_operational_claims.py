@@ -139,6 +139,25 @@ class OperationalClaimsTests(unittest.TestCase):
         self.assertEqual(1, len(rows))
         self.assertEqual(["installation"], rows[0]["kinds"])
 
+    def test_only_generated_index_search_metadata_is_excluded(self):
+        index = "docs/milestones/index.html"
+        claim = "The Tower is installed."
+        # Mirrored record bodies can contain sentence breaks inside a single attribute.
+        row = f'<tr data-search="Milestone. {claim} Details."><td>Record</td></tr>\n'
+        self.write(index, row)
+        metadata_only = self.commit()
+        self.assertEqual([], check(self.root, self.base))
+
+        self.write(index, row.replace(">Record<", f">{claim}<"))
+        visible_claim = self.commit()
+        with self.assertRaisesRegex(ClaimRefused, "evidence-required:docs/milestones/index"):
+            check(self.root, metadata_only)
+
+        self.write("docs/other.html", row)
+        self.commit()
+        with self.assertRaisesRegex(ClaimRefused, "evidence-required:docs/other"):
+            check(self.root, visible_claim)
+
     def test_fenced_example_and_multiple_hunks(self):
         self.assertEqual([], list(units("```powershell\nWrite-Host 'installed'\n```\n")))
         self.assertEqual({3, 8, 9}, added_lines("@@ -1 +3 @@\n-old\n+new\n@@ -8 +8,2 @@\n+x\n+y\n"))

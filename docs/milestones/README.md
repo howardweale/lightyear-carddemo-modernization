@@ -6,7 +6,7 @@
 
 This library is the customer-readable body of record for MS #1 through MS #70. Every milestone is
 published from one governed catalog in Markdown, Microsoft Word (`.docx`), and PDF.
-The same searchable index includes 42 later implementation records in their declared formats.
+The same searchable index includes 53 later implementation records in their declared formats.
 
 **[Open the searchable milestone index](https://howardweale.github.io/lightyear-carddemo-modernization/milestones/)** to filter by milestone number, title,
 customer value, capability, release, or roadmap phase.
@@ -140,6 +140,17 @@ or policy decisions.
 | MS #112 | POSTTRAN deadline and provenance audit | Sign-and-launch deadline enforced for 29 October 14:46 UTC; attempt 1 was operator-run, not factory-built; Phase 2 not run | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-112/MS-112.md) |
 | MS #113 | INTCALC release evidence and ordered signing | Constant evidence, one APPL-RESULT contract and ordered signing tools merged; current verdict not releasable; review and signatures pending | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-113/MS-113.md) |
 | MS #114 | Engineering operations: agent rules, automatic status and retained evidence | Agent rules, repository map, post-merge status rebuild and Release-based evidence merged; stranded-work audit outstanding | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-114/MS-114.md) |
+| MS #115 | Factory Tower first installation and the MS-106 correction | Installation observed on 23 October. MS-106 claims corrected as unsubstantiated. Current public key not yet at a canonical path | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-115/MS-115.md) |
+| MS #116 | POSTTRAN: the sealed candidate under the new key, and its first comparison | 29 of 29 scenarios equivalent against the provisional twin. No z/OS confirmation. Rewrite-109 blocker still open | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-116/MS-116.md) |
+| MS #117 | Factory build controls and the sealed offline toolchain | Controls and offline toolchain merged; tested only with scripted providers. No full factory run yet | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-117/MS-117.md) |
+| MS #118 | Knowledge graph inside the factory, and a fair test of whether it helps | Graph tools, plain search and a preregistered three-arm comparison merged. Comparison not yet performed | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-118/MS-118.md) |
+| MS #119 | Preparing the first judged COPAU factory run | Draft request, private-material helpers and run boundary merged. The 30 October window passed with no run | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-119/MS-119.md) |
+| MS #120 | CardDemo account update in hand-written Java | Account update: 43 Java paragraphs, 1 on the engine. Sign-on fully Java. Account view partial | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-120/MS-120.md) |
+| MS #121 | CardDemo data, record layouts and IMS checks | Independent layout readers, IMS traversal and disclosed gaps. Migration still indeterminate | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-121/MS-121.md) |
+| MS #122 | INTCALC: the true score, a release plan and an argument for every survivor | 311 of 424 mutants killed (73.35%). Not releasable; 71 more kills needed | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-122/MS-122.md) |
+| MS #123 | T-SQL procedures: re-checking revision 9 with the current parser | Stage A measured under pglast 7.20. Stage B replay waits for the export | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-123/MS-123.md) |
+| MS #124 | Change fences, claim checks and release-grade evidence rules | Fences, claim binding and six release rules merged. Approval tiers are a proposal only | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-124/MS-124.md) |
+| MS #125 | CI that reports what really happened, and evidence that lasts | Stranded-work audit, explicit skips, traceable status and 90-day uploads | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-125/MS-125.md) |
 
 ## Dated status corrections
 

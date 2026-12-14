@@ -492,6 +492,116 @@
       "formats": [
         "md"
       ]
+    },
+    {
+      "number": 115,
+      "path": "MS-115/MS-115.md",
+      "title": "Factory Tower first installation and the MS-106 correction",
+      "customer_value": "Rest later approvals on a Tower installation that was actually observed, not on an earlier claim.",
+      "status": "Installation observed on 23 October. MS-106 claims corrected as unsubstantiated. Current public key not yet at a canonical path",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 116,
+      "path": "MS-116/MS-116.md",
+      "title": "POSTTRAN: the sealed candidate under the new key, and its first comparison",
+      "customer_value": "See the first POSTTRAN result produced by the full path: approval, reservation, then comparison.",
+      "status": "29 of 29 scenarios equivalent against the provisional twin. No z/OS confirmation. Rewrite-109 blocker still open",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 117,
+      "path": "MS-117/MS-117.md",
+      "title": "Factory build controls and the sealed offline toolchain",
+      "customer_value": "Know that a factory model can change only the files it is allowed to, under a cap, with every call recorded.",
+      "status": "Controls and offline toolchain merged; tested only with scripted providers. No full factory run yet",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 118,
+      "path": "MS-118/MS-118.md",
+      "title": "Knowledge graph inside the factory, and a fair test of whether it helps",
+      "customer_value": "Find out honestly whether a code knowledge graph improves AI repair, with the test fixed before any result exists.",
+      "status": "Graph tools, plain search and a preregistered three-arm comparison merged. Comparison not yet performed",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 119,
+      "path": "MS-119/MS-119.md",
+      "title": "Preparing the first judged COPAU factory run",
+      "customer_value": "Set up a first judged factory run that nobody can quietly influence.",
+      "status": "Draft request, private-material helpers and run boundary merged. The 30 October window passed with no run",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 120,
+      "path": "MS-120/MS-120.md",
+      "title": "CardDemo account update in hand-written Java",
+      "customer_value": "Read almost all of the account-update screen as ordinary Java, each paragraph with its own proof.",
+      "status": "Account update: 43 Java paragraphs, 1 on the engine. Sign-on fully Java. Account view partial",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 121,
+      "path": "MS-121/MS-121.md",
+      "title": "CardDemo data, record layouts and IMS checks",
+      "customer_value": "Trust the data evidence because it is cross-checked independently and states what it does not cover.",
+      "status": "Independent layout readers, IMS traversal and disclosed gaps. Migration still indeterminate",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 122,
+      "path": "MS-122/MS-122.md",
+      "title": "INTCALC: the true score, a release plan and an argument for every survivor",
+      "customer_value": "See the real INTCALC mutation score, the exact gap to release, and an argument for every survivor.",
+      "status": "311 of 424 mutants killed (73.35%). Not releasable; 71 more kills needed",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 123,
+      "path": "MS-123/MS-123.md",
+      "title": "T-SQL procedures: re-checking revision 9 with the current parser",
+      "customer_value": "Keep the revision 9 T-SQL result current rather than inherited from an older parser.",
+      "status": "Stage A measured under pglast 7.20. Stage B replay waits for the export",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 124,
+      "path": "MS-124/MS-124.md",
+      "title": "Change fences, claim checks and release-grade evidence rules",
+      "customer_value": "Know that a release cannot be shortcut by a signature and that every new claim must point to evidence.",
+      "status": "Fences, claim binding and six release rules merged. Approval tiers are a proposal only",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 125,
+      "path": "MS-125/MS-125.md",
+      "title": "CI that reports what really happened, and evidence that lasts",
+      "customer_value": "Read a green CI result knowing what it covered, what was skipped, and that the evidence will still be there.",
+      "status": "Stranded-work audit, explicit skips, traceable status and 90-day uploads",
+      "formats": [
+        "md"
+      ]
     }
   ],
   "addenda": [

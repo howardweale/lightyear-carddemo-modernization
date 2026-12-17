@@ -9,7 +9,8 @@ REGISTRY_SHA256 = "bdb3c10c15bc9a322859e4e4efedf24ac611a41525d77a57ea6642fbdff84
 RECORD_SHA256 = "a4e3e799ab3780f7115b1b5cd3aeae73f27480f43eb632a5946dd919a7ae76f0"
 
 
-def require_current(error_type=ValueError):
+def _verify_closed_registry(error_type=ValueError):
+    """Integrity check shared with the separate public gate. Grants no admission."""
     # No parameters for an alternate registry, profile, clock or bypass.
     try:
         current = ROOT
@@ -28,6 +29,10 @@ def require_current(error_type=ValueError):
             raise ValueError()
     except (OSError, ValueError, KeyError, TypeError):
         raise error_type("retirement-registry-invalid") from None
+
+
+def require_current(error_type=ValueError):
+    _verify_closed_registry(error_type)
     raise error_type("retired-verifier-set")
 
 

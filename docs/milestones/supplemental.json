@@ -602,6 +602,186 @@
       "formats": [
         "md"
       ]
+    },
+    {
+      "number": 126,
+      "path": "MS-126/MS-126.md",
+      "title": "Public evidence verifier and retained proof logs",
+      "customer_value": "Check LIGHTYEAR's public evidence yourself, offline, with a tool that also says what it did not check.",
+      "status": "Verifier and retention routes in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 127,
+      "path": "MS-127/MS-127.md",
+      "title": "Hardware-key custody and attended human signing",
+      "customer_value": "Bind factory signatures to designated hardware keys held by a person, rather than to secrets stored in CI.",
+      "status": "Human signing and one-use reply controls in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 128,
+      "path": "MS-128/MS-128.md",
+      "title": "Private helper route, Mac owner route and date controls",
+      "customer_value": "Move private answers between machines only as opaque, bound ciphertext, one attempt at a time.",
+      "status": "Public helper, owner and date bindings in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 129,
+      "path": "MS-129/MS-129.md",
+      "title": "Run metrics and outcome reporting from public receipts",
+      "customer_value": "Report what a factory run did, and how well, only from receipts that anyone can recheck.",
+      "status": "Reporting code distinguishes controls from behaviour",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 130,
+      "path": "MS-130/MS-130.md",
+      "title": "Public reference estates for platform and data checks",
+      "customer_value": "Prepare platform-level and data-level checks on public estates before any cloud spend.",
+      "status": "Three public comparisons with separate scopes",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 131,
+      "path": "MS-131/MS-131.md",
+      "title": "Native owner rehearsal and COPAU full-session capture",
+      "customer_value": "Rehearse process ownership and full-session capture by hand, before any private input is involved.",
+      "status": "No-key rehearsal and bounded session capture",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 132,
+      "path": "MS-132/MS-132.md",
+      "title": "Credential-free INTCALC candidate gate",
+      "customer_value": "Judge any INTCALC Java candidate, model-written or not, without credentials and without exposing the cases.",
+      "status": "Credential-free gate with platform-specific bindings",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 133,
+      "path": "MS-133/MS-133.md",
+      "title": "INTCALC preview: one bounded live attempt",
+      "customer_value": "Run a model-written INTCALC candidate through the full path once, under a fixed budget and a one-use ledger.",
+      "status": "First attempt stopped at planner; cause unknown",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 134,
+      "path": "MS-134/MS-134.md",
+      "title": "Original COBOL as reference and retired INTCALC routes",
+      "customer_value": "Take expected answers from the original COBOL under a pinned compiler, not from a re-implementation.",
+      "status": "Original COBOL reference with a bounded public domain",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 135,
+      "path": "MS-135/MS-135.md",
+      "title": "Public repair controller and graph-on run implementation",
+      "customer_value": "Let a model repair its candidate on public feedback only, with or without the graph, before any hidden check.",
+      "status": "Controller, public worker and query limits in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 136,
+      "path": "MS-136/MS-136.md",
+      "title": "Staged runs, private reference host and answer custody",
+      "customer_value": "Keep hidden answers on a separate, attended host until a single claimed comparison needs them.",
+      "status": "Staged preparation and private comparison machinery",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 137,
+      "path": "MS-137/MS-137.md",
+      "title": "Public Mac rehearsal and USB custody canary",
+      "customer_value": "Rehearse the whole route on the Mac with public data before any private run.",
+      "status": "Public rehearsal and custody canary procedures",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 138,
+      "path": "MS-138/MS-138.md",
+      "title": "Corrections to the staged private evaluation route",
+      "customer_value": "Fix the problems found in the private route, each as a separately reviewed change.",
+      "status": "Reader, mount and admission corrections in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 139,
+      "path": "MS-139/MS-139.md",
+      "title": "CI reliability under external rate limits",
+      "customer_value": "Keep CI results stable when outside registries and APIs throttle or change.",
+      "status": "Pinned inputs, backoff and portable cache keys",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 140,
+      "path": "MS-140/MS-140.md",
+      "title": "POSTTRAN oracle promotion and paired-run checkpoints",
+      "customer_value": "Fix the POSTTRAN reference by a recorded decision, then prepare a paired run on freshly generated inputs.",
+      "status": "Reference decision and paired-run controls in main",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 141,
+      "path": "MS-141/MS-141.md",
+      "title": "POSTTRAN beacon commitment and paired execution protocol",
+      "customer_value": "Let a public randomness beacon choose the test after both candidates are frozen, so neither side can tune to it.",
+      "status": "Beacon, pair freeze and public booking controls",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 142,
+      "path": "MS-142/MS-142.md",
+      "title": "Spectrum r1 and source-only legacy graph builder",
+      "customer_value": "Give agents only confirmed facts about the legacy program, each traced to public source and captures.",
+      "status": "Public r1 claim retrieval and source-only graph build",
+      "formats": [
+        "md"
+      ]
+    },
+    {
+      "number": 143,
+      "path": "MS-143/MS-143.md",
+      "title": "SYN1 beacon protocol and deployment candidate",
+      "customer_value": "Compare two frozen translations of a synthetic system on inputs chosen by a public beacon after the freeze.",
+      "status": "Protocol, terminal binding and hosted deployment candidate",
+      "formats": [
+        "md"
+      ]
     }
   ],
   "addenda": [

@@ -1060,14 +1060,14 @@
   "generator_version": "1.28",
   "library_files": [
     {
-      "bytes": 56205,
+      "bytes": 60467,
       "path": "docs/milestones/README.md",
-      "sha256": "032e7d4b0c3062e32dd5a42d6beafa0e2b3729266d888121d0ec3d6d4b05b47a"
+      "sha256": "4212268db9f7e376f18b74d62d44876037cd9f035620353a28cf28f852ff6d4e"
     },
     {
-      "bytes": 587708,
+      "bytes": 688817,
       "path": "docs/milestones/index.html",
-      "sha256": "860bc421b5cf47b1b0bfafcea89dd02bdfd4026b207e5e9cf323418a0590f6ec"
+      "sha256": "63ddbb95f2ce92941fbcbccce88fbf4165ac2cd93cf7f96312aac41cf25043b8"
     },
     {
       "bytes": 805,
@@ -1077,8 +1077,8 @@
   ],
   "milestone_count": 70,
   "schema_version": "1.1",
-  "searchable_milestone_count": 123,
-  "source_sha256": "25d2b6342bdc23f46e5c261d2a6cc651aa49915dab0943a7b1495cc8e139d585",
+  "searchable_milestone_count": 141,
+  "source_sha256": "f3a9670e1c457dd8cf0261a2dc1f9f98dc2f321b348e8758a13168cd9fecf8a1",
   "supplemental_artifacts": [
     {
       "bytes": 4374,
@@ -1706,6 +1706,96 @@
       "sha256": "12d544c9c77ee5644e411221bbb8e932eea881a746844e91d29aced29900869e"
     },
     {
+      "bytes": 4298,
+      "path": "docs/milestones/MS-126/MS-126.md",
+      "sha256": "8a7b28e916ac42d6ef7a48db4060175edc6377c01ef8ffafb450e4e3ba83cd4f"
+    },
+    {
+      "bytes": 4639,
+      "path": "docs/milestones/MS-127/MS-127.md",
+      "sha256": "633b02c6cd1a97586a4d52997b3d6fcf3239f3406a57941c256143410f04b391"
+    },
+    {
+      "bytes": 4618,
+      "path": "docs/milestones/MS-128/MS-128.md",
+      "sha256": "a9f2acf82f82d7e5738b44fab32856066a21e1aa5711936c41f9aee736cf7ba8"
+    },
+    {
+      "bytes": 4904,
+      "path": "docs/milestones/MS-129/MS-129.md",
+      "sha256": "b431004cb3305c1c40dcc03bd888d64162ee3ed8265e609b8b0f4a2743e0c395"
+    },
+    {
+      "bytes": 4336,
+      "path": "docs/milestones/MS-130/MS-130.md",
+      "sha256": "10181a20ea241d9c25f876b22465ae992d002fcdc53a62daf29b481cb55b8c22"
+    },
+    {
+      "bytes": 4907,
+      "path": "docs/milestones/MS-131/MS-131.md",
+      "sha256": "c659c72fa3881e275f845cba4aac250adad2e8e5710f01de73025778c4eb57a0"
+    },
+    {
+      "bytes": 4062,
+      "path": "docs/milestones/MS-132/MS-132.md",
+      "sha256": "e2854c494e771364f95c4b0b9da4eb97ead3360705e194f2a2db08c87a2091e4"
+    },
+    {
+      "bytes": 6176,
+      "path": "docs/milestones/MS-133/MS-133.md",
+      "sha256": "f764671cc0708b4fefda0d254eec24c3f38a8a4bef32ab50cf94f4d37d29615c"
+    },
+    {
+      "bytes": 5015,
+      "path": "docs/milestones/MS-134/MS-134.md",
+      "sha256": "558e214cc0e6236979123fe62e28008ad78463586c67beb0d766851237be6655"
+    },
+    {
+      "bytes": 4844,
+      "path": "docs/milestones/MS-135/MS-135.md",
+      "sha256": "97e6383fb97ce754769c4254d32934c07fe1f5bee8218101edea3e0dfc24359f"
+    },
+    {
+      "bytes": 5698,
+      "path": "docs/milestones/MS-136/MS-136.md",
+      "sha256": "40501bb365c23e77fc18bc2cc7721716b4833bdfbdf8bff53794cab4f5e87865"
+    },
+    {
+      "bytes": 4168,
+      "path": "docs/milestones/MS-137/MS-137.md",
+      "sha256": "4a8cb7bbad15f31dca232a129cf1450858b8370c518a09af3380900301269c0c"
+    },
+    {
+      "bytes": 4320,
+      "path": "docs/milestones/MS-138/MS-138.md",
+      "sha256": "8139f4bf361f1611f35f276fbce33d118f1c22e024b1aa7a5b49e0f15347be43"
+    },
+    {
+      "bytes": 5020,
+      "path": "docs/milestones/MS-139/MS-139.md",
+      "sha256": "57e6c2a60e7c57f170faffaa4a706a2e2dcb1f1a370c2bfad2233e211db276f3"
+    },
+    {
+      "bytes": 4604,
+      "path": "docs/milestones/MS-140/MS-140.md",
+      "sha256": "52e5c5cd3002316debc5dab7592f8c1383a9ee094b2555400d68151e6ae7dcda"
+    },
+    {
+      "bytes": 4386,
+      "path": "docs/milestones/MS-141/MS-141.md",
+      "sha256": "cc64508496c1f3c2e0ec171b019fc368c5d3697385460716a3d95b462ea3399b"
+    },
+    {
+      "bytes": 3945,
+      "path": "docs/milestones/MS-142/MS-142.md",
+      "sha256": "cddfa209689467a543d9cec1bc9be6e3e6faf6efde685a7c30fcc5af3068879e"
+    },
+    {
+      "bytes": 4237,
+      "path": "docs/milestones/MS-143/MS-143.md",
+      "sha256": "537fd78d1c709b17b41f51f9b49ff06ea0a78c18b119c465a10884ee0e56c01c"
+    },
+    {
       "bytes": 646,
       "path": "docs/milestones/MS-107/as-of-2026-10-17.md",
       "sha256": "312af81a4edcb567795f8023dbc42aa06fc315fa4537e95a103cb15d34d1d99d"
@@ -1721,5 +1811,5 @@
       "sha256": "eb7547d3f08528860613fb52e1e5b524363fe246f2b8f881bd7458b1e4183900"
     }
   ],
-  "supplemental_milestone_count": 53
+  "supplemental_milestone_count": 71
 }

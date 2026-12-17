@@ -6,7 +6,7 @@
 
 This library is the customer-readable body of record for MS #1 through MS #70. Every milestone is
 published from one governed catalog in Markdown, Microsoft Word (`.docx`), and PDF.
-The same searchable index includes 53 later implementation records in their declared formats.
+The same searchable index includes 71 later implementation records in their declared formats.
 
 **[Open the searchable milestone index](https://howardweale.github.io/lightyear-carddemo-modernization/milestones/)** to filter by milestone number, title,
 customer value, capability, release, or roadmap phase.
@@ -151,6 +151,24 @@ or policy decisions.
 | MS #123 | T-SQL procedures: re-checking revision 9 with the current parser | Stage A measured under pglast 7.20. Stage B replay waits for the export | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-123/MS-123.md) |
 | MS #124 | Change fences, claim checks and release-grade evidence rules | Fences, claim binding and six release rules merged. Approval tiers are a proposal only | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-124/MS-124.md) |
 | MS #125 | CI that reports what really happened, and evidence that lasts | Stranded-work audit, explicit skips, traceable status and 90-day uploads | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-125/MS-125.md) |
+| MS #126 | Public evidence verifier and retained proof logs | Verifier and retention routes in main | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-126/MS-126.md) |
+| MS #127 | Hardware-key custody and attended human signing | Human signing and one-use reply controls in main | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-127/MS-127.md) |
+| MS #128 | Private helper route, Mac owner route and date controls | Public helper, owner and date bindings in main | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-128/MS-128.md) |
+| MS #129 | Run metrics and outcome reporting from public receipts | Reporting code distinguishes controls from behaviour | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-129/MS-129.md) |
+| MS #130 | Public reference estates for platform and data checks | Three public comparisons with separate scopes | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-130/MS-130.md) |
+| MS #131 | Native owner rehearsal and COPAU full-session capture | No-key rehearsal and bounded session capture | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-131/MS-131.md) |
+| MS #132 | Credential-free INTCALC candidate gate | Credential-free gate with platform-specific bindings | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-132/MS-132.md) |
+| MS #133 | INTCALC preview: one bounded live attempt | First attempt stopped at planner; cause unknown | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-133/MS-133.md) |
+| MS #134 | Original COBOL as reference and retired INTCALC routes | Original COBOL reference with a bounded public domain | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-134/MS-134.md) |
+| MS #135 | Public repair controller and graph-on run implementation | Controller, public worker and query limits in main | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-135/MS-135.md) |
+| MS #136 | Staged runs, private reference host and answer custody | Staged preparation and private comparison machinery | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-136/MS-136.md) |
+| MS #137 | Public Mac rehearsal and USB custody canary | Public rehearsal and custody canary procedures | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-137/MS-137.md) |
+| MS #138 | Corrections to the staged private evaluation route | Reader, mount and admission corrections in main | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-138/MS-138.md) |
+| MS #139 | CI reliability under external rate limits | Pinned inputs, backoff and portable cache keys | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-139/MS-139.md) |
+| MS #140 | POSTTRAN oracle promotion and paired-run checkpoints | Reference decision and paired-run controls in main | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-140/MS-140.md) |
+| MS #141 | POSTTRAN beacon commitment and paired execution protocol | Beacon, pair freeze and public booking controls | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-141/MS-141.md) |
+| MS #142 | Spectrum r1 and source-only legacy graph builder | Public r1 claim retrieval and source-only graph build | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-142/MS-142.md) |
+| MS #143 | SYN1 beacon protocol and deployment candidate | Protocol, terminal binding and hosted deployment candidate | [Markdown](https://github.com/howardweale/lightyear-carddemo-modernization/blob/main/docs/milestones/MS-143/MS-143.md) |
 
 ## Dated status corrections
 

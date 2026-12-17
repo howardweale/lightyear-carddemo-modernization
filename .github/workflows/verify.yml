@@ -640,6 +640,18 @@ jobs:
         env:
           EXACT_HIT: ${{ steps.central_restore_equinox.outcome == 'success' && steps.central_restore_equinox.outputs.cache-hit == 'true' }}
         run: python -B tools/ci/central_inputs.py jar equinox
+      - name: Stage the mandatory INTCALC public reference key
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download full-intcalc-public-answer-key-20261118-r1 \
+            --repo howardweale/lightyear-carddemo-modernization \
+            --pattern public-reference-answer-key.zip --dir "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          echo 'e8dd6b85a39afbb5c3901fe400e479d9798adae8b7954918db8dc87fec71f4aa  public-reference-answer-key.zip' | sha256sum -c -
+
       - name: Run unit and differential verification
         if: runner.os == 'Linux'
         run: |
@@ -665,6 +677,9 @@ jobs:
 
       - name: Reject verification that mutates tracked evidence
         run: git diff --exit-code
+
+      - name: Require all reference gate tests in the full discovery ledger
+        run: python -B tools/ci/check_intcalc_public_coverage.py
 
       - name: Retain full Python execution and skip reports
         if: always()

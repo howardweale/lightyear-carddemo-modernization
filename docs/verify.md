@@ -11,6 +11,34 @@ This revision replaces the supplied draft and addresses each static-review
 finding listed under "Findings addressed" below. It remains a draft until its
 own review and hosted test results are complete.
 
+## Outstanding as of 17 December 2026
+
+Keep this page in draft pending these corrections to the version 1.1.0 guidance.
+
+- **Verdict order.** Document the `keyinfo` exception to the anchor requirement.
+  A fingerprint can yield PASS with zero anchors. FAIL takes precedence.
+  With no verified evidence, the verdict is INCOMPLETE. Otherwise an
+  unanchored evidence check returns UNANCHORED before strict-mode warnings
+  are considered. Distinguish input errors from per-file failures.
+- **Decision scope.** Explain that `all --trust-key` can also authenticate a
+  decision. Only `decision` accepts an independent head, decision digest and
+  expected bindings. Describe the supersession test as implemented. It
+  compares kind, bound and slot without a separate scope comparison.
+  A slot change alone does not trigger an overlap warning.
+- **File and archive limits.** Explain the warning for an unlisted link
+  matching `--allow-extra` and the size limit on PEM inspection. Distinguish
+  archive listing, cached member hashes and a possible second read for
+  canonical JSON. The byte budget counts member reads, not every byte
+  decompressed while scanning compressed tar streams.
+- **Evidence boundaries.** Describe the nested-digest budget in terms of
+  canonical JSON size. Separate malformed evidence from skipped limits and
+  walk errors. Verify the historical public-key metadata and the two
+  optional fixture reports separately from the self-contained tests.
+  Keep the distinction between checking signatures and establishing trust.
+
+See the [hosted unit-test log](https://github.com/howardweale/lightyear-carddemo-modernization/actions/runs/41508306227/job/125493198257)
+for the version reviewed. The optional release report is a separate job.
+
 ## Prerequisites and examples
 
 The declared target is Python 3.11 or newer. The standard library is enough for

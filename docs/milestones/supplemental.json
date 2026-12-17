@@ -401,8 +401,8 @@
       "number": 106,
       "path": "MS-106/MS-106.md",
       "title": "Signed Factory history and local authority",
-      "customer_value": "Import complete historical decisions into a signed local authority while preserving their original conditions.",
-      "status": "Seven records signed and local signed-only consumption activated; release and execution approvals remain separate",
+      "customer_value": "Import complete historical decisions into a local authority while preserving their original conditions",
+      "status": "Withdrawn by the 21 October correction recorded in MS-115: the history and consumer claims were not substantiated",
       "formats": [
         "md",
         "docx",

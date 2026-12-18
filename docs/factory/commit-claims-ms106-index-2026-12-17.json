@@ -1,0 +1,20 @@
+{
+ "schema": "record-commit-claims/1",
+ "policy_start": "2026-10-17",
+ "claims": [
+  {
+   "record": "docs/milestones/index.html",
+   "reference": "5e36903a162c032179be2c97e6cc0cd88e6dcfb3",
+   "commit": "5e36903a162c032179be2c97e6cc0cd88e6dcfb3",
+   "role": "ancestor",
+   "descendant": "c971ad9c5fcf7f75e9003924040c35ac4459a8b2"
+  },
+  {
+   "record": "docs/milestones/index.html",
+   "reference": "b580b4f765fdd41eb505fc59bbc998136ba23024",
+   "commit": "b580b4f765fdd41eb505fc59bbc998136ba23024",
+   "role": "ancestor",
+   "descendant": "c971ad9c5fcf7f75e9003924040c35ac4459a8b2"
+  }
+ ]
+}

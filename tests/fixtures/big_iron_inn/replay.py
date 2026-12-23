@@ -25,7 +25,7 @@ def show(want, fields, layouts, store, fault):
         put(2, 2, whole[half + 1:])
     else:
         screen = want.get('screen', 'BI00A')
-        layout, day = layouts[screen], store['CTL'][0][:8]
+        layout, day = layouts[screen], '20270415' if fault == 'old-date' else store['CTL'][0][:8]
         for row, col, text in layout['fixed']:
             put(row, col, text)
         row, col, _ = next(layout['named'][name] for name in judge.DATES if name in layout['named'])
@@ -66,8 +66,32 @@ def show(want, fields, layouts, store, fault):
         time.sleep(0.4 if fault == 'slow-lines' else 0)
 
 
+def run_job(folder, name, want, store, fault):
+    """Write the files the case expects of a job and print its return code. Return the store it leaves."""
+    if name == 'BJ01' and want['return-code'] == 0:
+        store = {code: judge.read_limited(folder / f'SEED{code}').decode('ascii').split('\n')[:-1] for code in store}
+    if fault == 'half-load' and want['return-code'] == 8:
+        store = {**store, 'CHG': ['CARDPayment by card               P00.00']}
+    log = [line.ljust(100) for line in want['job-log'][fault == 'lost-line':]]
+    judge.write_records(folder / 'JOBLOG', [line.rstrip() for line in log] if fault == 'short-record' else log)
+    if name in judge.REPORTS:
+        rows = [(' ' if number else '1') + line for page in want['report'] for number, line in enumerate(page)]
+        if fault == 'one-page':
+            rows = rows[:1] + [' ' + row[1:] for row in rows[1:]]
+        if fault == 'wrong-total' and rows:
+            rows[-1] += '?'
+        judge.write_records(folder / judge.REPORTS[name], [row.ljust(81) for row in rows])
+    if name == 'BJ05' and (want['return-code'] == 0 or fault == 'unload-anyway'):
+        for code, rows in store.items():
+            judge.write_records(folder / f'UNLD{code}', sorted(rows)[fault == 'lost-record' and code == 'FOL':])
+    if fault == 'work-file':
+        (folder / 'SORTWK01').touch()
+    print('DONE' if fault == 'no-code' else f'RC {want["return-code"] + 4 * (fault == "wrong-code")}', flush=True)
+    return store
+
+
 def main():
-    case = next(case for stage in (1, 2) for case in judge.load_stage(stage) if case['id'] == sys.argv[1])
+    case = next(case for stage in (1, 2, 3) for case in judge.load_stage(stage) if case['id'] == sys.argv[1])
     fault, log = sys.argv[2], Path(sys.argv[3]) if len(sys.argv) > 3 else None
     fields, layouts = judge.load_fields(), judge.load_layouts()
     steps, store, seen, sends, opened = iter(case['steps']), {}, [], [], {}
@@ -99,6 +123,14 @@ def main():
             print('OK', end='' if fault == 'no-line-feed' else '\n', flush=True)
             if fault == 'no-line-feed':
                 return
+        elif word == 'JOB':
+            name, folder = rest[:4], Path(rest[5:])
+            card = (folder / 'BIPARM').read_text('ascii') if (folder / 'BIPARM').exists() else 'no BIPARM'
+            seen[-1] = f'JOB {name} {len(card)} {card.rstrip()}'
+            store = run_job(folder, name, step['expect'], store, fault)
+            if fault != 'lost-change':
+                apply(step['expect'].get('changes', []))
+            step = next(steps, step)
         elif word == 'TYPE':
             session, spot = rest[0], tuple(map(int, rest.split(' ')[1:3]))
             closed = spot in [judge.place(fields, name)[:2] for name in step.get('locked', [])]

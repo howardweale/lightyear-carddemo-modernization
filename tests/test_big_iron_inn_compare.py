@@ -10,6 +10,7 @@ from unittest import mock
 
 from tools import big_iron_inn_compare as compare
 from tools import big_iron_inn_forms as forms
+from tools import big_iron_inn_jobs as jobs
 from tools import big_iron_inn_judge as judge
 
 ECHO = Path(__file__).resolve().parent / 'fixtures/big_iron_inn/echo.py'
@@ -62,6 +63,47 @@ class BigIronInnCompareTest(unittest.TestCase):
         found = self.signatures('none', 'data', walks=40, stage=2)
         self.assertLessEqual({f'{screen} F10: data in ROM' for screen in ('BI02A', 'BI05A')}, found)
         self.assertEqual({' F10: data in ROM'}, {signature[5:] for signature in found})
+
+    def test_stage_3_walks_run_every_job_and_find_a_difference_there(self):
+        walks, report = self.compare('none', 'none', walks=40, stage=3)
+        self.assertEqual([], report['findings'])
+        self.assertEqual(40 * KEYS, report['agreed']['screens'] + report['agreed']['jobs'])
+        for name in ('JOB BJ01: BI910I', 'JOB BJ01: BI902E', 'JOB BJ01: BI903S', 'JOB BJ02: BI910I', 'JOB BJ03: BI910I',
+                     'JOB BJ04: BI910I', 'JOB BJ05: BI910I', 'BI08A WAIT: BI409I'):
+            self.assertIn(name, report['agreed'])
+        self.assertTrue([name for name in report['agreed'] if name.endswith(': BI909E')])
+        # Some walks start with an application that was never loaded, and load it before any screen.
+        empty = [walk for walk in walks if walk.given == 'empty files']
+        self.assertTrue(2 < len(empty) < 16)
+        self.assertTrue(all(walk.seen['screens'] for walk in empty))
+        for fault, wanted in {'job-code': {'JOB BJ04: return code'}, 'job-log': {'JOB BJ01: JOBLOG'}}.items():
+            with self.subTest(fault):
+                self.assertEqual(wanted, self.signatures('none', fault, stage=3))
+        found = self.signatures('none', 'data', walks=20, stage=3)
+        self.assertIn('JOB BJ02: data in ROM', found)
+        self.assertEqual({'data in ROM'}, {signature.split(': ')[1] for signature in found})
+
+    def test_a_job_that_wrote_something_else_is_shown_and_the_walk_goes_on(self):
+        walks, report = self.compare('none', 'job-report', walks=10, stage=3)
+        self.assertTrue(all(walk.seen['screens'] + walk.seen['jobs'] + len(walk.found) == KEYS for walk in walks))
+        example = report['findings'][0]['examples'][0]
+        self.assertEqual([{'where': 'ARRRPT record 2', 'left': ' Total 1', 'right': ' Total 2'}], example['shown'])
+        self.assertRegex(example['requests'][-1], r'^JOB BJ03 (without a parameter|\S)')
+
+    def test_random_jobs_are_mostly_good_and_fit_their_files(self):
+        rng, seed, names, damaged = random.Random(5), judge.make_seed([]), Counter(), Counter()
+        for _ in range(3000):
+            name, parameters, changes = jobs.choose(rng, seed)
+            names[name] += 1
+            self.assertTrue(parameters is None or 0 < len(parameters) <= 80 and parameters.isascii())
+            self.assertEqual('BJ01', jobs.choose(rng, {**seed, 'CTL': []})[0])
+            if name == 'BJ01':
+                damaged[len(changes)] += 1
+                for code, rows in judge.changed_seed(changes).items():
+                    self.assertEqual({judge.LENGTHS[code]}, {len(row) for row in rows} or {judge.LENGTHS[code]})
+        self.assertEqual(set(jobs.NAMES), set(names))
+        self.assertGreater(names['BJ02'], 1000)
+        self.assertEqual({0, 1, 2, 3}, set(damaged))
 
     def test_a_task_that_runs_on_gets_only_a_wait(self):
         walks, report = self.compare('busy', 'busy')

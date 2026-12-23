@@ -1,0 +1,21 @@
+{
+ "function": "BJ05",
+ "published": [],
+ "not-used": {},
+ "completes": {
+ },
+ "source-derived": [
+  {"id": "SB-501", "summary": "Control totals go beyond the seven digits of one amount.", "basis": "BIVB05 UNLOAD-RESERVATIONS, UNLOAD-FOLIO-LINES, WRITE-CONTROL-TOTALS, EDIT-TOTAL", "given": [
+    {"file": "FOL", "before": null, "after": "000002700220270415CARDPayment by card               -9999999.99+9999999.99"},
+    {"file": "FOL", "before": null, "after": "000002700320270415CARDPayment by card               -9999999.99+9999999.99"},
+    {"file": "RSV", "before": "0000027000009FAM20270507202705103B000+00129.0005+0000100.000000000020270414002N", "after": "0000027000009FAM20270507202705103B000+00129.0005+9999999.990000000020270414004N"},
+    {"file": "RSV", "before": "0000026000004TWN20270430202705022B000+00094.0010+0000050.000000000020270414002N", "after": "0000026000004TWN20270430202705022B000+00094.0010+9999999.990000000020270414002N"}], "steps": [
+   {"job": "BJ05", "expect": {"return-code": 0, "job-log": ["BI912I Unloaded 1 records from CONTROL.", "BI912I Unloaded 4 records from ROOMTYPE.", "BI912I Unloaded 20 records from ROOM.", "BI912I Unloaded 15 records from GUEST.", "BI912I Unloaded 30 records from RESERVATION.", "BI912I Unloaded 56 records from FOLIO.", "BI912I Unloaded 9 records from CHARGECODE.", "BI914I Control totals: folio net -19999616.13, folio tax 20000342.15, deposits 20000829.98."]}}
+  ]},
+  {"id": "SB-502", "summary": "Any parameter is refused, shown up to 20 characters, and leaves no unloaded records; a blank one is fine.", "basis": "BIVB05 CHECK-PARAMETER, MAIN-LINE", "steps": [
+   {"job": "BJ05", "parameters": "ANYTHING AT ALL, EVEN THIS", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: ANYTHING AT ALL, EVE."]}},
+   {"job": "BJ05", "parameters": "''", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: ''."]}},
+   {"job": "BJ05", "parameters": " ", "expect": {"return-code": 0, "job-log": ["BI912I Unloaded 1 records from CONTROL.", "BI912I Unloaded 4 records from ROOMTYPE.", "BI912I Unloaded 20 records from ROOM.", "BI912I Unloaded 15 records from GUEST.", "BI912I Unloaded 30 records from RESERVATION.", "BI912I Unloaded 54 records from FOLIO.", "BI912I Unloaded 9 records from CHARGECODE.", "BI914I Control totals: folio net 383.85, folio tax 342.17, deposits 980.00."]}}
+  ]}
+ ]
+}

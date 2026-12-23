@@ -5,6 +5,7 @@ COBOL source implies. It says nothing about z/OS: the original has not run there
 """
 import argparse
 from collections import Counter, deque
+import itertools
 import json
 import os
 from pathlib import Path
@@ -23,9 +24,13 @@ ROOT = Path(__file__).resolve().parents[1]
 PILOT = ROOT / 'factory/big-iron-inn'
 UPSTREAM = ROOT / 'spec/modernization/big-iron-inn/upstream'
 FILES = ('CTL', 'RTY', 'ROM', 'GST', 'RSV', 'FOL', 'CHG')
+LENGTHS = {'CTL': 30, 'RTY': 44, 'ROM': 16, 'GST': 200, 'RSV': 79, 'FOL': 74, 'CHG': 40}
 ROWS, COLS, LONGEST_LINE, LARGEST_FILE = 24, 80, 400, 100_000
 CONTAINER_START = 120
+# What a case can expect of a screen, and of a batch job.
 CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended', 'progress', 'busy', 'open'}
+JOB_CHECKED = {'return-code', 'job-log', 'report', 'report-contains', 'changes', 'unload', 'store-empty'}
+REPORTS = {'BJ02': 'AUDRPT', 'BJ03': 'ARRRPT', 'BJ04': 'INVPRT'}
 SCREENS = {'BI00A': 'MENU', 'BI01A': 'AV', 'BI02A': 'RS', 'BI03A': 'RL', 'BI04A': 'CI', 'BI05A': 'FO', 'BI06A': 'GM',
            'BI07A': 'RM', 'BI07B': 'RT', 'BI08A': 'HS'}
 DATES = ('HDDATE', 'ADATE', 'BDATE')
@@ -41,6 +46,7 @@ class Frame:
     def __init__(self, rows, cursor, state):
         self.rows, self.cursor, self.state = rows, cursor, state
         self.ended = state == 'ENDED'
+        self.date = None  # the business date when the screen was sent
 
     def text(self, row, col, length):
         return self.rows[row - 1][col - 1:col - 1 + length]
@@ -115,6 +121,14 @@ class Candidate:
         if (line := self.line()) not in ('READY', 'BUSY', 'ENDED'):
             raise Failed(f'expected READY, BUSY or ENDED, got {line[:80]!r}')
         return Frame(rows, cursor, line)
+
+    def job(self, name, folder):
+        """Run a batch job to its end and return its return code."""
+        self.send(f'JOB {name} {folder}')
+        line = self.line()
+        if not (found := re.fullmatch(r'RC (\d{1,4})', line, re.ASCII)):
+            raise Failed(f'JOB was answered with {line[:80]!r}, not a return code')
+        return int(found[1])
 
     def _row(self):
         line = self.line()
@@ -204,14 +218,43 @@ def load_published():
     return found
 
 
+def write_out(value):
+    """Replace each list item {"from": a, "to": b, "row": item} by one item per number, written at {n:0width}."""
+    if isinstance(value, dict):
+        return {key: write_out(part) for key, part in value.items()}
+    if not isinstance(value, list):
+        return value
+    rows = []
+    for item in value:
+        if isinstance(item, dict) and 'from' in item:
+            text = json.dumps(item['row'])
+            rows += [json.loads(re.sub(r'\{n:(\d+)\}', lambda found: format(number, found[1]), text))
+                     for number in range(item['from'], item['to'] + 1)]
+        else:
+            rows.append(write_out(item))
+    return rows
+
+
 def spell_out(want, stage):
-    """Replace the names of shared field values and of shared lists of open fields by what they stand for."""
+    """Replace the names of shared field values, lists of open fields and reports by what they stand for."""
     want = dict(want)
     if 'shown' in want:
         want['fields'] = {**stage['shown'][want.pop('shown')], **want.get('fields', {})}
     if 'open' in want:
         want['open'] = stage['open'][want['open']]
+    if isinstance(want.get('report'), str):
+        want['report'] = stage['reports'][want['report']]
     return want
+
+
+def agrees(key, value, given):
+    if key == 'fields':
+        return value.items() <= given.items()
+    if key == 'job-log':
+        # The author sometimes gives only the number of a message.
+        return len(value) == len(given) and all(full == line or full.startswith(line + ' ')
+                                                for line, full in zip(value, given))
+    return value == given
 
 
 def complete(want, more, stage):
@@ -227,7 +270,7 @@ def complete(want, more, stage):
         want = {**want, 'progress': more['progress']}
     for key, value in want.items():
         given = more.get(key, value)
-        if not (value.items() <= given.items() if key == 'fields' else value == given):
+        if not agrees(key, value, given):
             raise ValueError(f'a completion contradicts the published {key}: {value} against {given}')
     return {**want, **more}
 
@@ -241,7 +284,7 @@ def load_stage(number=1):
     paths = [path for path in [PILOT / f'stage-{number}.json'] if path.exists()]
     paths += sorted((PILOT / f'stage-{number}').glob('*.json'))
     published, chosen, derived = load_published(), [], []
-    for stage in map(read_json, paths):
+    for stage in map(write_out, map(read_json, paths)):
         for name in stage['published']:
             steps = published[name]['steps']
             chosen.append({**published[name], 'origin': 'published'})
@@ -254,6 +297,10 @@ def load_stage(number=1):
     cases = chosen + derived
     if not cases or len({case['id'] for case in cases}) != len(cases):
         raise ValueError('a stage needs distinct cases')
+    for case in cases:
+        for step in case['steps']:
+            if unknown := set(step['expect']) - (JOB_CHECKED if 'job' in step else CHECKED):
+                raise ValueError(f'{case["id"]} expects what the judge does not check: {sorted(unknown)}')
     return cases
 
 
@@ -306,23 +353,39 @@ def exact(value, length, edited):
     return value.rjust(length) if edited and value else value
 
 
-def make_seed(given):
+def changed_seed(given):
+    """Return the author's data with changes. A changed record keeps its place, and a new one comes last."""
     store = {}
     for code in FILES:
         raw = (UPSTREAM / f'common/data/{code.lower()}.txt').read_bytes()
         store[code] = raw.decode('ascii').split('\n')[:-1]
     for change in given:
-        if change['before'] is not None:
-            store[change['file']].remove(change['before'])
-        if change['after'] is not None:
-            store[change['file']].append(change['after'])
-    return {code: sorted(lines) for code, lines in store.items()}
+        rows, before, after = store[change['file']], change['before'], change['after']
+        spot = slice(len(rows), None) if before is None else slice(rows.index(before), rows.index(before) + 1)
+        rows[spot] = [] if after is None else [after]
+    return store
+
+
+def make_seed(given):
+    return {code: sorted(lines) for code, lines in changed_seed(given).items()}
+
+
+def write_records(path, lines):
+    path.write_bytes(''.join(line + '\n' for line in lines).encode('ascii'))
 
 
 def write_store(folder, store):
     folder.mkdir()
     for code, lines in store.items():
-        (folder / f'{code.lower()}.txt').write_bytes(''.join(line + '\n' for line in lines).encode('ascii'))
+        write_records(folder / f'{code.lower()}.txt', lines)
+
+
+def write_job(folder, parameters, seeds):
+    """Write what a job reads: its parameter record, if any, and for BJ01 the seven seed files."""
+    if parameters is not None:
+        write_records(folder / 'BIPARM', [parameters.ljust(80)])
+    for code, lines in (seeds or {}).items():
+        write_records(folder / f'SEED{code}', lines)
 
 
 def read_limited(path):
@@ -334,7 +397,7 @@ def read_limited(path):
     except OSError:
         data = None
     if data is None:
-        raise Failed(f'DUMP did not write {path.name}')
+        raise Failed(f'{path.name} is missing or not a plain file')
     if len(data) > LARGEST_FILE:
         raise Failed(f'{path.name} is far larger than its data')
     return data
@@ -353,6 +416,51 @@ def read_store(folder):
         if store[code] != sorted(store[code]):
             raise Failed(f'{path.name} is not in key order')
     return store
+
+
+def read_job(folder, name):
+    """Return the records of every file a job may write. One that is missing counts as empty."""
+    lengths = {'JOBLOG': 100}
+    if name in REPORTS:
+        lengths[REPORTS[name]] = COLS + 1
+    if name == 'BJ05':
+        lengths.update({'UNLD' + code: LENGTHS[code] for code in FILES})
+    if folder.is_symlink():
+        raise Failed(f'{folder.name} was replaced by a link')
+    present, found = {entry.name for entry in os.scandir(folder)}, {}
+    if extra := sorted(present - set(lengths) - {'BIPARM', *('SEED' + code for code in FILES)}):
+        raise Failed(f'{name} left files that are not its own: {extra[:4]}')
+    for file, length in lengths.items():
+        *rows, rest = read_limited(folder / file).decode('ascii', 'replace').split('\n') if file in present else ['']
+        if rest or any(len(row) != length or not (row.isascii() and row.isprintable()) for row in rows):
+            raise Failed(f'{file} does not consist of records of {length} characters')
+        found[file] = rows
+    return found
+
+
+def job_problems(name, want, store, found):
+    """List every difference between the files a job wrote and what the case expects of them."""
+    wanted = {'JOBLOG': [line.ljust(100) for line in want['job-log']]}
+    if name in REPORTS:
+        wanted[REPORTS[name]] = [(' ' if number else '1') + line.ljust(COLS)
+                                 for page in want['report'] for number, line in enumerate(page)]
+    if name == 'BJ05':
+        wanted.update({'UNLD' + code: store[code] if want['return-code'] == 0 else [] for code in FILES})
+    problems = []
+    for file, rows in wanted.items():
+        pairs = enumerate(itertools.zip_longest(rows, found[file], fillvalue='no record'), 1)
+        wrong = [f'{file} record {number}: expected {row.rstrip()!r}, got {shown.rstrip()!r}'
+                 for number, (row, shown) in pairs if row != shown]
+        problems += wrong[:3] + ([f'{file}: {len(wrong) - 3} more records differ'] if len(wrong) > 3 else [])
+    # What the author published about the job, apart from the log and the changes.
+    for text in want.get('report-contains', []):
+        if not any(text in row for row in found[REPORTS[name]]):
+            problems.append(f'{REPORTS[name]} lacks {text!r}')
+    if want.get('unload') == 'seed' and store != make_seed([]):
+        problems.append('the data are not the seed')
+    if want.get('store-empty') and any(store.values()):
+        problems.append('the store is not empty')
+    return problems
 
 
 def actual_changes(before, after):
@@ -374,7 +482,13 @@ def expected_changes(rows):
     return wanted
 
 
-def check_layout(frame, layout, date):
+def change_problems(before, after, rows):
+    found, wanted = actual_changes(before, after), expected_changes(rows)
+    return ([f'missing change: {row}' for row in (wanted - found).elements()]
+            + [f'unexpected change: {row}' for row in (found - wanted).elements()])
+
+
+def check_layout(frame, layout):
     """Fixed text and the date must match the BMS map, with nothing outside its fields."""
     problems, rest = [], [list(row) for row in frame.rows]
     for row, col, text in layout['fixed']:
@@ -382,14 +496,14 @@ def check_layout(frame, layout, date):
             problems.append(f'fixed text at {row},{col}: expected {text!r}, got {frame.text(row, col, len(text))!r}')
         rest[row - 1][col - 1:col - 1 + len(text)] = ' ' * len(text)
     for name, (row, col, length) in layout['named'].items():
-        if name in DATES and frame.text(row, col, length) != date:
-            problems.append(f'date: expected {date!r}, got {frame.text(row, col, length)!r}')
+        if name in DATES and frame.text(row, col, length) != frame.date:
+            problems.append(f'date: expected {frame.date!r}, got {frame.text(row, col, length)!r}')
         rest[row - 1][col - 1:col - 1 + length] = ' ' * length
     stray = [f'{n}: {"".join(row).strip()!r}' for n, row in enumerate(rest, 1) if ''.join(row).strip()]
     return problems + [f'text outside the map on row {row}' for row in stray]
 
 
-def compare(frame, want, fields, layouts, date):
+def compare(frame, want, fields, layouts):
     """List every difference between a screen and what the case expects of it."""
     if 'ended' in want:
         shown = {n: row.rstrip() for n, row in enumerate(frame.rows, 1) if row.strip()}
@@ -402,7 +516,7 @@ def compare(frame, want, fields, layouts, date):
     screen = frame.text(1, 2, 5)
     if screen != want['screen']:
         return problems + [f'screen: expected {want["screen"]!r}, got {screen!r}']
-    problems += check_layout(frame, layouts[screen], date)
+    problems += check_layout(frame, layouts[screen])
     if 'message' in want and frame.text(23, 2, 79).rstrip() != want['message']:
         problems.append(f'message: expected {want["message"]!r}, got {frame.text(23, 2, 79).rstrip()!r}')
     for name, value in want.get('fields', {}).items():
@@ -420,27 +534,48 @@ def names_open_fields(case):
 
 
 def drive(candidate, case, fields, layouts, work, store, retype):
-    date = '-'.join((store['CTL'][0][:4], store['CTL'][0][4:6], store['CTL'][0][6:8]))
     candidate.expect('OK', f'OPEN {work / "seed"}')
 
-    def dump():
-        folder = work / 'out' / f'dump-{len(list((work / "out").iterdir()))}'
+    def new_folder(kind):
+        folder = work / 'out' / f'{kind}-{len(list((work / "out").iterdir()))}'
         try:
             folder.mkdir()
         except OSError as error:
             # Only the candidate writes here, so it took the name or filled the disk.
             raise Failed(f'no room for {folder.name}: {error.strerror}') from None
+        return folder
+
+    def dump():
+        folder = new_folder('dump')
         candidate.expect('OK', f'DUMP {folder}')
         return read_store(folder)
+
+    def show(request):
+        frame, date = candidate.frame(request), store['CTL'][0]
+        frame.date = f'{date[:4]}-{date[4:6]}-{date[6:8]}'
+        return frame
+
+    def run_job(number, step):
+        nonlocal store
+        name, want, folder = step['job'], step['expect'], new_folder('job')
+        seeds = changed_seed(step.get('seed-changes', [])) if name == 'BJ01' else None
+        write_job(folder, step.get('parameters'), seeds)
+        code = candidate.job(name, folder)
+        before, store = store, dump()
+        problems = [] if code == want['return-code'] else [f'return code: expected {want["return-code"]}, got {code}']
+        problems += job_problems(name, want, store, read_job(folder, name))
+        # A load that ends well leaves the seed files it was given, with the changes the case names.
+        loaded = seeds is not None and want['return-code'] == 0
+        problems += change_problems(seeds if loaded else before, store, want.get('changes', []))
+        if problems:
+            raise Failed(f'step {number}: ' + '; '.join(problems))
 
     def check(number, session, frame, want, problems=()):
         """Compare one screen, the data behind it and its open fields with what the step expects."""
         nonlocal store
-        problems = [*problems, *compare(frame, want, fields, layouts, date)]
+        problems = [*problems, *compare(frame, want, fields, layouts)]
         before, store = store, dump()
-        found, wanted = actual_changes(before, store), expected_changes(want.get('changes', []))
-        problems += [f'missing change: {row}' for row in (wanted - found).elements()]
-        problems += [f'unexpected change: {row}' for row in (found - wanted).elements()]
+        problems += change_problems(before, store, want.get('changes', []))
         if problems:
             raise Failed(f'step {number}: ' + '; '.join(problems))
         if 'open' in want:
@@ -467,15 +602,19 @@ def drive(candidate, case, fields, layouts, work, store, retype):
         raise Failed(f'the data changed between OPEN and DUMP: {sorted(actual)[:4]}')
     screens, careful = {}, names_open_fields(case)
     for number, step in enumerate(case['steps'], 1):
+        if 'job' in step:
+            check_typing(number)
+            run_job(number, step)
+            continue
         session, waiting = step.get('session', 'A'), step.get('wait', False)
         problems = []
         if session not in screens:
-            screens[session] = candidate.frame(f'START {session}')
+            screens[session] = show(f'START {session}')
             problems = compare(screens[session], {'screen': 'BI00A', 'message': '', 'cursor': 'MENU-SEL',
-                                                  'fields': {'MENU-SEL': ''}}, fields, layouts, date)
+                                                  'fields': {'MENU-SEL': ''}}, fields, layouts)
             if careful and not problems:
                 probe(number, session, screens[session], ['MENU-SEL'])
-        problems += compare(screens[session], {'screen': step['screen'], 'busy': waiting}, fields, layouts, date)
+        problems += compare(screens[session], {'screen': step['screen'], 'busy': waiting}, fields, layouts)
         for name in step.get('locked', []):
             row, col, _, _ = place(fields, name)
             candidate.expect('LOCKED', f'TYPE {session} {row} {col} 1')
@@ -484,23 +623,17 @@ def drive(candidate, case, fields, layouts, work, store, retype):
             row, col, _, _ = place(fields, name)
             candidate.expect('OK', f'TYPE {session} {row} {col} {value}')
             check_typing(number)
-        frame = candidate.frame(f'WAIT {session}' if waiting else f'KEY {session} {step["key"]}')
+        frame = show(f'WAIT {session}' if waiting else f'KEY {session} {step["key"]}')
         want = step['expect']
         for part in want.get('progress', ()):
             check(number, session, frame, {'screen': want['screen'], 'busy': True, **part}, problems)
-            frame = candidate.frame(f'WAIT {session}')
+            frame = show(f'WAIT {session}')
         screens[session] = frame
         check(number, session, frame, want, problems)
         if frame.ended:
             del screens[session]
     check_typing(number)
     candidate.finish()
-
-
-def supported(case):
-    return case.get('start', 'loaded') == 'loaded' and all(
-        'job' not in step and step['expect'].get('screen', '') is not None
-        and set(step['expect']) <= CHECKED for step in case['steps'])
 
 
 def run_case(command, case, fields, layouts, timeout=20, disk=None):
@@ -524,16 +657,14 @@ def run_once(command, case, fields, layouts, timeout=20, disk=None, retype=False
     In the command, {work} becomes that folder, with seed/ and out/ inside. {name} becomes
     the name of the container the command starts, which must print STARTED first.
     """
-    row = {'id': case['id'], 'origin': case.get('origin', 'published'), 'summary': case['summary'],
-           'result': 'not checked', 'note': 'batch jobs belong to a later stage'}
-    if not supported(case):
-        return row
+    row = {'id': case['id'], 'origin': case['origin'], 'summary': case['summary']}
     name = f'big-iron-inn-{uuid.uuid4().hex}' if '{name}' in command else None
     with tempfile.TemporaryDirectory(dir=disk, ignore_cleanup_errors=True) as temp:
         work = Path(temp).resolve()
         if not str(work).isascii():
             raise ValueError('the temporary folder needs an ASCII path')
-        store = make_seed(case.get('given', []))
+        # An application that was never loaded has seven empty files.
+        store = {code: [] for code in FILES} if case.get('start') == 'empty' else make_seed(case.get('given', []))
         write_store(work / 'seed', store)
         (work / 'out').mkdir()
         candidate = Candidate([name if part == '{name}' else part.replace('{work}', str(work))

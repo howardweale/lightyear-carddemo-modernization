@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Send two translations the same random key sequences and report where they differ.
 # This reports results: a difference is a finding. Only a broken harness fails the job.
-# Usage: compare_candidates.sh STAGE LEFT RIGHT WALKS, with two folder names under candidates/ or candidates-stage-2/.
+# Usage: compare_candidates.sh STAGE LEFT RIGHT WALKS, with two folder names under candidates/ or candidates-stage-STAGE/.
 # NAME-diagnostic is a copy of NAME with its patch in diagnostics/ applied. It is not a submission.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd -P)"
@@ -46,9 +46,11 @@ folder, stage, left, right = sys.argv[1:]
 planted, first, second = (json.load(open(f'{folder}/{name}.json', encoding='utf-8'))
                           for name in ('planted', f'self-{left}', f'self-{right}'))
 faults = {row['signature'] for row in planted['findings']}
-# In stage 2 the fault must also be found on a screen that stage 1 does not have.
-only_check_in = faults == {'BI04A F10: data in ROM'}
-if {fault[5:] for fault in faults} != {' F10: data in ROM'} or only_check_in != (stage == '1'):
+# From stage 2 on, the fault must also be found on a screen that stage 1 does not have, and in stage 3 after a job.
+places = {fault.split(':')[0] for fault in faults}
+only_check_in = places == {'BI04A F10'}
+if {fault.split(': ')[1] for fault in faults} != {'data in ROM'} or only_check_in != (stage == '1') \
+        or ('JOB BJ02' in places) != (stage == '3'):
     sys.exit(f'Harness failure: the planted fault gave {planted["findings"]}')
 print(f'Left is {left}, right is {right}. A planted fault was found.')
 for name, report in ((left, first), (right, second)):

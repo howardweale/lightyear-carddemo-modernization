@@ -46,7 +46,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 - A job runs through one request, with a plain file for each DD name and the carriage control in a report's first column. The job streams, abends and restarts by the system are not covered. The night audit is interrupted only by the author's own `STOPAFTER` parameter and, in SB-206, by a conflicting folio line.
 - No job runs while a task is busy, and only the load runs on an application that was never loaded.
 - Cases SB-305, SB-306, SB-403 and SB-405 start with data that the load job would refuse. They show what the reports do with it.
-- Not observed: attributes other than protection, colours, change counters, audit records, lock waits, technical errors, and a list of more than 19 free rooms.
+- Not observed: attributes other than protection, colours, change counters, audit records, lock waits, technical errors of the online programs, and a list of more than 19 free rooms.
 - The application is public. A run counts as blind only if the translator's access was closed and its transcript was checked.
 - Agreement between two submissions does not show that either is right. A difference shows only that one is wrong or the source is unclear, so each is checked against the source by hand.
 - This is a pilot of the method. It is not a scored comparison and carries no release claim.

@@ -6,10 +6,15 @@ from tools import big_iron_inn_judge as judge
 NAMES = {'BJ02': 45, 'BJ03': 20, 'BJ04': 15, 'BJ05': 12, 'BJ01': 8}
 
 
+def plain(day):
+    # Not strftime, which leaves out the zeros of a small year on Linux.
+    return day.isoformat().replace('-', '')
+
+
 def near(rng, store, first=-2, last=20):
     control = store['CTL'] or judge.make_seed([])['CTL']
     day = datetime.date.fromisoformat(control[0][:8]) + datetime.timedelta(rng.randint(first, last))
-    return day.strftime('%Y%m%d')
+    return plain(day)
 
 
 def parameters(rng, name, store):
@@ -28,7 +33,7 @@ def parameters(rng, name, store):
             items.append('FROM=' + first)
         if rng.random() < 0.7:
             last = datetime.date.fromisoformat(first) + datetime.timedelta(rng.randint(-1, 8))
-            items.append('TO=' + last.strftime('%Y%m%d'))
+            items.append('TO=' + plain(last))
     if name == 'BJ04' and rng.random() < 0.5:
         gone = [row[:7] for row in store['RSV'] if row[33] == 'O'] or ['0000001']
         number = rng.choice(gone) if rng.random() < 0.8 else f'{rng.randint(0, 60)}'

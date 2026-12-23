@@ -79,8 +79,11 @@ class BigIronInnCompareTest(unittest.TestCase):
         for fault, wanted in {'job-code': {'JOB BJ04: return code'}, 'job-log': {'JOB BJ01: JOBLOG'}}.items():
             with self.subTest(fault):
                 self.assertEqual(wanted, self.signatures('none', fault, stage=3))
-        found = self.signatures('none', 'data', walks=20, stage=3)
+        report = self.compare('none', 'data', walks=20, stage=3)[1]
+        found = {row['signature'] for row in report['findings']}
         self.assertIn('JOB BJ02: data in ROM', found)
+        # A job that says the same but leaves other data does not count as the same.
+        self.assertNotIn('JOB BJ02: BI910I', report['agreed'])
         self.assertEqual({'data in ROM'}, {signature.split(': ')[1] for signature in found})
 
     def test_a_job_that_wrote_something_else_is_shown_and_the_walk_goes_on(self):
@@ -115,6 +118,7 @@ class BigIronInnCompareTest(unittest.TestCase):
 
     def test_random_jobs_are_mostly_good_and_fit_their_files(self):
         rng, seed, names, damaged = random.Random(5), judge.make_seed([]), Counter(), Counter()
+        self.assertRegex(jobs.near(rng, {'CTL': ['00270415']}), '^002704[0-9]{2}$|^002705[0-9]{2}$')
         for _ in range(3000):
             name, parameters, changes = jobs.choose(rng, seed)
             names[name] += 1

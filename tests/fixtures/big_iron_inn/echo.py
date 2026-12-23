@@ -1,0 +1,85 @@
+"""Stand-in program for testing the comparison: a crude menu and form, with one optional fault.
+
+It is not a translation. Usage: echo.py FAULT
+"""
+from pathlib import Path
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from tools import big_iron_inn_judge as judge
+
+INPUTS = {'BI00A': ['MENU-SEL'], 'BI04A': ['CI-RESNO', 'CI-ROOM']}
+
+
+def main():
+    fault, fields, terminals, store = sys.argv[1], judge.load_fields(), {}, {}
+    sys.stdout.reconfigure(newline='\n')
+
+    def show(session, message, last='READY'):
+        screen, texts = terminals[session]
+        grid = [[' '] * 80 for _ in range(24)]
+
+        def put(row, col, text):
+            grid[row - 1][col - 1:col - 1 + len(text)] = text
+
+        put(1, 2, message if last == 'ENDED' else screen)
+        if last == 'READY':
+            put(23, 2, message)
+            for name, text in texts.items():
+                put(*judge.place(fields, name)[:2], text)
+        if fault == 'screen' and message.startswith('BI402E'):
+            put(10, 5, '?')
+        column = 2 if fault == 'cursor' and session == 'A' and screen == 'BI04A' else 1
+        if fault == 'ended' and last == 'ENDED':
+            last = 'READY'
+        print('SCREEN', *(f'|{"".join(row)}|' for row in grid), f'CURSOR 1 {column}', last, sep='\n', flush=True)
+
+    for line in sys.stdin:
+        word, _, rest = line.rstrip('\n').partition(' ')
+        if word == 'OPEN':
+            store = judge.read_store(Path(rest))
+            print('OK', flush=True)
+        elif word == 'DUMP':
+            for code, lines in store.items():
+                (Path(rest) / f'{code.lower()}.txt').write_bytes(''.join(row + '\n' for row in lines).encode('ascii'))
+            print('OK', flush=True)
+        elif word == 'START':
+            terminals[rest] = ['BI00A', {}]
+            show(rest, '')
+        elif word == 'TYPE':
+            session, row, col, text = rest.split(' ', 3)
+            screen, texts = terminals[session]
+            spots = {judge.place(fields, name)[:2]: name for name in INPUTS[screen]}
+            name = spots.get((int(row), int(col)))
+            if name and not (fault == 'locked' and name == 'CI-ROOM'):
+                texts[name] = text
+                print('OK', flush=True)
+            else:
+                print('LOCKED', flush=True)
+        elif word == 'KEY':
+            session, key = rest.split(' ')
+            screen, texts = terminals[session]
+            if key == 'F10' and fault in ('crash', 'silent'):
+                time.sleep(60 if fault == 'silent' else 0)
+                return
+            if screen == 'BI00A' and key == 'F3':
+                show(session, 'BI003I The session has ended.', 'ENDED')
+            elif screen == 'BI00A' and key == 'ENTER' and texts.get('MENU-SEL') == '4':
+                terminals[session] = ['BI04A', {}]
+                show(session, '')
+            elif screen == 'BI04A' and key == 'F3':
+                terminals[session] = ['BI00A', {}]
+                show(session, '')
+            elif screen == 'BI04A' and key == 'F10':
+                room = store['ROM'][0]
+                kept = fault == 'data' and room[8] == 'D'
+                store['ROM'][0] = room if kept else room[:8] + ('D' if room[8] == 'C' else 'C') + room[9:]
+                show(session, 'BI410I Done.')
+            else:
+                show(session, 'BI402E Not today.' if key == 'ENTER' else 'BI002E Not a key here.')
+    sys.exit(3 if fault == 'bad-exit' else 0)
+
+
+if __name__ == '__main__':
+    main()

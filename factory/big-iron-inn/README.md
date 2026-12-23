@@ -1,6 +1,6 @@
 # Big Iron Inn pilot
 
-Planned: a blind translation of an online CICS application, checked screen by screen. Not yet run.
+Planned: a blind translation of an online CICS application, checked screen by screen. Two first attempts are written. Not yet judged.
 
 Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciotta, MIT licensed, vendored unchanged from `HiNoLuGi/big-iron-inn` at `aabbd098231cecf900001ca153c00b6776527043`. The pilot uses the COBOL, CICS and VSAM variant.
 
@@ -16,6 +16,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 - `stage-1.json`: the cases. Source-derived ones name the COBOL paragraphs they were read from.
 - `fields.json`: screen positions, derived from the upstream functional specification.
 - `judge_candidates.sh`: compiles and judges submissions under `candidates/` in closed containers. It first checks its own containers with a program that looks for gaps, one that never answers, and replayed right answers.
+- `candidates/`: each first attempt exactly as written, with a record of its run. The transcripts are kept outside the repository.
 - `tools/big_iron_inn_pack.py`: builds the translator's folder from checksummed files. It leaves out the scenarios and seed data, and one source comment that names an untested screen.
 - `tools/big_iron_inn_judge.py`: drives a candidate and compares screens, cursor, protection and data changes.
 

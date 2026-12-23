@@ -52,7 +52,8 @@ if {fault[5:] for fault in faults} != {' F10: data in ROM'} or only_check_in != 
 print(f'Left is {left}, right is {right}. A planted fault was found.')
 for name, report in ((left, first), (right, second)):
     # A program that breaks the protocol both times agrees with itself. That is its own fault, not the harness's.
-    broke = [row for row in report['findings'] if ': both programs broke the protocol: ' in row['signature']]
+    shown = [(row, row['examples'][0]['shown'][0]) for row in report['findings']]
+    broke = [row for row, first in shown if first['where'] == 'answer' and first['left'] == first['right']]
     if broke != report['findings']:
         sys.exit(f'Harness failure: {name} differs from itself: {report["findings"]}')
     print(f'{name} agreed with itself in {report["walks"]} walks.')

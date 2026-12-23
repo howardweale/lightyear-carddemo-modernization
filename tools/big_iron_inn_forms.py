@@ -28,7 +28,7 @@ def more_data(rng, store):
         first, count = int(stay[75:78]), rng.randint(5, 16)
         for number in range(first, first + count):
             quarters = rng.randint(1, 400)
-            line = f'{stay[:7]}{number:03}{store['CTL'][0][:8]}FOOD{"Restaurant":30}'
+            line = f'{stay[:7]}{number:03}{store["CTL"][0][:8]}FOOD{"Restaurant":30}'
             for cents in (quarters * 25, quarters * 2):
                 line += f'+{cents // 100:07}.{cents % 100:02}'
             given.append({'file': 'FOL', 'before': None, 'after': line})

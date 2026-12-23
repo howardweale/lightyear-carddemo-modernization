@@ -58,6 +58,8 @@ class BigIronInnCompareTest(unittest.TestCase):
         waits, busy = (report['agreed'][name] for name in ('BI04A WAIT: BI409I', 'BI04A F10: BI410I'))
         self.assertLessEqual(0, busy - waits)
         self.assertLessEqual(busy - waits, 3 * len(walks))
+        # The cursor of a screen that is still running does not count.
+        self.assertEqual(set(), self.signatures('busy', 'busy-cursor'))
 
     def test_a_silent_program_and_two_broken_ones_are_findings(self):
         self.assertEqual({'BI04A F10: left broke the protocol: no complete answer in time'},

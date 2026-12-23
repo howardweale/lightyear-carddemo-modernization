@@ -27,7 +27,7 @@ jobs:
   candidates:
     needs: judge
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

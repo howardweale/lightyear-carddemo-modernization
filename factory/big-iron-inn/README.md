@@ -28,7 +28,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 - The author states that no variant has run on z/OS, so a pass does not show equivalence to CICS.
 - The published scenario AS-002 is not used. It expects the menu to stay on screen at session end, but the COBOL erases it. Case SD-01 follows the COBOL.
 - The author wrote numbers without the leading spaces the COBOL shows. The judge adds them, so a number in the wrong column fails.
-- In stage 2 the judge types into every locked field of every screen. An input field that is wrongly locked is noticed only where a case types into it.
+- The judge runs each stage 2 case twice. Both times it types into every named field that should be locked, and checks that typing changes no data. The second time it also types every open field again as it stands, which a correct program does not notice.
 - Source-derived cases come from the judge's author reading the COBOL. For stage 1 a reviewer derived them again and agreed. Results are reported separately from the published ones, but a published stage 2 scenario can also fail on a result its author did not write down.
 - Not observed: attributes other than protection, colours, change counters, audit records, lock waits, technical errors, and a list of more than 19 free rooms.
 - The application is public. A run counts as blind only if the translator's access was closed and its transcript was checked.

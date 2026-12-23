@@ -29,8 +29,8 @@ CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended', 'progres
 SCREENS = {'BI00A': 'MENU', 'BI01A': 'AV', 'BI02A': 'RS', 'BI03A': 'RL', 'BI04A': 'CI', 'BI05A': 'FO', 'BI06A': 'GM',
            'BI07A': 'RM', 'BI07B': 'RT', 'BI08A': 'HS'}
 DATES = ('HDDATE', 'ADATE', 'BDATE')
-LIMIT = ("Compared with the author's published expectations and with checks read from the COBOL "
-         'and BMS source. Not compared with a run on CICS or z/OS. Attributes and colours are not checked.')
+LIMIT = ("Compared with the author's published expectations and with checks read from the COBOL and BMS "
+         'source. Not compared with a run on CICS or z/OS. Of the attributes only protection is checked, not colours.')
 
 
 class Failed(Exception):
@@ -220,7 +220,8 @@ def complete(want, more, stage):
         theirs = list(want['progress'])
         if len(theirs) != sum(bool(send['message']) for send in more['progress']):
             raise ValueError('a completion needs every published progress message')
-        more['progress'] = [complete(theirs.pop(0) if send['message'] else {}, send, stage) for send in more['progress']]
+        more['progress'] = [complete(theirs.pop(0) if send['message'] else {}, send, stage)
+                            for send in more['progress']]
         want = {**want, 'progress': more['progress']}
     for key, value in want.items():
         given = more.get(key, value)
@@ -412,7 +413,11 @@ def compare(frame, want, fields, layouts, date):
     return problems
 
 
-def drive(candidate, case, fields, layouts, work, store):
+def names_open_fields(case):
+    return any('open' in step['expect'] for step in case['steps'])
+
+
+def drive(candidate, case, fields, layouts, work, store, retype):
     date = '-'.join((store['CTL'][0][:4], store['CTL'][0][4:6], store['CTL'][0][6:8]))
     candidate.expect('OK', f'OPEN {work / "seed"}')
 
@@ -427,7 +432,7 @@ def drive(candidate, case, fields, layouts, work, store):
         return read_store(folder)
 
     def check(number, session, frame, want, problems=()):
-        """Compare one screen, the data behind it and its locked fields with what the step expects."""
+        """Compare one screen, the data behind it and its open fields with what the step expects."""
         nonlocal store
         problems = [*problems, *compare(frame, want, fields, layouts, date)]
         before, store = store, dump()
@@ -436,17 +441,29 @@ def drive(candidate, case, fields, layouts, work, store):
         problems += [f'unexpected change: {row}' for row in (found - wanted).elements()]
         if problems:
             raise Failed(f'step {number}: ' + '; '.join(problems))
-        for name in on_screen(fields, want['screen']) if 'open' in want else ():
-            if name not in want['open']:
-                row, col, _, _ = place(fields, name)
-                try:
-                    candidate.expect('LOCKED', f'TYPE {session} {row} {col} 1')
-                except Failed as error:
-                    raise Failed(f'step {number}: {name}: {error}') from None
+        if 'open' in want:
+            probe(number, session, frame, want['open'])
+
+    def probe(number, session, frame, opened):
+        """Type into each field: a locked one must refuse, and with RETYPE an open one must take its own text."""
+        spots = {place(fields, name)[:2] for name in opened}
+        for name, (row, col, length) in layouts[frame.text(1, 2, 5)]['named'].items():
+            if (row, col) in spots and not retype:
+                continue
+            answer, text = ('OK', frame.text(row, col, length)) if (row, col) in spots else ('LOCKED', '1')
+            try:
+                candidate.expect(answer, f'TYPE {session} {row} {col} {text}')
+            except Failed as error:
+                raise Failed(f'step {number}: field {name} at {row},{col}: {error}') from None
+
+    def check_typing(number):
+        """Only a key may change the data."""
+        if careful and (found := actual_changes(store, dump())):
+            raise Failed(f'step {number}: typing changed the data: {sorted(found)[:4]}')
 
     if actual := actual_changes(store, dump()):
         raise Failed(f'the data changed between OPEN and DUMP: {sorted(actual)[:4]}')
-    screens = {}
+    screens, careful = {}, names_open_fields(case)
     for number, step in enumerate(case['steps'], 1):
         session, waiting = step.get('session', 'A'), step.get('wait', False)
         problems = []
@@ -454,6 +471,8 @@ def drive(candidate, case, fields, layouts, work, store):
             screens[session] = candidate.frame(f'START {session}')
             problems = compare(screens[session], {'screen': 'BI00A', 'message': '', 'cursor': 'MENU-SEL',
                                                   'fields': {'MENU-SEL': ''}}, fields, layouts, date)
+            if careful and not problems:
+                probe(number, session, screens[session], ['MENU-SEL'])
         problems += compare(screens[session], {'screen': step['screen'], 'busy': waiting}, fields, layouts, date)
         for name in step.get('locked', []):
             row, col, _, _ = place(fields, name)
@@ -461,6 +480,7 @@ def drive(candidate, case, fields, layouts, work, store):
         for name, value in step.get('input', {}).items():
             row, col, _, _ = place(fields, name)
             candidate.expect('OK', f'TYPE {session} {row} {col} {value}')
+        check_typing(number)
         frame = candidate.frame(f'WAIT {session}' if waiting else f'KEY {session} {step["key"]}')
         want = step['expect']
         for part in want.get('progress', ()):
@@ -470,6 +490,7 @@ def drive(candidate, case, fields, layouts, work, store):
         check(number, session, frame, want, problems)
         if frame.ended:
             del screens[session]
+    check_typing(number)
     candidate.finish()
 
 
@@ -480,6 +501,21 @@ def supported(case):
 
 
 def run_case(command, case, fields, layouts, timeout=20, disk=None):
+    """Run one case, and run it again if it names the open fields of its screens.
+
+    The second time every open field is typed again exactly as it stands. That changes nothing in a
+    correct program and shows which fields are open. The first time leaves them alone, because typing
+    would hide a program that does not read a field nobody typed into.
+    """
+    row = run_once(command, case, fields, layouts, timeout, disk)
+    if row['result'] == 'passed' and names_open_fields(case):
+        row = run_once(command, case, fields, layouts, timeout, disk, retype=True)
+        if row['result'] == 'failed':
+            row['note'] = 'with every open field typed again: ' + row['note']
+    return row
+
+
+def run_once(command, case, fields, layouts, timeout=20, disk=None, retype=False):
     """Run one case in a fresh process, with its data in a new folder on DISK.
 
     In the command, {work} becomes that folder, with seed/ and out/ inside. {name} becomes
@@ -502,7 +538,7 @@ def run_case(command, case, fields, layouts, timeout=20, disk=None):
         try:
             if name:
                 candidate.wait_for_container()
-            drive(candidate, case, fields, layouts, work, store)
+            drive(candidate, case, fields, layouts, work, store, retype)
             row.update(result='passed', note='')
         except Failed as error:
             row.update(result='failed', note=str(error))

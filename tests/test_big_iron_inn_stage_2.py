@@ -1,4 +1,5 @@
 """Stage 2 of the Big Iron Inn pilot: its cases, its contract pack, and tasks that send several screens."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
@@ -35,9 +36,18 @@ class BigIronInnStage2Test(unittest.TestCase):
         cls.fields, cls.layouts = judge.load_fields(), judge.load_layouts()
         cls.cases = {case['id']: case for case in judge.load_stage(2)}
 
-    def replay(self, name, fault='none', log=None):
-        command = [sys.executable, '-B', str(REPLAY), name, fault, *([str(log)] if log else [])]
+    def replay(self, name, fault='none'):
+        command = [sys.executable, '-B', str(REPLAY), name, fault]
         return judge.run_case(command, self.cases[name], self.fields, self.layouts)
+
+    def requests(self, name, retype=False):
+        """Return what the judge sends in one run of a case. The stand-in calls a refused TYPE a PROBE."""
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / 'requests'
+            row = judge.run_once([sys.executable, '-B', str(REPLAY), name, 'none', str(log)], self.cases[name],
+                                 self.fields, self.layouts, retype=retype)
+            self.assertEqual(('passed', ''), (row['result'], row['note']))
+            return [line for line in log.read_text('ascii').split('\n') if not line.startswith(('SEED ', 'OPEN '))]
 
     def test_stage_2_is_exactly_the_reviewed_cases(self):
         self.assertEqual(PUBLISHED + DERIVED, list(self.cases))
@@ -47,10 +57,10 @@ class BigIronInnStage2Test(unittest.TestCase):
         self.assertEqual(online, {name for name in first | set(PUBLISHED) if name.startswith('AS-')} | {'AS-002'})
 
     def test_correct_replay_passes_every_case(self):
-        for name in self.cases:
-            with self.subTest(name):
-                row = self.replay(name)
-                self.assertEqual(('passed', ''), (row['result'], row['note']))
+        with ThreadPoolExecutor(4) as pool:
+            for name, row in zip(self.cases, pool.map(self.replay, self.cases)):
+                with self.subTest(name):
+                    self.assertEqual(('passed', ''), (row['result'], row['note']))
 
     def test_judge_sends_the_requests_written_out_by_hand(self):
         wanted = {
@@ -65,36 +75,43 @@ class BigIronInnStage2Test(unittest.TestCase):
                       '; KEY B ENTER; WAIT A; WAIT A; WAIT A; WAIT A; KEY B ENTER; WAIT A; WAIT A; WAIT A; KEY B F10',
         }
         for name, requests in wanted.items():
-            with self.subTest(name), tempfile.TemporaryDirectory() as temp:
-                log = Path(temp) / 'requests'
-                self.assertEqual('passed', self.replay(name, log=log)['result'])
-                sent = [line for line in log.read_text('ascii').split('\n')
-                        if not line.startswith(('SEED ', 'OPEN ', 'PROBE '))]
-                self.assertEqual(requests.split('; '), [line for line in sent if not line.startswith('DUMP ')])
-                # The data is checked once after OPEN, then after every key and every WAIT.
-                before = [sent[n - 1].split(' ')[0] for n, line in enumerate(sent) if n and line.startswith('DUMP ')]
-                self.assertEqual([part.split(' ')[0] for part in requests.split('; ')
-                                  if part.startswith(('KEY ', 'WAIT '))], before)
+            with self.subTest(name):
+                sent = self.requests(name)
+                asked = [line for line in sent if not line.startswith(('DUMP ', 'PROBE '))]
+                self.assertEqual(requests.split('; '), asked)
+                # The data is checked right before and after every key and WAIT, and at the end.
+                words = [line.split(' ')[0] for line in sent]
+                runs = [n for n, word in enumerate(words) if word in ('KEY', 'WAIT')]
+                self.assertEqual({'DUMP'}, {words[n + step] for n in runs for step in (-1, 1)} | {words[-1]})
 
-    def test_judge_tries_every_locked_field_and_no_open_one(self):
-        with tempfile.TemporaryDirectory() as temp:
-            log = Path(temp) / 'requests'
-            self.assertEqual('passed', self.replay('AS-044', log=log)['result'])
-            sent = [line for line in log.read_text('ascii').split('\n') if not line.startswith('DUMP ')]
-        # Check-in, session B: the entry screen, the confirm state, then the room taken by the other terminal.
-        first, confirm, taken = (n for n, line in enumerate(sent) if line.startswith('KEY B '))
-        number, room, last = ['4 21'], ['12 21'], ['15 2']
+    def test_judge_types_into_every_field(self):
+        first, again = self.requests('AS-044'), self.requests('AS-044', retype=True)
+        # Session B: the menu, the check-in screen, its confirm state, then the room taken by the other terminal.
+        number, room, date, last = ['4 21'], ['12 21'], ['1 71'], ['15 2', '23 2']
         shown = ['6 21', '7 21', '7 30', '8 21', '8 59', '9 21', '9 59', '10 21']
-        for part, wanted in ((sent[first:confirm], shown + room + last), (sent[confirm:taken], number + shown + last),
-                             (sent[taken:], shown + last)):
-            self.assertEqual([f'PROBE B {spot} 1' for spot in wanted], [line for line in part if line.startswith('PROBE B')])
+        wanted = [date + ['23 2'], date + shown + room + last, date + number + shown + last, date + shown + last]
+        opened = [['16 29 ' + ' '], ['4 21 ' + ' ' * 7], ['12 21 103'], ['4 21 0000031', '12 21 105']]
+        for sent in (first, again):
+            starts = [n for n, line in enumerate(sent) if line.startswith(('START B', 'KEY B '))]
+            for n, end, spots, texts in zip(starts, [*starts[1:], len(sent)], wanted, opened, strict=True):
+                part = [line for line in sent[n:end] if line.startswith(('PROBE B ', 'TYPE B '))]
+                self.assertEqual([f'PROBE B {spot} 1' for spot in spots],
+                                 [line for line in part if line.startswith('PROBE')])
+                retyped = [f'TYPE B {text}' for text in texts]
+                if sent is again:
+                    self.assertEqual(retyped, [line for line in part if line.startswith('TYPE')][:len(retyped)])
+                else:
+                    self.assertEqual([], [line for line in part if line in retyped])
 
-    def test_wrong_alignment_dates_and_open_fields_are_caught(self):
+    def test_wrong_alignment_dates_open_fields_and_early_changes_are_caught(self):
         for fault, name, reason in (
                 ('unaligned', 'SD-801', "step 2: HS-TROOMS: expected '  0', got '0'"),
                 ('wrong-date', 'SD-701', "step 1: date: expected '2027-04-15', got '2027-01-01'"),
-                ('unlocked', 'AS-044', "step 1: RS-GNAME: TYPE was answered with 'OK', not 'LOCKED'"),
-                ('unlocked-deposit', 'AS-044', "step 2: RS-DEPOSIT: TYPE was answered with 'OK', not 'LOCKED'")):
+                ('unlocked', 'AS-044', "step 1: field HDDATE at 1,71: TYPE was answered with 'OK', not 'LOCKED'"),
+                ('unlocked-message', 'AS-080', "step 1: field MSGLINE at 23,2: TYPE was answered with 'OK'"),
+                ('unlocked-deposit', 'AS-044', "step 2: field DEPOSIT at 12,21: TYPE was answered with 'OK'"),
+                ('locked-room', 'AS-044', "typed again: step 10: field ROOM at 12,21: TYPE was answered with 'LOCKED'"),
+                ('early-write', 'AS-053', 'step 5: typing changed the data: ')):
             with self.subTest(fault):
                 row = self.replay(name, fault)
                 self.assertEqual('failed', row['result'], row)
@@ -103,12 +120,14 @@ class BigIronInnStage2Test(unittest.TestCase):
     def test_numbers_dates_and_continued_headings_are_read_as_the_source_shows_them(self):
         for wanted, value, length, edited in (
                 ('-    150.50', '-150.50', 11, 'sign first'), ('     150.50', '150.50', 11, 'sign first'),
-                ('        -9.47', '-9.47', 13, True), (' 25%', '25%', 4, True), ('', '', 13, True), ('7', '7', 3, False)):
+                ('        -9.47', '-9.47', 13, True), (' 25%', '25%', 4, True), ('', '', 13, True),
+                ('7', '7', 3, False)):
             self.assertEqual(wanted, judge.exact(value, length, edited))
         self.assertEqual('sign first', self.fields['RS-BALANCE']['edited'])
         for screen, layout in self.layouts.items():
             with self.subTest(screen):
-                self.assertEqual([(1, 71, 10)], [layout['named'][name] for name in judge.DATES if name in layout['named']])
+                dates = [layout['named'][name] for name in judge.DATES if name in layout['named']]
+                self.assertEqual([(1, 71, 10)], dates)
         heading = next(text for row, col, text in self.layouts['BI01A']['fixed'] if (row, col) == (7, 2))
         self.assertEqual('S Type Description                    Beds Max      Rate  Free  Stay total', heading)
 

@@ -36,8 +36,8 @@ def main():
         column = 2 if moved else 1
         if fault == 'ended' and last == 'ENDED':
             last = 'READY'
-        if fault == 'busy' and message.startswith('BI410I'):
-            last = 'BUSY'
+        if fault in ('busy', 'busy-cursor') and message.startswith('BI410I'):
+            last, column = 'BUSY', 1 + (fault == 'busy-cursor')
         print('SCREEN', *(f'|{"".join(row)}|' for row in grid), f'CURSOR 1 {column}', last, sep='\n', flush=True)
 
     for line in sys.stdin:

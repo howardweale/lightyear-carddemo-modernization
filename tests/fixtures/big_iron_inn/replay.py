@@ -40,7 +40,9 @@ def show(want, fields, layouts, store, fault):
             values['CI-ROOM'] = ''
         for name, value in values.items():
             row, col, length, edited = judge.place(fields, name)
-            put(row, col, '?' if fault == 'field' else value if fault == 'unaligned' else judge.exact(value, length, edited))
+            if fault != 'unaligned':
+                value = judge.exact(value, length, edited)
+            put(row, col, '?' if fault == 'field' else value)
         if 'cursor' in want:
             row, col, _, _ = judge.place(fields, want['cursor'])
             cursor = row, col + (fault == 'cursor')
@@ -69,6 +71,14 @@ def main():
     fault, log = sys.argv[2], Path(sys.argv[3]) if len(sys.argv) > 3 else None
     fields, layouts = judge.load_fields(), judge.load_layouts()
     steps, store, seen, sends, opened = iter(case['steps']), {}, [], [], {}
+
+    def apply(changes):
+        for change in changes:
+            if change['before'] is not None:
+                store[change['file']].remove(change['before'])
+            if change['after'] is not None:
+                store[change['file']].append(change['after'])
+
     sys.stdout.reconfigure(newline='\n')
     step = next(steps)
     for line in sys.stdin:
@@ -93,12 +103,15 @@ def main():
             session, spot = rest[0], tuple(map(int, rest.split(' ')[1:3]))
             closed = spot in [judge.place(fields, name)[:2] for name in step.get('locked', [])]
             if session in opened:
-                closed = spot not in [judge.place(fields, name)[:2] for name in opened[session]]
+                closed = spot not in opened[session]
                 if closed:
                     seen[-1] = f'PROBE {rest}'
+            if fault == 'early-write' and not closed:
+                apply(step['expect'].pop('changes', []))
             print('LOCKED' if (closed and fault != 'unlocked') or fault == 'locked' else 'OK', flush=True)
         elif word == 'START':
-            opened.pop(rest, None)
+            if judge.names_open_fields(case):
+                opened[rest] = [(16, 29)]
             show({'screen': 'BI00A', 'message': '', 'cursor': 'MENU-SEL'}, fields, layouts, store, '')
         elif word in ('KEY', 'WAIT'):
             if fault == 'crash':
@@ -117,17 +130,16 @@ def main():
             want = sends.pop(0)
             if fault == 'stuck' and want.get('busy'):
                 sends = [want]
-            for change in want.get('changes', []):
-                if fault != 'lost-change':
-                    if change['before'] is not None:
-                        store[change['file']].remove(change['before'])
-                    if change['after'] is not None:
-                        store[change['file']].append(change['after'])
+            if fault != 'lost-change':
+                apply(want.get('changes', []))
             if fault == 'silent-write' and rest.endswith(' F10'):
                 store['ROM'][2] = store['ROM'][2][:-1] + '9'
             show(want, fields, layouts, store, fault)
             if 'open' in want:
-                opened[rest[0]] = [*want['open'], *(['RS-DEPOSIT'] if fault == 'unlocked-deposit' else [])]
+                opened[rest[0]] = [judge.place(fields, name)[:2] for name in want['open']]
+                opened[rest[0]] += {'unlocked-deposit': [(12, 21)], 'unlocked-message': [(23, 2)]}.get(fault, [])
+                if fault == 'locked-room' and want['open'] == ['CI-RESNO', 'CI-ROOM']:
+                    opened[rest[0]].pop()
         if log:
             log.write_text('\n'.join(seen), 'ascii')
     if fault == 'last-words':

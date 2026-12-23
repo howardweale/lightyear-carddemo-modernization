@@ -39,17 +39,25 @@ compare "$reports/planted.json" --left none --right data --walks 20 -- -v "$root
 for name in "$left" "$right"; do
   compare "$reports/self-$name.json" --left "$disk/$name" --right "$disk/$name" --walks 20 -- "${java[@]}"
 done
-python -I - "$reports" "$left" "$right" <<'PY' | tee -a "$summary"
+python -I - "$reports" "$stage" "$left" "$right" <<'PY' | tee -a "$summary"
 import json, sys
-folder, left, right = sys.argv[1:]
+folder, stage, left, right = sys.argv[1:]
 planted, first, second = (json.load(open(f'{folder}/{name}.json', encoding='utf-8'))
                           for name in ('planted', f'self-{left}', f'self-{right}'))
-if {row['signature'][5:] for row in planted['findings']} != {' F10: data in ROM'}:
+faults = {row['signature'] for row in planted['findings']}
+# In stage 2 the fault must also be found on a screen that stage 1 does not have.
+only_check_in = faults == {'BI04A F10: data in ROM'}
+if {fault[5:] for fault in faults} != {' F10: data in ROM'} or only_check_in != (stage == '1'):
     sys.exit(f'Harness failure: the planted fault gave {planted["findings"]}')
+print(f'Left is {left}, right is {right}. A planted fault was found.')
 for name, report in ((left, first), (right, second)):
-    if report['findings']:
+    # A program that breaks the protocol both times agrees with itself. That is its own fault, not the harness's.
+    broke = [row for row in report['findings'] if ': both programs broke the protocol: ' in row['signature']]
+    if broke != report['findings']:
         sys.exit(f'Harness failure: {name} differs from itself: {report["findings"]}')
-print(f'Left is {left}, right is {right}. A planted fault was found, and each agreed with itself.')
+    print(f'{name} agreed with itself in {report["walks"]} walks.')
+    for row in broke:
+        print(f'- {name}, both times: {row["signature"]} ({row["times"]} times)')
 PY
 
 compare "$reports/compared.json" --left "$disk/$left" --right "$disk/$right" --walks "$walks" -- "${java[@]}"

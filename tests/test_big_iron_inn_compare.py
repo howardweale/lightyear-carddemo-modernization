@@ -192,10 +192,38 @@ class BigIronInnCompareTest(unittest.TestCase):
     def test_what_was_checked_is_mostly_confirmed_as_it_stands(self):
         fills = self.fill(random.Random(5), 'BI02A', 'BI213I Booking checked. Press F10 to confirm it.')
         self.assertGreater(sum(not typed and keys['F10'] == 88 for typed, keys in fills), 1900)
-        fills = self.fill(random.Random(5), 'BI05A', 'BI506I Enter the payment and press F10.',
-                          [('FO-BALANCE', '1,240.00')])
-        paid = sum(typed.get('FO-PAYAMT') == '1240.00' and keys['F10'] == 88 for typed, keys in fills)
-        self.assertGreater(paid, 1800)
+        # The amount due includes nights that the balance on the screen does not show yet.
+        for told, due in (('BI506I Adds 3 nights; due -19.97. Enter the payment and press F10.', '-19.97'),
+                          ('BI508E The payment must equal the balance due of 1,240.00.', '1240.00')):
+            fills = self.fill(random.Random(5), 'BI05A', told, [('FO-BALANCE', '-150.00')])
+            self.assertGreater(sum(typed.get('FO-PAYAMT') == due and keys['F10'] == 88 for typed, keys in fills), 1800)
+
+    def test_stage_2_adds_a_free_room_type_and_a_long_folio(self):
+        plain, seen = judge.make_seed([]), set()
+        for number in range(200):
+            given = forms.more_data(random.Random(number), plain)
+            store = judge.make_seed(given)
+            seen.add(tuple(sorted({change['file'] for change in given})))
+            for code, rows in plain.items():
+                self.assertEqual({len(row) for row in rows}, {len(row) for row in store[code]})
+            self.assertEqual(len({row[:10] for row in store['FOL']}), len(store['FOL']))
+            self.assertFalse([row for row in store['ROM'] + store['RSV'] if 'DLX' in row])
+            following = {row[:7]: int(row[75:78]) for row in store['RSV']}
+            for row in set(store['FOL']) - set(plain['FOL']):
+                self.assertLess(int(row[7:10]), following[row[:7]])
+                datetime.date.fromisoformat(row[10:18])
+                self.assertEqual(8 * int(row[53:60] + row[61:63]), 100 * int(row[64:71] + row[72:74]))
+        self.assertEqual({(), ('RTY',), ('FOL', 'RSV'), ('FOL', 'RSV', 'RTY')}, seen)
+
+    def test_terminals_of_stage_2_often_do_the_same_at_once(self):
+        frame = judge.Frame([' BI02A'.ljust(80), *[' ' * 80] * 23], (1, 1), 'READY')
+        for stage, least, most in ((1, 0, 3), (2, 60, 140)):
+            walk, repeated, before = compare.Walk(1, 7, KEYS, judge.load_fields(), stage), 0, None
+            for number in range(300):
+                chosen = walk.choose('AB'[number % 2], frame)
+                repeated += chosen[0] != [] and chosen == before
+                before = chosen
+            self.assertTrue(least <= repeated <= most, repeated)
 
 
 if __name__ == '__main__':

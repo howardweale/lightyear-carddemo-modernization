@@ -222,8 +222,10 @@ class Walk:
         self.number, self.keys, self.fields, self.stage = number, keys, fields, stage
         self.rng = random.Random(f'{seed}/{number}')
         self.given = variant(self.rng)
+        if stage == 2:
+            self.given += forms.more_data(self.rng, judge.make_seed(self.given))
         self.store = judge.make_seed(self.given)
-        self.found, self.seen = [], Counter()
+        self.found, self.seen, self.last = [], Counter(), ()
         self.free, self.spare, self.open = list('ABC'), list('DEFGHIJKLMNOPQRSTUVWXYZ'), {}
 
     def record(self, pair, signature, shown):
@@ -257,6 +259,19 @@ class Walk:
         self.store = answers[0]
         return True
 
+    def choose(self, session, before):
+        """Choose what to type and the key. In stage 2 a terminal often repeats what another one just did.
+
+        That brings both to the same record, where the second one comes too late.
+        """
+        screen, last = before.text(1, 2, 5), self.last
+        if self.stage == 2 and last and last[0] != session and last[1] == screen and self.rng.random() < 0.4:
+            typed, key = last[2:]
+        else:
+            typed, key = move(self.rng, before, self.store, self.fields, self.stage)
+        self.last = session, screen, typed, key
+        return typed, key
+
     def step(self, pair):
         """Open a terminal, or type and press a key on one. Return whether the walk can go on."""
         if not self.open or self.free and self.rng.random() < 0.08:
@@ -267,7 +282,7 @@ class Walk:
             before = self.open.pop(session)
             # A task that is still running takes no input, only the request to run on.
             waiting = before.state == 'BUSY'
-            typed, key = ([], 'WAIT') if waiting else move(self.rng, before, self.store, self.fields, self.stage)
+            typed, key = ([], 'WAIT') if waiting else self.choose(session, before)
             context = f'{before.text(1, 2, 5)} {key}'
             for row, col, text in typed:
                 answers = pair.type(f'TYPE {session} {row} {col} {text}')

@@ -16,6 +16,26 @@ def damage(rng, text, length):
         text.lstrip('0'), text[:1] + ' ' + text[1:], text.replace('-', '/'), text[::-1]))[:length]
 
 
+def more_data(rng, store):
+    """Return changes to the starting data that reach what the author's data does not."""
+    given = []
+    if rng.random() < 0.4:
+        # Every room type of the author is in use, so none of them can be deleted.
+        given.append({'file': 'RTY', 'before': None, 'after': f'DLX{"Deluxe room":30}12+00150.00'})
+    if rng.random() < 0.4:
+        # A folio of more than one page, each line with its 8 percent tax.
+        stay = rng.choice([row for row in store['RSV'] if row[33] == 'I'])
+        first, count = int(stay[75:78]), rng.randint(5, 16)
+        for number in range(first, first + count):
+            quarters = rng.randint(1, 400)
+            line = f'{stay[:7]}{number:03}{stay[67:75]}FOOD{"Restaurant":30}'
+            for cents in (quarters * 25, quarters * 2):
+                line += f'+{cents // 100:07}.{cents % 100:02}'
+            given.append({'file': 'FOL', 'before': None, 'after': line})
+        given.append({'file': 'RSV', 'before': stay, 'after': f'{stay[:75]}{first + count:03}{stay[78:]}'})
+    return given
+
+
 def business_date(store):
     return datetime.date.fromisoformat(store['CTL'][0][:8])
 
@@ -141,6 +161,12 @@ def check_in(rng, screen, store, _fields):
     return typed
 
 
+def amount_due(screen):
+    """Return the payment the message asks for. It includes nights the balance does not show yet."""
+    found = re.search(r'\bdue (?:of )?(-?[\d,]*\.\d\d)', screen.rows[22])
+    return found[1].replace(',', '') if found else ''
+
+
 def folio(rng, screen, store, fields):
     plan, typed = rng.random(), {}
     if rng.random() < 0.45:
@@ -152,9 +178,8 @@ def folio(rng, screen, store, fields):
             typed['FO-PTEXT'] = rng.choice(('Room service', 'pool bar', '  indented', 'A_B', '_', 'x' * 30))
     elif plan < 0.8:
         typed['FO-PAYMETH'] = rng.choice(('CA', 'CC', 'CC', 'CA', 'cc', 'XX', 'C', ''))
-        due = shown(screen, fields, 'FO-BALANCE').replace(',', '')
-        told = [word.strip('.,;') for word in screen.rows[22].split() if word.strip('.,;').replace('.', '').isdigit()]
-        typed['FO-PAYAMT'] = rng.choice((due, due, *told[-1:] * 4, amount(rng), ''))
+        due = amount_due(screen) or shown(screen, fields, 'FO-BALANCE').replace(',', '')
+        typed['FO-PAYAMT'] = rng.choice((due, due, due, amount(rng), ''))
     return typed
 
 
@@ -224,17 +249,16 @@ SCREENS = {
 }
 
 
-def confirm(rng, screen, _store, fields):
+def confirm(rng, screen, _store, _fields):
     """Leave alone what was checked, but pay before a check-out."""
-    if screen.text(1, 2, 5) != 'BI05A' or 'payment' not in screen.rows[22]:
-        return {}
-    return {'FO-PAYMETH': rng.choice(('CA', 'CC')), 'FO-PAYAMT': shown(screen, fields, 'FO-BALANCE').replace(',', '')}
+    due = amount_due(screen)
+    return {'FO-PAYMETH': rng.choice(('CA', 'CC')), 'FO-PAYAMT': due} if due else {}
 
 
 def fill(rng, screen, store, fields):
     """Return what to type, by field name, and the usual keys of the screen."""
     form, keys = SCREENS.get(screen.text(1, 2, 5), (lambda *_: {}, {'ENTER': 1, 'other': 1}))
-    if re.search('press F10', screen.rows[22], re.IGNORECASE) and rng.random() < 0.7:
+    if re.search('press F10|balance due of', screen.rows[22], re.IGNORECASE) and rng.random() < 0.7:
         form, keys = confirm, {'F10': 88, 'F12': 7, 'ENTER': 5}
     typed = form(rng, screen, store, fields)
     for name, text in typed.items():

@@ -47,6 +47,7 @@ jobs:
           - {stage: 1, right: gpt-6.3-astra, walks: 600}
           - {stage: 2, right: gpt-6.3-astra, walks: 1000}
           - {stage: 2, right: gpt-6.3-astra-diagnostic, walks: 1000}
+          - {stage: 3, right: gpt-6.3-astra, walks: 1000}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

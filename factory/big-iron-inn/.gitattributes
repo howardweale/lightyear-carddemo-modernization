@@ -1,3 +1,4 @@
 # Submissions are kept exactly as their authors wrote them.
 candidates/** -text -whitespace
 candidates-stage-2/** -text -whitespace
+candidates-stage-3/** -text -whitespace

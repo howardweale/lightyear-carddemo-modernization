@@ -1,6 +1,6 @@
 # Big Iron Inn pilot
 
-A blind translation of a CICS application with batch jobs, checked screen by screen and file by file. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. In run 51415039635 on `af527948` they gave the same 36,000 screens for 600 random key sequences. Stage 3 has its contract, cases and checks, but no attempt: not yet translated.
+A blind translation of a CICS application with batch jobs, checked screen by screen and file by file. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. In run 51415039635 on `af527948` they gave the same 36,000 screens for 600 random key sequences. Two first attempts at stage 3 are written. Not yet compiled or judged.
 
 First attempts at stage 2, judged in run 51435353469 on `89ad14ba`:
 
@@ -31,7 +31,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 - `compare_candidates.sh`: sends two submissions the same random key sequences and lists where they differ. It first checks that it finds a planted fault and that each submission agrees with itself.
 - `diagnostics/`: a patch that adds that one letter. CI judges and compares a patched copy, `gpt-6.3-astra-diagnostic`, to see whether the letter explains all failures. It does, as told above.
 - `containers.sh`: the closed containers both scripts use.
-- `candidates/` and `candidates-stage-2/`: each first attempt exactly as written, with a record of its run. The transcripts are kept outside the repository.
+- `candidates/`, `candidates-stage-2/` and `candidates-stage-3/`: each first attempt exactly as written, with a record of its run. `claude-opus-5-6` had file tools only, while `gpt-6.3-astra` could also run commands, so the attempts are not a contest between models. The transcripts are kept outside the repository.
 - `tools/big_iron_inn_pack.py`: builds the translator's folder from checksummed files. It leaves out the scenarios and seed data, and one source comment that names an untested screen.
 - `tools/big_iron_inn_judge.py`: drives a candidate and compares screens, cursor, protection and data changes. For a job it compares the return code, every record of the files the job wrote, and the data before and after. After ten cases in which the program ran out of time it runs no more, and says so for each of the rest.
 - `tools/big_iron_inn_compare.py`: chooses the random keys, typed text and starting data, and compares every screen, `LOCKED` answer and dump, and the cursor of every screen that takes input. `--seed` and `--walk` repeat one sequence. For stage 2, `tools/big_iron_inn_forms.py` fills in whole forms, so that many bookings, postings and changes get past the checks. For stage 3, `tools/big_iron_inn_jobs.py` adds batch jobs between the keys, some with bad parameters or damaged seed files, and one walk in five starts with an application that was never loaded.

@@ -1,20 +1,20 @@
 # Big Iron Inn pilot
 
-A blind translation of an online CICS application, checked screen by screen. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. Not yet compared with each other. Stage 2 has its contract and cases, and no submissions yet. Stage 3 is planned.
+A blind translation of an online CICS application, checked screen by screen. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. In run 51415039635 on `af527948` they gave the same 36,000 screens for 600 random key sequences. Stage 2 has its contract and cases, and no submissions yet. Stage 3 is planned.
 
 Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciotta, MIT licensed, vendored unchanged from `HiNoLuGi/big-iron-inn` at `aabbd098231cecf900001ca153c00b6776527043`. The pilot uses the COBOL, CICS and VSAM variant.
 
 ## Stages
 
 1. Main menu and check-in: 5 published scenarios and 13 source-derived cases.
-2. All nine online programs, including the housekeeping sweep that updates its screen by itself: 43 published scenarios and 64 source-derived cases, besides those of stage 1.
+2. All nine online programs, including the housekeeping sweep that updates its screen by itself: 43 published scenarios and 80 source-derived cases, besides those of stage 1.
 3. Batch jobs and the full demo story.
 
 ## Files
 
 - `CONTRACT.md` and `CONTRACT-STAGE-2.md`: what the translator must deliver in each stage, and the terminal protocol.
-- `stage-1.json` and `stage-2/`: the cases, for stage 2 in one file per function. Source-derived ones name the COBOL paragraphs they were read from.
-- `fields.json`: screen positions, derived from the upstream functional specification.
+- `stage-1.json` and `stage-2/`: the cases, for stage 2 in one file per function. Source-derived ones name the COBOL paragraphs they were read from. In stage 2, `completes` adds what the author left out of each published step, so every screen is checked in full.
+- `fields.json`: screen positions, derived from the upstream functional specification, and which fields hold edited numbers.
 - `judge_candidates.sh`: compiles and judges submissions under `candidates/` in closed containers. It first checks its own containers with a program that looks for gaps, one that never answers, and replayed right answers.
 - `compare_candidates.sh`: sends two submissions the same random key sequences and lists where they differ. It first checks that it finds a planted fault and that each submission agrees with itself.
 - `containers.sh`: the closed containers both scripts use.
@@ -27,8 +27,9 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 
 - The author states that no variant has run on z/OS, so a pass does not show equivalence to CICS.
 - The published scenario AS-002 is not used. It expects the menu to stay on screen at session end, but the COBOL erases it. Case SD-01 follows the COBOL.
-- The author wrote the number of nights without the leading space the COBOL shows on two screens. The case files name those fields as `right-justified`, and the judge pads the author's value.
-- Source-derived cases come from the judge's author reading the COBOL. A reviewer derived them again and agreed. Results are reported separately from the published ones.
+- The author wrote numbers without the leading spaces the COBOL shows. The judge adds them, so a number in the wrong column fails.
+- In stage 2 the judge types into every locked field of every screen. An input field that is wrongly locked is noticed only where a case types into it.
+- Source-derived cases come from the judge's author reading the COBOL. For stage 1 a reviewer derived them again and agreed. Results are reported separately from the published ones, but a published stage 2 scenario can also fail on a result its author did not write down.
 - Not observed: attributes other than protection, colours, change counters, audit records, lock waits, technical errors, and a list of more than 19 free rooms.
 - The application is public. A run counts as blind only if the translator's access was closed and its transcript was checked.
 - Agreement between two submissions does not show that either is right. A difference shows only that one is wrong or the source is unclear, so each is checked against the source by hand.

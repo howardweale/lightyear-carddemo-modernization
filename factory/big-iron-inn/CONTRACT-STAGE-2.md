@@ -12,7 +12,7 @@ Work only from this folder. Do not search the web or read other folders. The app
 - Translate what they call: the pricing routine `BIVR01`, the edit services `BIVR02`, and from `BIVE00` the technical error screen.
 - Load and dump all seven files. Take only the record conversion from `BIVB01` and `BIVB05`, not the job logs or load checks. Input files are always valid, and CICS always has them open for update.
 - Leave out the other batch programs, the jobs and the audit writer `BIVS00`.
-- Keep change counters, locking, rollback and the audit record of each update in memory. A counter can be seen only when two terminals change the same record. Describe your design in `NOTES.md`.
+- Keep change counters, locking, rollback and the audit record of each update in memory. A counter shows only when another terminal changes a record between an Enter and its F10. Describe your design in `NOTES.md`.
 
 ## Deliverable
 
@@ -41,7 +41,7 @@ Requests arrive on standard input and answers go to standard output, one ASCII l
 - `session` is one capital letter. Use it as the terminal ID. Requests are always well formed.
 - Everything after `OPEN ` or `DUMP ` is the folder. It may contain spaces.
 - Requests run one at a time, but several terminals can be open. They share the files, and each keeps its own context area.
-- A temporary storage queue is kept until a program deletes it, even after its terminal is gone.
+- A temporary storage queue is kept until a program deletes it, even after its terminal is gone. Programs that use the same queue name share the queue.
 
 ### Typing
 
@@ -82,6 +82,6 @@ The task stops directly after each send except its last:
 
 - ASCII, fixed-length records, each ending with a line feed, in ascending key order.
 - Keep all spaces inside a record, including trailing ones.
-- Signed amounts are a sign, seven digits, a point and two digits. Signed rates have five digits before the point. Unsigned rates have two and no sign. A zero always has a plus sign.
+- Signed amounts are a sign, seven digits, a point and two digits. Signed rates have five digits before the point. Unsigned rates have two and no sign. A signed zero always has a plus sign.
 - Change counters and audit records are not in any file.
 - A browse started with a key of HIGH-VALUES stands after the last record, ready to read backward.

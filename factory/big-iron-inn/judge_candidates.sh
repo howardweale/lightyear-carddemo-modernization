@@ -45,7 +45,7 @@ print('Checked in containers: no repository at its path, no network but loopback
 PY
 
 run_stage() { # folder under factory/big-iron-inn, the stages whose cases it must pass
-  local folder name classes stage submissions="$1"
+  local folder name classes stage report submissions="$1"
   shift
   for folder in "$root/factory/big-iron-inn/$submissions"/*/; do
     name="$(basename "$folder")"
@@ -60,8 +60,9 @@ run_stage() { # folder under factory/big-iron-inn, the stages whose cases it mus
       continue
     fi
     for stage in "$@"; do
-      judge "$reports/$name-$stage.json" --stage "$stage" -- -v "$classes:/app:ro" "$image" "${start[@]}" java -cp /app inn.Main
-      python -I - "$submissions/$name, stage $stage cases" "$reports/$name-$stage.json" <<'PY' | tee -a "$summary"
+      report="$reports/$submissions-$name-$stage.json"
+      judge "$report" --stage "$stage" -- -v "$classes:/app:ro" "$image" "${start[@]}" java -cp /app inn.Main
+      python -I - "$submissions/$name, stage $stage cases" "$report" <<'PY' | tee -a "$summary"
 import json, sys
 report = json.load(open(sys.argv[2], encoding='utf-8'))
 print(f'{sys.argv[1]}: {report["counts"]}')

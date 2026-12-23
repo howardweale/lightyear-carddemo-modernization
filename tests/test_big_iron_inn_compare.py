@@ -38,7 +38,8 @@ class BigIronInnCompareTest(unittest.TestCase):
         for fault, wanted in {
             'screen': {'BI04A ENTER, BI402E: row 10', 'BI00A ENTER, BI402E: row 10'},
             'cursor': {'BI00A ENTER, no message: cursor'},
-            'ended': {'BI00A F3, BI003I: session'},
+            'ended': {'BI00A F3, BI003I: state'},
+            'busy': {'BI04A F10, BI410I: state'},
             'data': {'BI04A F10: data in ROM'},
             'crash': {f'BI04A F10: {broke} early'},
             'bad-exit': {f'close input: {broke} with status 3'},
@@ -48,6 +49,15 @@ class BigIronInnCompareTest(unittest.TestCase):
         }.items():
             with self.subTest(fault):
                 self.assertEqual(wanted, self.signatures('none', fault))
+
+    def test_a_task_that_runs_on_gets_only_a_wait(self):
+        walks, report = self.compare('busy', 'busy')
+        self.assertEqual([], report['findings'])
+        self.assertGreater(report['agreed']['BI04A WAIT: BI409I'], 20)
+        # At most the last key of a walk leaves a terminal waiting.
+        waits, busy = (report['agreed'][name] for name in ('BI04A WAIT: BI409I', 'BI04A F10: BI410I'))
+        self.assertLessEqual(0, busy - waits)
+        self.assertLessEqual(busy - waits, 3 * len(walks))
 
     def test_a_silent_program_and_two_broken_ones_are_findings(self):
         self.assertEqual({'BI04A F10: left broke the protocol: no complete answer in time'},
@@ -123,7 +133,7 @@ class BigIronInnCompareTest(unittest.TestCase):
         for screen in ('BI00A', 'BI04A') * 10_000:
             rows = [' ' * 80 for _ in range(24)]
             rows[0], rows[14] = f' {screen}'.ljust(80), ' 101 103 105'.ljust(80)
-            typed, key = compare.move(rng, judge.Frame(rows, (1, 1), False), store, fields)
+            typed, key = compare.move(rng, judge.Frame(rows, (1, 1), 'READY'), store, fields)
             self.assertIn(key, ['ENTER', *compare.FUNCTION_KEYS, *compare.OTHER_KEYS])
             for row, col, text in typed:
                 self.assertTrue(text.isascii() and text.isprintable())

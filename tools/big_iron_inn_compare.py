@@ -197,9 +197,9 @@ def screen_differences(left, right):
         if rows[0] != rows[1]:
             parts.append(f'row {number}')
             shown.append({'where': f'row {number}', 'left': rows[0].rstrip(), 'right': rows[1].rstrip()})
-    # Any cursor position is accepted on the last screen of a session.
-    values = [('session', *('ENDED' if side.ended else 'READY' for side in (left, right)))]
-    if not (left.ended and right.ended):
+    # Any cursor position is accepted while a task runs on and on the last screen of a session.
+    values = [('state', left.state, right.state)]
+    if left.state == right.state == 'READY':
         values.append(('cursor', left.cursor, right.cursor))
     for where, *sides in values:
         if sides[0] != sides[1]:
@@ -263,7 +263,9 @@ class Walk:
         else:
             session = self.rng.choice(sorted(self.open))
             before = self.open.pop(session)
-            typed, key = move(self.rng, before, self.store, self.fields)
+            # A task that is still running takes no input, only the request to run on.
+            waiting = before.state == 'BUSY'
+            typed, key = ([], 'WAIT') if waiting else move(self.rng, before, self.store, self.fields)
             context = f'{before.text(1, 2, 5)} {key}'
             for row, col, text in typed:
                 answers = pair.type(f'TYPE {session} {row} {col} {text}')
@@ -275,7 +277,7 @@ class Walk:
                                 [{'where': 'answer', 'left': answers[0], 'right': answers[1]}])
                     return self.leave(pair, typing)
                 self.seen[f'typed: {answers[0]}'] += 1
-            answers = pair.screen(f'KEY {session} {key}')
+            answers = pair.screen(f'WAIT {session}' if waiting else f'KEY {session} {key}')
         if not self.agreed(pair, answers, context):
             return False
         parts, shown = screen_differences(*answers)

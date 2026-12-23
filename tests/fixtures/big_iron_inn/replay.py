@@ -28,7 +28,7 @@ def show(want, fields, layouts, store, fault):
         layout, day = layouts[screen], store['CTL'][0][:8]
         for row, col, text in layout['fixed']:
             put(row, col, text)
-        row, col, _ = layout['named']['HDDATE']
+        row, col, _ = next(layout['named'][name] for name in judge.DATES if name in layout['named'])
         put(row, col, '2027-01-01' if fault == 'wrong-date' else f'{day[:4]}-{day[4:6]}-{day[6:]}')
         put(23, 3 if fault == 'shifted-message' else 2, want.get('message', want.get('ended', '')))
         values = dict(want.get('fields', {}))
@@ -39,7 +39,8 @@ def show(want, fields, layouts, store, fault):
         if fault == 'lost-room' and want['message'].startswith('BI004E'):
             values['CI-ROOM'] = ''
         for name, value in values.items():
-            put(*judge.place(fields, name)[:2], '?' if fault == 'field' else value)
+            row, col, length, edited = judge.place(fields, name)
+            put(row, col, '?' if fault == 'field' else value if fault == 'unaligned' else judge.exact(value, length, edited))
         if 'cursor' in want:
             row, col, _, _ = judge.place(fields, want['cursor'])
             cursor = row, col + (fault == 'cursor')
@@ -67,7 +68,7 @@ def main():
     case = next(case for stage in (1, 2) for case in judge.load_stage(stage) if case['id'] == sys.argv[1])
     fault, log = sys.argv[2], Path(sys.argv[3]) if len(sys.argv) > 3 else None
     fields, layouts = judge.load_fields(), judge.load_layouts()
-    steps, store, seen, sends = iter(case['steps']), {}, [], []
+    steps, store, seen, sends, opened = iter(case['steps']), {}, [], [], {}
     sys.stdout.reconfigure(newline='\n')
     step = next(steps)
     for line in sys.stdin:
@@ -89,10 +90,15 @@ def main():
             if fault == 'no-line-feed':
                 return
         elif word == 'TYPE':
-            spot = tuple(map(int, rest.split(' ')[1:3]))
+            session, spot = rest[0], tuple(map(int, rest.split(' ')[1:3]))
             closed = spot in [judge.place(fields, name)[:2] for name in step.get('locked', [])]
+            if session in opened:
+                closed = spot not in [judge.place(fields, name)[:2] for name in opened[session]]
+                if closed:
+                    seen[-1] = f'PROBE {rest}'
             print('LOCKED' if (closed and fault != 'unlocked') or fault == 'locked' else 'OK', flush=True)
         elif word == 'START':
+            opened.pop(rest, None)
             show({'screen': 'BI00A', 'message': '', 'cursor': 'MENU-SEL'}, fields, layouts, store, '')
         elif word in ('KEY', 'WAIT'):
             if fault == 'crash':
@@ -102,13 +108,10 @@ def main():
             if not sends:
                 want = step['expect']
                 sends = [{**part, 'screen': want['screen'], 'busy': True} for part in want.get('progress', [])]
-                if sends:
-                    # A sweep first shows its floors, without a message.
-                    sends.insert(0, {'screen': want['screen'], 'busy': True})
-                    if fault == 'early-commit':
-                        sends[0]['changes'] = sends[1].pop('changes')
-                    if fault == 'lost-floor':
-                        del sends[2]
+                if fault == 'early-commit' and sends:
+                    sends[0]['changes'] = sends[2].pop('changes')
+                if fault == 'lost-send':
+                    del sends[1:2]
                 sends.append(want)
                 step = next(steps, step)
             want = sends.pop(0)
@@ -123,6 +126,8 @@ def main():
             if fault == 'silent-write' and rest.endswith(' F10'):
                 store['ROM'][2] = store['ROM'][2][:-1] + '9'
             show(want, fields, layouts, store, fault)
+            if 'open' in want:
+                opened[rest[0]] = [*want['open'], *(['RS-DEPOSIT'] if fault == 'unlocked-deposit' else [])]
         if log:
             log.write_text('\n'.join(seen), 'ascii')
     if fault == 'last-words':

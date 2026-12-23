@@ -2,6 +2,7 @@
 import datetime
 from pathlib import Path
 import random
+import string
 import sys
 import unittest
 from unittest import mock
@@ -63,15 +64,19 @@ class BigIronInnCompareTest(unittest.TestCase):
 
     def test_a_walk_ends_when_every_terminal_is_retired_and_still_compares_the_data(self):
         for walk in self.compare('none', 'start', walks=2)[0]:
-            self.assertEqual(['START, no message: row 3'] * 26, [row['signature'] for row in walk.found])
-            self.assertEqual(26, len({row['requests'][-1] for row in walk.found}))
-            self.assertGreater(walk.keys, 0)
+            self.assertEqual(['START, no message: row 3'] * 26 + ['START: data in ROM'],
+                             [row['signature'] for row in walk.found])
+            self.assertEqual({*(f'START {letter}' for letter in string.ascii_uppercase), 'DUMP'},
+                             {row['requests'][-1] for row in walk.found})
+            self.assertEqual(KEYS - 26, walk.keys)
 
     def test_empty_or_one_sided_runs_are_refused(self):
-        whole = ['compare', '--left', 'none', '--right', 'none', '--walks', '1', '--keys', '1', '--', 'x', '{side}']
-        for old, new in (('1', '0'), ('1', '-1'), ('{side}', 'none')):
-            with self.subTest(new), mock.patch('sys.argv', [new if part == old else part for part in whole]), \
-                    mock.patch('sys.stderr'), self.assertRaises(SystemExit) as stopped:
+        sides = ['compare', '--left', 'none', '--right', 'none']
+        runs = [[option, value, '--', 'x', '{side}'] for option in ('--walks', '--keys', '--workers', '--timeout')
+                for value in ('0', '-1')]
+        for run in [*runs, ['--', 'x', 'none']]:
+            with self.subTest(run), mock.patch('sys.argv', sides + run), mock.patch('sys.stderr'), \
+                    self.assertRaises(SystemExit) as stopped:
                 compare.main()
             self.assertEqual(2, stopped.exception.code)
 

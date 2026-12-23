@@ -145,6 +145,9 @@ class Pair:
             try:
                 answers.append(act(program, self.folder / side))
             except judge.Failed as error:
+                if shutil.disk_usage(self.folder).free < LOW_DISK:
+                    # All programs share this disk, so nobody can say which one filled it.
+                    raise RuntimeError('the disk for the data is almost full') from error
                 answers.append(f'BROKEN {error}')
         return answers
 
@@ -155,7 +158,9 @@ class Pair:
         def act(program, _):
             program.send(request)
             answer = program.line()
-            return answer if answer in ('OK', 'LOCKED') else f'BROKEN answer {answer[:80]!r}'
+            if answer not in ('OK', 'LOCKED'):
+                raise judge.Failed(f'answer {answer[:80]!r}')
+            return answer
         return self.ask(request, act)
 
     def open(self):
@@ -228,9 +233,6 @@ class Walk:
         left, right = broken(answers)
         if not left and not right:
             return True
-        if shutil.disk_usage(pair.folder).free < LOW_DISK:
-            # All programs share this disk, so nobody can say which one filled it.
-            raise RuntimeError('the disk for the data is almost full')
         who = 'both programs' if left and right else 'left' if left else 'right'
         self.record(pair, f'{context}: {who} broke the protocol: {left or right}',
                     [{'where': 'answer', 'left': left, 'right': right}])
@@ -353,8 +355,8 @@ def main():
     parser.add_argument('--out', type=Path)
     parser.add_argument('command', nargs='+', help='command for either program, after --')
     args = parser.parse_args()
-    if min(args.walks, args.keys, args.workers) < 1:
-        parser.error('walks, keys and workers must be at least 1')
+    if min(args.walks, args.keys, args.workers, args.timeout) < 1:
+        parser.error('walks, keys, workers and timeout must be at least 1')
     if not any('{side}' in part for part in args.command):
         parser.error('the command must use {side}, or both programs would be the same')
     numbers = range(1, args.walks + 1) if args.walk is None else [args.walk]

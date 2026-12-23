@@ -13,7 +13,7 @@ INPUTS = {'BI00A': ['MENU-SEL'], 'BI04A': ['CI-RESNO', 'CI-ROOM']}
 
 
 def main():
-    fault, fields, terminals, store = sys.argv[1], judge.load_fields(), {}, {}
+    fault, fields, terminals, store, starts = sys.argv[1], judge.load_fields(), {}, {}, 0
     sys.stdout.reconfigure(newline='\n')
 
     def show(session, message, last='READY'):
@@ -51,7 +51,9 @@ def main():
                 (Path(rest) / f'{code.lower()}.txt').write_bytes(data)
             print('OK', flush=True)
         elif word == 'START':
-            terminals[rest] = ['BI00A', {}]
+            terminals[rest], starts = ['BI00A', {}], starts + 1
+            if fault == 'start' and starts == 26:
+                store['ROM'][0] = store['ROM'][0][:8] + 'D' + store['ROM'][0][9:]
             show(rest, '')
         elif word == 'TYPE':
             session, row, col, text = rest.split(' ', 3)

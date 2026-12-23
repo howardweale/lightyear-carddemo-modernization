@@ -24,7 +24,7 @@ compare() { # report, comparison options, --, container options, image, command
 for name in "$left" "$right"; do
   source="$root/factory/big-iron-inn/candidates/$name/src"
   mkdir "$disk/$name"
-  if [ "$(realpath "$source")" != "$source" ] || ! compile "$source" "$disk/$name"; then
+  if [ ! -d "$source" ] || [ "$(realpath "$source")" != "$source" ] || ! compile "$source" "$disk/$name"; then
     echo "Harness failure: $name has no real src folder, or does not compile" | tee -a "$summary"
     exit 1
   fi

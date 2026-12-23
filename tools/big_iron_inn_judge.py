@@ -4,7 +4,7 @@ A pass means the translation gives the results the author published or the
 COBOL source implies. It says nothing about z/OS: the original has not run there.
 """
 import argparse
-from collections import Counter
+from collections import Counter, deque
 import json
 import os
 from pathlib import Path
@@ -16,12 +16,13 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 PILOT = ROOT / 'factory/big-iron-inn'
 UPSTREAM = ROOT / 'spec/modernization/big-iron-inn/upstream'
 FILES = ('CTL', 'RTY', 'ROM', 'GST', 'RSV', 'FOL', 'CHG')
-ROWS, COLS, LONGEST_LINE = 24, 80, 400
+ROWS, COLS, LONGEST_LINE, LARGEST_FILE = 24, 80, 400, 100_000
 CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended'}
 LIMIT = ("Compared with the author's published expectations and with checks read from the COBOL "
          'and BMS source. Not compared with a run on CICS or z/OS. Attributes and colours are not checked.')
@@ -45,16 +46,23 @@ class Candidate:
     def __init__(self, command, timeout):
         self.timeout, self.deadline = timeout, 0
         self.lines = queue.Queue(maxsize=1000)
+        self.errors = deque(maxlen=5)
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, encoding='ascii', errors='replace',
+                                        stderr=subprocess.PIPE, encoding='ascii', errors='replace',
                                         start_new_session=True)
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
+        self.error_reader = threading.Thread(target=self._read_errors, daemon=True)
+        self.error_reader.start()
 
     def _read(self):
         while line := self.process.stdout.readline(LONGEST_LINE):
             self.lines.put(line.rstrip('\n'))
         self.lines.put(None)
+
+    def _read_errors(self):
+        while line := self.process.stderr.readline(LONGEST_LINE):
+            self.errors.append(line.strip())
 
     def line(self):
         """Return the next line; the deadline covers the whole answer, not each line."""
@@ -102,8 +110,21 @@ class Candidate:
             raise Failed('the cursor line is missing, malformed or off the screen')
         return int(found[1]), int(found[2])
 
+    def finish(self):
+        """Closing input must end the program, with nothing more to say and exit status 0."""
+        self.deadline = time.monotonic() + self.timeout
+        self.process.stdin.close()
+        try:
+            if (extra := self.lines.get(timeout=self.timeout)) is not None:
+                raise Failed(f'output after the last answer: {extra[:80]!r}')
+            status = self.process.wait(max(1, self.deadline - time.monotonic()))
+        except (queue.Empty, subprocess.TimeoutExpired):
+            raise Failed('the program did not end when its input closed') from None
+        if status:
+            raise Failed(f'the program ended with status {status}')
+
     def close(self):
-        """Closing input ends a well-behaved program; anything left is killed."""
+        """Kill whatever is left and release the pipes."""
         try:
             self.process.stdin.close()
         except OSError:
@@ -126,7 +147,22 @@ class Candidate:
             except queue.Empty:
                 return
         self.reader.join(1)
+        self.error_reader.join(1)
         self.process.stdout.close()
+        if not self.error_reader.is_alive():
+            self.process.stderr.close()
+
+
+def remove_container(name):
+    """Remove exactly this container; killing the Docker client does not stop it."""
+    for _ in range(20):
+        subprocess.run(['docker', 'rm', '--force', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        left = subprocess.run(['docker', 'ps', '--all', '--quiet', '--filter', f'name=^/?{name}$'],
+                              stdout=subprocess.PIPE, check=True).stdout
+        if not left.strip():
+            return
+        time.sleep(0.5)
+    raise RuntimeError('could not remove container ' + name)
 
 
 def read_json(path):
@@ -152,6 +188,9 @@ def load_stage(number=1):
     stage, published = read_json(PILOT / f'stage-{number}.json'), load_published()
     cases = [{**published[name], 'origin': 'published'} for name in stage['published']]
     cases += [{**case, 'origin': 'source-derived'} for case in stage['source-derived']]
+    for want in (step['expect'] for case in cases for step in case['steps']):
+        if 'shown' in want:
+            want['fields'] = {**stage['shown'][want.pop('shown')], **want.get('fields', {})}
     if not cases or len({case['id'] for case in cases}) != len(cases):
         raise ValueError('a stage needs distinct cases')
     return cases
@@ -215,8 +254,10 @@ def read_store(folder):
     store = {}
     for code in FILES:
         path = folder / f'{code.lower()}.txt'
-        if path.is_symlink() or not path.is_file():
+        if folder.is_symlink() or path.is_symlink() or not path.is_file():
             raise Failed(f'DUMP did not write {path.name}')
+        if path.stat().st_size > LARGEST_FILE:
+            raise Failed(f'{path.name} is far larger than its data')
         text = path.read_bytes().decode('ascii', 'replace')
         if text and not text.endswith('\n'):
             raise Failed(f'{path.name} does not end with a line feed')
@@ -263,11 +304,11 @@ def check_layout(frame, layout, date):
 def compare(frame, want, fields, layouts, date):
     """List every difference between a screen and what the case expects of it."""
     if 'ended' in want:
-        shown = ' '.join(row.strip() for row in frame.rows if row.strip())
-        if frame.ended and shown == want['ended']:
+        shown = {n: row.rstrip() for n, row in enumerate(frame.rows, 1) if row.strip()}
+        if frame.ended and shown == {1: ' ' + want['ended']}:
             return []
-        return [f'session end: expected ENDED with only {want["ended"]!r}, '
-                f'got {"ENDED" if frame.ended else "READY"} with {shown[:200]!r}']
+        return [f'session end: expected ENDED with only {want["ended"]!r} at row 1, column 2, '
+                f'got {"ENDED" if frame.ended else "READY"} with {str(shown)[:200]}']
     problems = ['the session ended unexpectedly'] if frame.ended else []
     screen = frame.text(1, 2, 5)
     if screen != want['screen']:
@@ -287,16 +328,16 @@ def compare(frame, want, fields, layouts, date):
     return problems
 
 
-def drive(candidate, case, fields, layouts, work):
-    store = make_seed(case.get('given', []))
+def drive(candidate, case, fields, layouts, work, store):
     date = '-'.join((store['CTL'][0][:4], store['CTL'][0][4:6], store['CTL'][0][6:8]))
-    write_store(work / 'seed', store)
     candidate.expect('OK', f'OPEN {work / "seed"}')
 
     def dump(number):
-        folder = work / f'dump-{number}'
-        folder.mkdir()
-        folder.chmod(0o777)
+        folder = work / 'out' / f'dump-{number}'
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            raise Failed(f'{folder.name} was written before it was asked for') from None
         candidate.expect('OK', f'DUMP {folder}')
         return read_store(folder)
 
@@ -327,6 +368,7 @@ def drive(candidate, case, fields, layouts, work):
             raise Failed(f'step {number}: ' + '; '.join(problems))
         if screens[session].ended:
             del screens[session]
+    candidate.finish()
 
 
 def supported(case):
@@ -336,41 +378,59 @@ def supported(case):
 
 
 def run_case(command, case, fields, layouts, timeout=20):
-    """Run one case in a fresh process; {work} in the command becomes the case's data folder."""
+    """Run one case in a fresh process.
+
+    In the command, {work} becomes the case's folder, with seed/ and out/ inside,
+    and {name} becomes the name of the container the command starts.
+    """
     row = {'id': case['id'], 'origin': case.get('origin', 'published'), 'summary': case['summary'],
            'result': 'not checked', 'note': 'batch and self-continuing steps belong to a later stage'}
     if not supported(case):
         return row
+    name = f'big-iron-inn-{uuid.uuid4().hex}' if '{name}' in command else None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         work = Path(temp).resolve()
         if not str(work).isascii():
             raise ValueError('the temporary folder needs an ASCII path')
-        work.chmod(0o755)
-        candidate = Candidate([part.replace('{work}', str(work)) for part in command], timeout)
+        store = make_seed(case.get('given', []))
+        write_store(work / 'seed', store)
+        (work / 'out').mkdir()
+        candidate = Candidate([name if part == '{name}' else part.replace('{work}', str(work))
+                               for part in command], timeout)
         try:
-            drive(candidate, case, fields, layouts, work)
+            drive(candidate, case, fields, layouts, work, store)
             row.update(result='passed', note='')
         except Failed as error:
             row.update(result='failed', note=str(error))
         finally:
             candidate.close()
-    return row
+            if name:
+                remove_container(name)
+    errors = list(candidate.errors)
+    if name and candidate.process.returncode in (125, 126, 127):
+        # Docker's own statuses: nothing was learned about the translation.
+        raise RuntimeError(f'the container did not run: {errors}')
+    return row if row['result'] == 'passed' or not errors else {**row, 'stderr': errors}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', type=int, default=1)
+    parser.add_argument('--case', help='run only this case')
+    parser.add_argument('--timeout', type=int, default=20, help='seconds allowed per answer')
     parser.add_argument('--out', type=Path)
     parser.add_argument('command', nargs='+', help='candidate command, after --')
     args = parser.parse_args()
     fields, layouts = load_fields(), load_layouts()
-    rows = [run_case(args.command, case, fields, layouts) for case in load_stage(args.stage)]
+    cases = [case for case in load_stage(args.stage) if args.case in (None, case['id'])]
+    rows = [run_case(args.command, case, fields, layouts, args.timeout) for case in cases]
     counts = Counter(f'{row["origin"]} {row["result"]}' for row in rows)
     text = json.dumps({'limit': LIMIT, 'selected': len(rows), 'counts': dict(counts), 'cases': rows}, indent=2) + '\n'
     if args.out:
         args.out.write_text(text, encoding='utf-8')
     print(text)
-    return 0 if all(row['result'] == 'passed' for row in rows) else 1
+    # Status 1 is left to a judge that crashed, which says nothing about the candidate.
+    return 0 if rows and all(row['result'] == 'passed' for row in rows) else 3
 
 
 if __name__ == '__main__':

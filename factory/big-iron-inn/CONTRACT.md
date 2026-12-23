@@ -23,11 +23,11 @@ NOTES.md            assumptions, and anything the source does not settle
 
 - Java 21, standard library only, ASCII source.
 - Compiled with `javac -d out` over every `.java` file, and started with `java -cp out inn.Main`.
-- The program gets no arguments, network or repository. It can write only to the folders named in requests.
+- The program gets no arguments, network or repository. It can write only to folders named in `DUMP` requests.
 
 ## Terminal protocol
 
-Requests arrive on standard input and answers go to standard output, one ASCII line each, ending with a line feed. Flush after every answer. Send diagnostics to standard error only. End when standard input closes.
+Requests arrive on standard input and answers go to standard output, one ASCII line each, ending with a line feed. Flush after every answer. Send diagnostics to standard error only. When standard input closes, end with status 0 and no more output.
 
 | Request | Meaning | Answer |
 |---|---|---|
@@ -45,6 +45,7 @@ Requests arrive on standard input and answers go to standard output, one ASCII l
 
 - `row` and `col` give the first character of a field, counting from 1. A BMS `POS` is the attribute byte, so the first character is one column to its right.
 - The text replaces the whole field and is never longer than it. Positions after the text become nulls. An empty text, which still has the space after `col`, empties the field.
+- A field sent with `FSET` returns its current contents at every key that sends data, typed or not, protected or not.
 - Answer `LOCKED` and change nothing if no unprotected field starts there at that moment. Protection follows the attributes the program last sent, not only the map.
 - Typing changes the terminal only. The program sees it at the next key that sends data. `CLEAR` and `PA1` to `PA3` send none.
 
@@ -62,7 +63,7 @@ READY
 - Show attribute bytes, nulls and unused positions as spaces.
 - A send with `ERASE` starts from an empty display. A send with `DATAONLY` keeps the fixed text, and keeps any field whose symbolic map value is nulls. It overwrites every field that has a value, and spaces are a value.
 - A length of -1 in the symbolic map puts the cursor on the first character of that field.
-- When a task returns without a next transaction, the last line is `ENDED` instead of `READY`. The terminal is then gone, and `START` may open it again. `SEND TEXT` starts its text at row 1, column 2.
+- When a task returns without a next transaction, the last line is `ENDED` instead of `READY`. Any cursor position is then accepted. The terminal is gone, and `START` may open it again. `SEND TEXT` starts its text at row 1, column 2.
 
 ## Files
 

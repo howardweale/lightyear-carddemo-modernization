@@ -15,7 +15,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 - `CONTRACT.md`: what the translator must deliver, and the terminal protocol.
 - `stage-1.json`: the cases. Source-derived ones name the COBOL paragraphs they were read from.
 - `fields.json`: screen positions, derived from the upstream functional specification.
-- `judge_candidates.sh`: compiles and judges submissions under `candidates/` in closed containers.
+- `judge_candidates.sh`: compiles and judges submissions under `candidates/` in closed containers. It first checks its own containers with a program that looks for gaps and one that never answers.
 - `tools/big_iron_inn_pack.py`: builds the translator's folder from checksummed files. It leaves out the scenarios and seed data, and one source comment that names an untested screen.
 - `tools/big_iron_inn_judge.py`: drives a candidate and compares screens, cursor, protection and data changes.
 
@@ -23,7 +23,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 
 - The author states that no variant has run on z/OS, so a pass does not show equivalence to CICS.
 - The published scenario AS-002 is not used. It expects the menu to stay on screen at session end, but the COBOL erases it. Case SD-01 follows the COBOL.
-- Source-derived cases rest on one reading of the COBOL by the judge's author. Results are reported separately from the published ones.
+- Source-derived cases come from the judge's author reading the COBOL. A reviewer derived them again and agreed. Results are reported separately from the published ones.
 - Not observed: attributes other than protection, colours, change counters, audit records, lock waits, technical errors, and a list of more than 19 free rooms.
 - The application is public. A run counts as blind only if the translator's access was closed and its transcript was checked.
 - This is a pilot of the method. It is not a scored comparison and carries no release claim.

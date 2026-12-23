@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from tools import big_iron_inn_judge as judge
 from tools import big_iron_inn_pack as pack
@@ -63,25 +64,64 @@ class BigIronInnJudgeTest(unittest.TestCase):
                 row = self.replay(name)
                 self.assertEqual(('passed', ''), (row['result'], row['note']))
 
-    def test_judge_sends_the_requests_written_out_by_hand(self):
-        idle, audit = '202704150000031000016 00000000', '202704150000031000016R10000000'
-        start = ['DUMP dump-0', 'START A', 'TYPE A 16 29 4', 'KEY A ENTER', 'DUMP dump-1',
-                 'TYPE A 4 21 0000019', 'KEY A ENTER', 'DUMP dump-2']
+    def test_judge_sends_the_requests_and_data_written_out_by_hand(self):
+        menu = 'START A; TYPE A 16 29 4; KEY A ENTER'
+        show = menu + '; TYPE A 4 21 0000019; KEY A ENTER'
         wanted = {
-            'AS-043': ['OPEN seed', 'CTL ' + idle, *start, 'KEY A F10', 'DUMP dump-3'],
-            'AS-045': ['OPEN seed', 'CTL ' + audit, *start, 'KEY A F10', 'DUMP dump-3'],
-            'SD-04': ['OPEN seed', 'CTL ' + idle, *start, 'TYPE A 12 21 105', 'KEY A F10', 'DUMP dump-3',
-                      'KEY A F10', 'DUMP dump-4', 'TYPE A 12 21 1', 'KEY A F10', 'DUMP dump-5'],
-            'SD-08': ['OPEN seed', 'CTL 202704150000032000016 00000000', 'DUMP dump-0', 'START A', 'TYPE A 16 29 4',
-                      'KEY A ENTER', 'DUMP dump-1', 'START B', 'TYPE B 16 29 4', 'KEY B ENTER', 'DUMP dump-2',
-                      'TYPE A 4 21 0000019', 'KEY A ENTER', 'DUMP dump-3', 'TYPE B 4 21 0000031', 'KEY B ENTER',
-                      'DUMP dump-4', 'KEY A F10', 'DUMP dump-5', 'KEY B F10', 'DUMP dump-6'],
+            'AS-040': menu + '; TYPE A 4 21 0000022; KEY A ENTER',
+            'AS-041': show,
+            'AS-042': show + '; TYPE A 12 21 102; KEY A ENTER; TYPE A 12 21 203; KEY A ENTER'
+                             '; TYPE A 12 21 101; KEY A ENTER',
+            'AS-043': show + '; KEY A F10',
+            'AS-045': show + '; KEY A F10',
+            'SD-01': 'START A; KEY A F3; START A; KEY A ENTER',
+            'SD-02': 'START A; TYPE A 16 29 9; KEY A ENTER; KEY A F7; TYPE A 16 29 ; KEY A ENTER',
+            'SD-03': menu + '; TYPE A 12 21 1; TYPE A 4 21 0000019; KEY A ENTER; TYPE A 4 21 1; KEY A F12'
+                            '; TYPE A 4 21 0000022; KEY A ENTER; TYPE A 12 21 1; KEY A F12',
+            'SD-04': show + '; TYPE A 12 21 105; KEY A F10; KEY A F10; TYPE A 12 21 1; KEY A F10',
+            'SD-05': menu + '; KEY A ENTER; TYPE A 4 21 19X; KEY A ENTER; TYPE A 4 21 9999999; KEY A ENTER'
+                            '; TYPE A 4 21 19; KEY A ENTER',
+            'SD-06': menu + '; TYPE A 4 21 0000013; KEY A ENTER',
+            'SD-07': show + '; KEY A F3',
+            'SD-08': menu + '; START B; TYPE B 16 29 4; KEY B ENTER; TYPE A 4 21 0000019; KEY A ENTER'
+                            '; TYPE B 4 21 0000031; KEY B ENTER; KEY A F10; KEY B F10',
+            'SD-09': show,
+            'SD-10': show + '; KEY A CLEAR; KEY A F10',
+            'SD-11': show + '; TYPE A 12 21 999; KEY A ENTER; TYPE A 12 21 205; KEY A ENTER'
+                            '; TYPE A 12 21 ; KEY A ENTER',
         }
+        usual = ['CTL 202704150000031000016 00000000', 'ROM 103STD1SC0000000', 'ROM 105STD1SC0000000',
+                 'ROM 201STD2SC0000000']
+        data = {
+            'AS-045': ['CTL 202704150000031000016R10000000', *usual[1:]],
+            'SD-08': ['CTL 202704150000032000016 00000000', *usual[1:],
+                      'RSV 0000031000007STD20270415202704161B000+00089.5000+0000000.000000000020270415001N'],
+            'SD-09': [usual[0], 'ROM 103STD1SD0000000', 'ROM 105STD1SD0000000', 'ROM 201STD2SD0000000'],
+        }
+        self.assertEqual(CASES, list(wanted))
         for name, requests in wanted.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as temp:
                 log = Path(temp) / 'requests'
                 self.assertEqual('passed', self.replay(name, log=log)['result'])
-                self.assertEqual(requests, log.read_text('ascii').split('\n'))
+                lines = log.read_text('ascii').split('\n')
+                seed = [line[5:] for line in lines if line.startswith('SEED ')]
+                sent = [line for line in lines if not line.startswith('SEED ')]
+                self.assertEqual([], [row for row in data.get(name, usual) if row not in seed])
+                self.assertEqual((20, 31 if name == 'SD-08' else 30),
+                                 tuple(sum(row.startswith(code) for row in seed) for code in ('ROM ', 'RSV ')))
+                self.assertEqual(requests.split('; '), [line for line in sent[1:] if not line.startswith('DUMP ')])
+                self.assertEqual('OPEN seed', sent[0])
+                before_dumps = [sent[n - 1].split(' ')[0] for n, line in enumerate(sent) if line.startswith('DUMP ')]
+                self.assertEqual(['OPEN'] + ['KEY'] * requests.count('KEY '), before_dumps)
+
+    def test_every_check_in_screen_is_checked_in_full(self):
+        every = {'CI-' + name for name in ('RESNO', 'GNAME', 'TYPE', 'TDESC', 'ARRIVAL', 'DEPART', 'GUESTS', 'NIGHTS',
+                                           'STATUS', 'ROOM', 'FREE')}
+        steps = [step['expect'] for case in self.cases.values() if case['origin'] == 'source-derived'
+                 for step in case['steps'] if step['expect'].get('screen') == 'BI04A']
+        self.assertEqual(36, len(steps))
+        for want in steps:
+            self.assertEqual((every, True, True), (set(want['fields']), 'message' in want, 'cursor' in want))
 
     def test_each_fault_is_caught_for_its_own_reason(self):
         faults = {
@@ -99,6 +139,13 @@ class BigIronInnJudgeTest(unittest.TestCase):
             'locked': ('AS-041', "TYPE was answered with 'LOCKED'"),
             'unlocked': ('SD-03', "TYPE was answered with 'OK', not 'LOCKED'"),
             'kept-menu': ('SD-01', 'session end: expected ENDED'),
+            'farewell-moved': ('SD-01', 'session end: expected ENDED'),
+            'farewell-split': ('SD-01', 'session end: expected ENDED'),
+            'stale-guest': ('SD-03', "step 4: CI-GNAME: expected 'Okonkwo-Reyes, Damaris'"),
+            'lost-details': ('SD-10', "step 4: CI-GNAME: expected 'Kowalczyk, Agata', got ''"),
+            'huge-dump': ('AS-041', 'ctl.txt is far larger than its data'),
+            'last-words': ('AS-041', "output after the last answer: 'BYE'"),
+            'bad-exit': ('AS-041', 'the program ended with status 3'),
             'ended-early': ('AS-041', 'the session ended unexpectedly'),
             'short-row': ('AS-041', 'not an 80-column screen row'),
             'extra-screen': ('AS-041', "DUMP was answered with 'SCREEN'"),
@@ -111,10 +158,20 @@ class BigIronInnJudgeTest(unittest.TestCase):
                 self.assertIn(reason, row['note'])
 
     def test_silent_and_dripping_programs_run_out_of_time(self):
-        for fault in ('hang', 'slow-lines'):
+        late = 'no complete answer in time'
+        for fault, reason in {'hang': late, 'slow-lines': late,
+                              'lingers': 'the program did not end when its input closed'}.items():
             with self.subTest(fault):
                 row = self.replay('AS-041', fault, timeout=4)
-                self.assertEqual(('failed', 'no complete answer in time'), (row['result'], row['note']))
+                self.assertEqual(('failed', reason), (row['result'], row['note']))
+
+    def test_docker_failures_are_never_blamed_on_the_candidate(self):
+        with mock.patch.object(judge, 'remove_container') as remove:
+            for status in (125, 126, 127):
+                command = [sys.executable, '-c', f'import sys; sys.exit({status})', '{name}']
+                with self.subTest(status), self.assertRaisesRegex(RuntimeError, 'the container did not run'):
+                    judge.run_case(command, self.cases['AS-041'], self.fields, self.layouts)
+        self.assertEqual(3, len({call.args[0] for call in remove.call_args_list}))
 
     def test_later_stages_are_never_counted_as_passed(self):
         for name in ('AS-081', 'AS-090', 'AS-091', 'DEMO'):

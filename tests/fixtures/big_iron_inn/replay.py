@@ -19,7 +19,10 @@ def show(want, fields, layouts, store, fault):
 
     cursor, ended = (1, 1), 'ended' in want and fault != 'kept-menu'
     if ended:
-        put(1, 2, want['ended'])
+        whole = want['ended']
+        half = whole.index(' ', 30) if fault == 'farewell-split' else len(whole)
+        put(23 if fault == 'farewell-moved' else 1, 2, whole[:half])
+        put(2, 2, whole[half + 1:])
     else:
         screen = want.get('screen', 'BI00A')
         layout, day = layouts[screen], store['CTL'][0][:8]
@@ -28,7 +31,12 @@ def show(want, fields, layouts, store, fault):
         row, col, _ = layout['named']['HDDATE']
         put(row, col, '2027-01-01' if fault == 'wrong-date' else f'{day[:4]}-{day[4:6]}-{day[6:]}')
         put(23, 3 if fault == 'shifted-message' else 2, want.get('message', want.get('ended', '')))
-        for name, value in want.get('fields', {}).items():
+        values = dict(want.get('fields', {}))
+        if fault == 'stale-guest' and values.get('CI-GNAME'):
+            values['CI-GNAME'] = 'Kowalczyk, Agata'
+        if fault == 'lost-details' and values.get('CI-STATUS') == 'Checked in':
+            values['CI-GNAME'] = ''
+        for name, value in values.items():
             put(*judge.place(fields, name)[:2], '?' if fault == 'field' else value)
         if 'cursor' in want:
             row, col, _, _ = judge.place(fields, want['cursor'])
@@ -62,7 +70,7 @@ def main():
         seen.append(f'{word} {Path(rest).name}' if word in ('OPEN', 'DUMP') else f'{word} {rest}')
         if word == 'OPEN':
             store = judge.read_store(Path(rest))
-            seen.append('CTL ' + store['CTL'][0])
+            seen += [f'SEED {code} {row}' for code, rows in store.items() for row in rows]
             if fault == 'seed-loss':
                 store['CHG'].pop()
                 (Path(rest) / 'chg.txt').write_text(''.join(row + '\n' for row in store['CHG']), 'ascii')
@@ -70,6 +78,7 @@ def main():
         elif word == 'DUMP':
             for code, lines in store.items():
                 text = ''.join(row + '\n' for row in sorted(lines))
+                text += 'X' * 200_000 if fault == 'huge-dump' else ''
                 (Path(rest) / f'{code.lower()}.txt').write_bytes(text.encode('ascii'))
             print('OK', flush=True)
         elif word == 'TYPE':
@@ -94,6 +103,12 @@ def main():
             step = next(steps, step)
         if log:
             log.write_text('\n'.join(seen), 'ascii')
+    if fault == 'last-words':
+        print('BYE', flush=True)
+    if fault == 'lingers':
+        time.sleep(60)
+    if fault == 'bad-exit':
+        sys.exit(3)
 
 
 if __name__ == '__main__':

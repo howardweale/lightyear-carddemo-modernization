@@ -1,0 +1,71 @@
+{
+ "stage": 1,
+ "published": ["AS-040", "AS-041", "AS-042", "AS-043", "AS-045"],
+ "not-used": {"AS-002": "Its expected result keeps the menu on screen, but BIVO00 END-SESSION erases it and sends the farewell alone. SD-01 follows the source."},
+ "source-derived": [
+  {"id": "SD-01", "summary": "F3 on the menu shows the farewell alone and ends the session; a new start shows an empty menu.", "basis": "BIVO00 END-SESSION, START-MENU", "steps": [
+   {"screen": "BI00A", "key": "F3", "expect": {"ended": "BI003I Session ended. Thank you for using Big Iron Inn."}},
+   {"screen": "BI00A", "key": "ENTER", "expect": {"screen": "BI00A", "message": "BI001E Selection must be a number from 1 to 8.", "cursor": "MENU-SEL", "fields": {"MENU-SEL": ""}}}
+  ]},
+  {"id": "SD-02", "summary": "The menu refuses a wrong selection and an inactive key, and keeps what was typed.", "basis": "BIVO00 SELECT-FUNCTION, REJECT-KEY", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "9"}, "key": "ENTER", "expect": {"screen": "BI00A", "message": "BI001E Selection must be a number from 1 to 8.", "cursor": "MENU-SEL", "fields": {"MENU-SEL": "9"}}},
+   {"screen": "BI00A", "key": "F7", "expect": {"screen": "BI00A", "message": "BI002E That key does nothing on this screen.", "cursor": "MENU-SEL", "fields": {"MENU-SEL": "9"}}},
+   {"screen": "BI00A", "input": {"MENU-SEL": ""}, "key": "ENTER", "expect": {"screen": "BI00A", "message": "BI001E Selection must be a number from 1 to 8.", "cursor": "MENU-SEL", "fields": {"MENU-SEL": ""}}}
+  ]},
+  {"id": "SD-03", "summary": "Fields open, close and go blank as the reservation changes.", "basis": "BIVO04 SET-ATTRIBUTES, LEAVE-CONFIRM, CHECK-CAN-CHECK-IN, CLEAR-SCREEN", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "0000019"}, "locked": ["CI-ROOM"], "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000019", "CI-GNAME": "Kowalczyk, Agata", "CI-TYPE": "STD", "CI-TDESC": "Standard double room", "CI-ARRIVAL": "2027-04-15", "CI-DEPART": "2027-04-17", "CI-GUESTS": "2", "CI-NIGHTS": " 2", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"screen": "BI04A", "locked": ["CI-RESNO"], "key": "F12", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000019", "CI-GNAME": "Kowalczyk, Agata", "CI-TYPE": "STD", "CI-TDESC": "Standard double room", "CI-ARRIVAL": "2027-04-15", "CI-DEPART": "2027-04-17", "CI-GUESTS": "2", "CI-NIGHTS": " 2", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "0000022"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI402E Check-in is possible only on the arrival date, 2027-04-16.", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "0000022", "CI-ARRIVAL": "2027-04-16", "CI-DEPART": "2027-04-18", "CI-GUESTS": "2", "CI-NIGHTS": " 2", "CI-STATUS": "Booked", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "locked": ["CI-ROOM"], "key": "F12", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-TYPE": "", "CI-TDESC": "", "CI-ARRIVAL": "", "CI-DEPART": "", "CI-GUESTS": "", "CI-NIGHTS": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}}
+  ]},
+  {"id": "SD-04", "summary": "F10 with an overtyped room only checks it; the second F10 checks the guest in.", "basis": "BIVO04 CONFIRM-CHECK-IN, REWRITE-RECORDS, NOTHING-TO-CONFIRM", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "0000019"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000019", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"screen": "BI04A", "input": {"CI-ROOM": "105"}, "key": "F10", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-ROOM": "105", "CI-FREE": "103 105 201", "CI-STATUS": "Booked"}}},
+   {"screen": "BI04A", "key": "F10", "expect": {"screen": "BI04A", "message": "BI410I The guest is checked in to room 105.", "cursor": "CI-RESNO", "fields": {"CI-ROOM": "105", "CI-FREE": "103 201", "CI-STATUS": "Checked in"}, "changes": [{"file": "ROM", "before": "105STD1SC0000000", "after": "105STD1SC0000019"}, {"file": "RSV", "before": "0000019000014STD20270415202704172B000+00089.5000+0000000.000000000020270412001N", "after": "0000019000014STD20270415202704172I105+00089.5000+0000000.000000000020270412001N"}]}},
+   {"screen": "BI04A", "locked": ["CI-ROOM"], "key": "F10", "expect": {"screen": "BI04A", "message": "BI019E Nothing is waiting for confirmation; press Enter first.", "cursor": "CI-RESNO", "fields": {"CI-ROOM": "105", "CI-STATUS": "Checked in"}}}
+  ]},
+  {"id": "SD-05", "summary": "Blank, malformed, unknown and short reservation numbers.", "basis": "BIVO04 PARSE-NUMBER, CHECK-RESERVATION-NUMBER, SHOW-RESERVATION", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI009E This field must not be empty.", "cursor": "CI-RESNO"}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "19X"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI025E Enter a number in this field.", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "19X"}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "9999999"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI011E Reservation number not found.", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "9999999", "CI-GNAME": ""}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "19"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000019", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}}
+  ]},
+  {"id": "SD-06", "summary": "A reservation already checked in is refused.", "basis": "BIVO04 CHECK-CAN-CHECK-IN", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "0000013"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI401E Only a booked reservation can be checked in; this one is Checked in.", "cursor": "CI-RESNO", "fields": {"CI-STATUS": "Checked in", "CI-ROOM": "", "CI-FREE": ""}}}
+  ]},
+  {"id": "SD-07", "summary": "F3 in the confirm state returns to an empty menu and changes nothing.", "basis": "BIVO04 RETURN-TO-MENU, BIVO00 START-MENU", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "0000019"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000019", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"screen": "BI04A", "key": "F3", "expect": {"screen": "BI00A", "message": "", "cursor": "MENU-SEL", "fields": {"MENU-SEL": ""}}}
+  ]},
+  {"id": "SD-08", "summary": "Two terminals choose room 103; the second check-in is refused and offered 105.", "basis": "BIVO04 APPLY-CHECK-IN, PROPOSE-AGAIN; same outcome as AS-044", "given": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202704150000032000016 00000000"}, {"file": "RSV", "before": null, "after": "0000031000007STD20270415202704161B000+00089.5000+0000000.000000000020270415001N"}], "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"session": "B", "screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "0000019"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000019", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"session": "B", "screen": "BI04A", "input": {"CI-RESNO": "0000031"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000031", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"screen": "BI04A", "key": "F10", "expect": {"screen": "BI04A", "message": "BI410I The guest is checked in to room 103.", "cursor": "CI-RESNO", "fields": {"CI-ROOM": "103", "CI-FREE": "105 201", "CI-STATUS": "Checked in"}, "changes": [{"file": "ROM", "before": "103STD1SC0000000", "after": "103STD1SC0000019"}, {"file": "RSV", "before": "0000019000014STD20270415202704172B000+00089.5000+0000000.000000000020270412001N", "after": "0000019000014STD20270415202704172I103+00089.5000+0000000.000000000020270412001N"}]}},
+   {"session": "B", "screen": "BI04A", "key": "F10", "expect": {"screen": "BI04A", "message": "BI406E Room 103 is occupied.", "cursor": "CI-ROOM", "fields": {"CI-ROOM": "105", "CI-FREE": "105 201", "CI-STATUS": "Booked"}}}
+  ]},
+  {"id": "SD-09", "summary": "With no clean free room of the type, no room is proposed.", "basis": "BIVO04 SHOW-AND-PROPOSE", "given": [{"file": "ROM", "before": "103STD1SC0000000", "after": "103STD1SD0000000"}, {"file": "ROM", "before": "105STD1SC0000000", "after": "105STD1SD0000000"}, {"file": "ROM", "before": "201STD2SC0000000", "after": "201STD2SD0000000"}], "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "0000019"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI408W No clean free room of this type yet; try again after housekeeping.", "cursor": "CI-RESNO", "fields": {"CI-STATUS": "Booked", "CI-ROOM": "", "CI-FREE": ""}}}
+  ]},
+  {"id": "SD-10", "summary": "Clear in the confirm state brings the screen back, and F10 still works.", "basis": "BIVO04 REJECT-KEY", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "0000019"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000019", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"screen": "BI04A", "key": "CLEAR", "expect": {"screen": "BI04A", "message": "BI002E That key does nothing on this screen.", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000019", "CI-GNAME": "Kowalczyk, Agata", "CI-TYPE": "STD", "CI-TDESC": "Standard double room", "CI-ARRIVAL": "2027-04-15", "CI-DEPART": "2027-04-17", "CI-GUESTS": "2", "CI-NIGHTS": " 2", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"screen": "BI04A", "key": "F10", "expect": {"screen": "BI04A", "message": "BI410I The guest is checked in to room 103.", "cursor": "CI-RESNO", "fields": {"CI-ROOM": "103", "CI-FREE": "105 201", "CI-STATUS": "Checked in"}, "changes": [{"file": "ROM", "before": "103STD1SC0000000", "after": "103STD1SC0000019"}, {"file": "RSV", "before": "0000019000014STD20270415202704172B000+00089.5000+0000000.000000000020270412001N", "after": "0000019000014STD20270415202704172I103+00089.5000+0000000.000000000020270412001N"}]}}
+  ]},
+  {"id": "SD-11", "summary": "Unknown and wrong-type rooms are refused; a blank room brings a new proposal.", "basis": "BIVO04 TEST-ROOM-RULES, CHECK-ENTRIES", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "fields": {"CI-RESNO": "", "CI-GNAME": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""}}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "0000019"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-RESNO": "0000019", "CI-STATUS": "Booked", "CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"screen": "BI04A", "input": {"CI-ROOM": "999"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI403E Room 999 does not exist.", "cursor": "CI-ROOM", "fields": {"CI-ROOM": "999"}}},
+   {"screen": "BI04A", "input": {"CI-ROOM": "205"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI404E Room 205 is not of room type STD.", "cursor": "CI-ROOM", "fields": {"CI-ROOM": "205"}}},
+   {"screen": "BI04A", "input": {"CI-ROOM": ""}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "fields": {"CI-ROOM": "103"}}}
+  ]}
+ ]
+}

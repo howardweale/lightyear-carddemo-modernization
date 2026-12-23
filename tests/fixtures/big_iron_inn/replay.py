@@ -1,51 +1,70 @@
-"""Stand-in candidate: replays one scenario's expected results, with one optional fault.
+"""Stand-in candidate: replays one case's expected results, with one optional fault.
 
 It exists to test the judge. It is not a translation and proves nothing about one.
+Usage: replay.py CASE FAULT [LOG]
 """
-import json
 from pathlib import Path
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parents[3]
-FILES = ('CTL', 'RTY', 'ROM', 'GST', 'RSV', 'FOL', 'CHG')
+from tools import big_iron_inn_judge as judge
 
 
-def show(want, fields, fault):
+def show(want, fields, layouts, store, fault):
     grid = [[' '] * 80 for _ in range(24)]
 
     def put(row, col, text):
         grid[row - 1][col - 1:col - 1 + len(text)] = text
 
-    put(1, 2, 'BI99A' if fault == 'screen' else want['screen'])
-    put(23, 2, want.get('message', '') + ('X' if fault == 'message' else ''))
-    for name, value in want.get('fields', {}).items():
-        base, _, line = name.partition('.')
-        put(fields[base]['row'] + int(line or 1) - 1, fields[base]['col'],
-            '?' if fault == 'field' else value)
-    cursor = (1, 1)
-    if 'cursor' in want and fault != 'cursor':
-        base, _, line = want['cursor'].partition('.')
-        cursor = fields[base]['row'] + int(line or 1) - 1, fields[base]['col']
+    cursor, ended = (1, 1), 'ended' in want and fault != 'kept-menu'
+    if ended:
+        put(1, 2, want['ended'])
+    else:
+        screen = want.get('screen', 'BI00A')
+        layout, day = layouts[screen], store['CTL'][0][:8]
+        for row, col, text in layout['fixed']:
+            put(row, col, text)
+        row, col, _ = layout['named']['HDDATE']
+        put(row, col, '2027-01-01' if fault == 'wrong-date' else f'{day[:4]}-{day[4:6]}-{day[6:]}')
+        put(23, 3 if fault == 'shifted-message' else 2, want.get('message', want.get('ended', '')))
+        for name, value in want.get('fields', {}).items():
+            put(*judge.place(fields, name)[:2], '?' if fault == 'field' else value)
+        if 'cursor' in want:
+            row, col, _, _ = judge.place(fields, want['cursor'])
+            cursor = row, col + (fault == 'cursor')
+        if fault == 'message':
+            put(23, 60, 'X')
+        if fault == 'screen':
+            put(1, 2, 'BI99A')
+        if fault == 'lost-heading':
+            put(1, 9, ' ' * 12)
+        if fault == 'stray-text':
+            put(20, 40, 'DEBUG')
     rows = [''.join(row) for row in grid]
     if fault == 'short-row':
         rows[5] = rows[5][:-1]
-    for _ in range(2 if fault == 'extra-screen' else 1):
-        print('SCREEN', *(f'|{row}|' for row in rows), f'CURSOR {cursor[0]} {cursor[1]}', sep='\n')
-    print('READY', flush=True)
+    last = 'ENDED' if ended or fault == 'ended-early' else 'READY'
+    lines = ['SCREEN', *(f'|{row}|' for row in rows), f'CURSOR {cursor[0]} {cursor[1]}', last]
+    for line in lines * (2 if fault == 'extra-screen' else 1):
+        print(line, flush=True)
+        time.sleep(0.4 if fault == 'slow-lines' else 0)
 
 
 def main():
-    wanted, fault = sys.argv[1], sys.argv[2]
-    fields = json.loads((ROOT / 'factory/big-iron-inn/fields.json').read_text(encoding='utf-8'))
-    folder = ROOT / 'spec/modernization/big-iron-inn/upstream/common/scenarios'
-    steps = next(s['steps'] for path in folder.glob('*.json')
-                 for s in json.loads(path.read_text(encoding='utf-8'))['scenarios'] if s['id'] == wanted)
-    store, position = {}, 0
+    case = next(case for case in judge.load_stage() if case['id'] == sys.argv[1])
+    fault, log = sys.argv[2], Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    fields, layouts = judge.load_fields(), judge.load_layouts()
+    steps, store, seen = iter(case['steps']), {}, []
+    step = next(steps)
     for line in sys.stdin:
         word, _, rest = line.rstrip('\n').partition(' ')
+        seen.append(f'{word} {Path(rest).name}' if word in ('OPEN', 'DUMP') else f'{word} {rest}')
         if word == 'OPEN':
-            store = {c: (Path(rest) / f'{c.lower()}.txt').read_text('ascii').splitlines() for c in FILES}
+            store = judge.read_store(Path(rest))
+            seen.append('CTL ' + store['CTL'][0])
+            if fault == 'seed-loss':
+                store['CHG'].pop()
+                (Path(rest) / 'chg.txt').write_text(''.join(row + '\n' for row in store['CHG']), 'ascii')
             print('OK', flush=True)
         elif word == 'DUMP':
             for code, lines in store.items():
@@ -53,23 +72,27 @@ def main():
                 (Path(rest) / f'{code.lower()}.txt').write_bytes(text.encode('ascii'))
             print('OK', flush=True)
         elif word == 'TYPE':
-            print('LOCKED' if fault == 'locked' else 'OK', flush=True)
+            spot = tuple(map(int, rest.split(' ')[1:3]))
+            closed = spot in [judge.place(fields, name)[:2] for name in step.get('locked', [])]
+            print('LOCKED' if (closed and fault != 'unlocked') or fault == 'locked' else 'OK', flush=True)
         elif word == 'START':
-            show({'screen': 'BI00A'}, fields, '')
+            show({'screen': 'BI00A', 'message': '', 'cursor': 'MENU-SEL'}, fields, layouts, store, '')
         elif word == 'KEY':
             if fault == 'crash':
                 return
             if fault == 'hang':
                 time.sleep(60)
-            want = steps[position]['expect']
-            position += 1
+            want = step['expect']
             for change in want.get('changes', []):
                 if fault != 'lost-change':
                     store[change['file']].remove(change['before'])
                     store[change['file']].append(change['after'])
-                if fault == 'extra-change':
-                    store['CHG'].pop()
-            show(want, fields, fault)
+            if fault == 'silent-write' and rest.endswith(' F10'):
+                store['ROM'][2] = store['ROM'][2][:-1] + '9'
+            show(want, fields, layouts, store, fault)
+            step = next(steps, step)
+        if log:
+            log.write_text('\n'.join(seen), 'ascii')
 
 
 if __name__ == '__main__':

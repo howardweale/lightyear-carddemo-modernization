@@ -6,20 +6,24 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 
 ## Stages
 
-1. Main menu and check-in: 6 scenarios.
-2. The other online functions: 43 more scenarios, including two terminals at once and the self-continuing housekeeping sweep.
-3. Batch jobs and the full demo story: 11 more scenarios.
+1. Main menu and check-in: 5 published scenarios and 11 source-derived cases.
+2. The other online functions, including the self-continuing housekeeping sweep.
+3. Batch jobs and the full demo story.
 
 ## Files
 
 - `CONTRACT.md`: what the translator must deliver, and the terminal protocol.
-- `pack.py`: builds the translator's folder. It leaves out the scenarios, seed data and install notes.
-- `judge.py`: drives a candidate and compares screens, messages, cursor and data changes.
+- `stage-1.json`: the cases. Source-derived ones name the COBOL paragraphs they were read from.
 - `fields.json`: screen positions, derived from the upstream functional specification.
+- `judge_candidates.sh`: compiles and judges submissions under `candidates/` in closed containers.
+- `tools/big_iron_inn_pack.py`: builds the translator's folder from checksummed files. It leaves out the scenarios and seed data, and one source comment that names an untested screen.
+- `tools/big_iron_inn_judge.py`: drives a candidate and compares screens, cursor, protection and data changes.
 
 ## Limits
 
-- The expected results are the author's. The author states that no variant has run on z/OS, so a pass does not show equivalence to CICS.
-- Fields that a scenario does not list are not checked. Screen attributes and colours are not checked.
-- The application is public, so a translator with web access could find the expected results. A run counts as blind only if its access was closed.
+- The author states that no variant has run on z/OS, so a pass does not show equivalence to CICS.
+- The published scenario AS-002 is not used. It expects the menu to stay on screen at session end, but the COBOL erases it. Case SD-01 follows the COBOL.
+- Source-derived cases rest on one reading of the COBOL by the judge's author. Results are reported separately from the published ones.
+- Not observed: attributes other than protection, colours, change counters, audit records, lock waits, technical errors, and a list of more than 19 free rooms.
+- The application is public. A run counts as blind only if the translator's access was closed and its transcript was checked.
 - This is a pilot of the method. It is not a scored comparison and carries no release claim.

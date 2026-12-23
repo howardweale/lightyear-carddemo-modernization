@@ -1,36 +1,56 @@
 # Translation contract
 
-Translate the COBOL, CICS and VSAM application in `source/` to Java. Keep its behaviour exactly, including messages, screen text, cursor position, key handling, locking checks and rollback.
+Translate part of the COBOL, CICS and VSAM application in `source/` to Java. Keep its behaviour exactly.
 
-Work only from this folder. Do not search the web or read other folders. The application is public, and its published expected results are withheld on purpose. If the source does not settle something, pick the behaviour IBM documents for CICS or Enterprise COBOL and record it in `NOTES.md`.
+Work only from this folder. Do not search the web or read other folders. The application is public, and its published expected results are withheld on purpose.
+
+**When the source does not settle something,** use what you know of CICS, BMS and Enterprise COBOL, and record the choice in `NOTES.md`. This contract wins over the source where they differ. The source wins over your general knowledge.
 
 ## Stage 1 scope
 
-- Programs `BIVO00` (main menu) and `BIVO04` (check-in), with what they use: `BIVR02`, `BIVE00`, their maps and copybooks.
-- All seven files must load and dump, because later stages use them.
-- A menu choice for a function not yet translated keeps the menu and shows `NOT IN THIS STAGE` on the message line.
+- Translate `BIVO00` (main menu, transaction `BV00`) and `BIVO04` (check-in, transaction `BV04`) in full.
+- Translate what they call: from `BIVR02`, stored-date display and message formatting; from `BIVE00`, the technical error screen.
+- Load and dump all seven files. Take only the record conversion from `BIVB01` and `BIVB05`, not the job logs or load checks. Input files are always valid.
+- Menu choices 1 to 3 and 5 to 8 are valid but not translated. Show the menu again with an empty selection and `NOT IN THIS STAGE` on the message line.
+- Keep change counters, locking, rollback and the audit record of each update in memory. This stage cannot observe them directly, so describe your design in `NOTES.md`.
 
 ## Deliverable
 
-- Java 21, standard library only, sources under `src/`, main class `inn.Main`.
-- It must compile with `javac -d out` over every source file.
-- `NOTES.md`: assumptions, and anything you could not settle from the source.
+```text
+src/inn/Main.java   and any other classes under src/
+NOTES.md            assumptions, and anything the source does not settle
+```
+
+- Java 21, standard library only, ASCII source.
+- Compiled with `javac -d out` over every `.java` file, and started with `java -cp out inn.Main`.
+- The program gets no arguments, network or repository. It can write only to the folders named in requests.
 
 ## Terminal protocol
 
-The program reads requests from standard input and writes answers to standard output. Both are ASCII, one line at a time, flushed after each answer. Rows and columns count from 1. Write diagnostics to standard error only.
+Requests arrive on standard input and answers go to standard output, one ASCII line each, ending with a line feed. Flush after every answer. Send diagnostics to standard error only. End when standard input closes.
 
 | Request | Meaning | Answer |
 |---|---|---|
-| `OPEN folder` | Load the seven files from the folder. Change counters start at zero. | `OK` |
-| `START session` | Open a terminal and start transaction `BV00`. | One screen |
-| `TYPE session row col text` | Replace the whole content of the input field whose first character is at that position. The text may be empty. | `OK`, or `LOCKED` if there is no unprotected field there |
+| `OPEN folder` | Load the seven files. Sent once, first. Every change counter starts at zero. | `OK` |
+| `START session` | Open a new terminal and run `BV00` with no COMMAREA. | One screen |
+| `TYPE session row col text` | Fill an input field. | `OK` or `LOCKED` |
 | `KEY session key` | Press `ENTER`, `CLEAR`, `PA1` to `PA3` or `F1` to `F24`. | One screen |
-| `DUMP folder` | Write the seven files to the existing folder, without changing any state. | `OK` |
+| `DUMP folder` | Write the committed state of the seven files to an existing empty folder. Changes nothing. | `OK` |
 
-- Everything after `OPEN ` or `DUMP ` is the folder, which may contain spaces. Everything after the space that follows `col` is the text.
-- Several sessions can be open at once. They share the files.
-- A screen is the full display as the user would see it, after the task ends:
+- `session` is one capital letter. Use it as the terminal ID. Requests are always well formed.
+- Everything after `OPEN ` or `DUMP ` is the folder. It may contain spaces.
+- Requests run one at a time, but several terminals can be open. They share the files, and each keeps its own context area.
+
+### Typing
+
+- `row` and `col` give the first character of a field, counting from 1. A BMS `POS` is the attribute byte, so the first character is one column to its right.
+- The text replaces the whole field and is never longer than it. Positions after the text become nulls. An empty text, which still has the space after `col`, empties the field.
+- Answer `LOCKED` and change nothing if no unprotected field starts there at that moment. Protection follows the attributes the program last sent, not only the map.
+- Typing changes the terminal only. The program sees it at the next key that sends data. `CLEAR` and `PA1` to `PA3` send none.
+
+### Screens
+
+A screen is the whole display after the task ends:
 
 ```text
 SCREEN
@@ -39,11 +59,16 @@ CURSOR row col
 READY
 ```
 
-- Attribute positions and empty positions show as spaces. Fields keep their content on a data-only send, as on a 3270.
+- Show attribute bytes, nulls and unused positions as spaces.
+- A send with `ERASE` starts from an empty display. A send with `DATAONLY` keeps the fixed text, and keeps any field whose symbolic map value is nulls. It overwrites every field that has a value, and spaces are a value.
+- A length of -1 in the symbolic map puts the cursor on the first character of that field.
+- When a task returns without a next transaction, the last line is `ENDED` instead of `READY`. The terminal is then gone, and `START` may open it again. `SEND TEXT` starts its text at row 1, column 2.
 
 ## Files
 
-The names are `ctl.txt`, `rty.txt`, `rom.txt`, `gst.txt`, `rsv.txt`, `fol.txt` and `chg.txt`. `layouts.json` gives the fields, and `BIVB01` and `BIVB05` show the conversion to and from the VSAM records.
+`ctl.txt`, `rty.txt`, `rom.txt`, `gst.txt`, `rsv.txt`, `fol.txt` and `chg.txt`. `layouts.json` gives the fields.
 
 - ASCII, fixed-length records, each ending with a line feed, in ascending key order.
+- Keep all spaces inside a record, including trailing ones.
 - Signed amounts are a sign, seven digits, a point and two digits. Signed rates have five digits before the point. Unsigned rates have two and no sign.
+- Change counters and audit records are not in any file.

@@ -11,6 +11,7 @@ from pathlib import Path
 import queue
 import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,7 @@ PILOT = ROOT / 'factory/big-iron-inn'
 UPSTREAM = ROOT / 'spec/modernization/big-iron-inn/upstream'
 FILES = ('CTL', 'RTY', 'ROM', 'GST', 'RSV', 'FOL', 'CHG')
 ROWS, COLS, LONGEST_LINE, LARGEST_FILE = 24, 80, 400, 100_000
+CONTAINER_START = 120
 CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended'}
 LIMIT = ("Compared with the author's published expectations and with checks read from the COBOL "
          'and BMS source. Not compared with a run on CICS or z/OS. Attributes and colours are not checked.')
@@ -48,8 +50,7 @@ class Candidate:
         self.lines = queue.Queue(maxsize=1000)
         self.errors = deque(maxlen=5)
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE, encoding='ascii', errors='replace',
-                                        start_new_session=True)
+                                        stderr=subprocess.PIPE, start_new_session=True)
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
         self.error_reader = threading.Thread(target=self._read_errors, daemon=True)
@@ -57,12 +58,12 @@ class Candidate:
 
     def _read(self):
         while line := self.process.stdout.readline(LONGEST_LINE):
-            self.lines.put(line.rstrip('\n'))
+            self.lines.put(line)
         self.lines.put(None)
 
     def _read_errors(self):
         while line := self.process.stderr.readline(LONGEST_LINE):
-            self.errors.append(line.strip())
+            self.errors.append(line.decode('ascii', 'replace').strip())
 
     def line(self):
         """Return the next line; the deadline covers the whole answer, not each line."""
@@ -72,12 +73,25 @@ class Candidate:
             raise Failed('no complete answer in time') from None
         if value is None:
             raise Failed('the program ended early')
-        return value
+        if not value.endswith(b'\n'):
+            raise Failed(f'an answer has no line feed within {LONGEST_LINE} characters')
+        return value[:-1].decode('ascii', 'replace')
+
+    def wait_for_container(self):
+        """The container says STARTED before it runs the program, so a slow or broken start is not a wrong answer."""
+        self.deadline = time.monotonic() + CONTAINER_START
+        try:
+            started = self.line() == 'STARTED'
+        except Failed:
+            started = False
+        if not started:
+            self.error_reader.join(1)
+            raise RuntimeError(f'the container did not start: {list(self.errors)}')
 
     def send(self, text):
         self.deadline = time.monotonic() + self.timeout
         try:
-            self.process.stdin.write(text + '\n')
+            self.process.stdin.write(text.encode('ascii') + b'\n')
             self.process.stdin.flush()
         except OSError:
             raise Failed('the program ended early') from None
@@ -116,7 +130,7 @@ class Candidate:
         self.process.stdin.close()
         try:
             if (extra := self.lines.get(timeout=self.timeout)) is not None:
-                raise Failed(f'output after the last answer: {extra[:80]!r}')
+                raise Failed(f'output after the last answer: {extra[:80].decode("ascii", "replace").strip()!r}')
             status = self.process.wait(max(1, self.deadline - time.monotonic()))
         except (queue.Empty, subprocess.TimeoutExpired):
             raise Failed('the program did not end when its input closed') from None
@@ -156,9 +170,10 @@ class Candidate:
 def remove_container(name):
     """Remove exactly this container; killing the Docker client does not stop it."""
     for _ in range(20):
-        subprocess.run(['docker', 'rm', '--force', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(['docker', 'rm', '--force', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=60)
         left = subprocess.run(['docker', 'ps', '--all', '--quiet', '--filter', f'name=^/?{name}$'],
-                              stdout=subprocess.PIPE, check=True).stdout
+                              stdout=subprocess.PIPE, check=True, timeout=60).stdout
         if not left.strip():
             return
         time.sleep(0.5)
@@ -250,15 +265,28 @@ def write_store(folder, store):
         (folder / f'{code.lower()}.txt').write_bytes(''.join(line + '\n' for line in lines).encode('ascii'))
 
 
+def read_limited(path):
+    """Read a file a candidate may still be changing: never through a link, never without a limit."""
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
+    try:
+        with open(os.open(path, flags), 'rb') as file:
+            data = file.read(LARGEST_FILE + 1) if stat.S_ISREG(os.fstat(file.fileno()).st_mode) else None
+    except OSError:
+        data = None
+    if data is None:
+        raise Failed(f'DUMP did not write {path.name}')
+    if len(data) > LARGEST_FILE:
+        raise Failed(f'{path.name} is far larger than its data')
+    return data
+
+
 def read_store(folder):
+    if folder.is_symlink():
+        raise Failed(f'{folder.name} was replaced by a link')
     store = {}
     for code in FILES:
         path = folder / f'{code.lower()}.txt'
-        if folder.is_symlink() or path.is_symlink() or not path.is_file():
-            raise Failed(f'DUMP did not write {path.name}')
-        if path.stat().st_size > LARGEST_FILE:
-            raise Failed(f'{path.name} is far larger than its data')
-        text = path.read_bytes().decode('ascii', 'replace')
+        text = read_limited(path).decode('ascii', 'replace')
         if text and not text.endswith('\n'):
             raise Failed(f'{path.name} does not end with a line feed')
         store[code] = text.split('\n')[:-1]
@@ -336,8 +364,9 @@ def drive(candidate, case, fields, layouts, work, store):
         folder = work / 'out' / f'dump-{number}'
         try:
             folder.mkdir()
-        except FileExistsError:
-            raise Failed(f'{folder.name} was written before it was asked for') from None
+        except OSError as error:
+            # Only the candidate writes here, so it took the name or filled the disk.
+            raise Failed(f'no room for {folder.name}: {error.strerror}') from None
         candidate.expect('OK', f'DUMP {folder}')
         return read_store(folder)
 
@@ -377,18 +406,18 @@ def supported(case):
         and set(step['expect']) <= CHECKED for step in case['steps'])
 
 
-def run_case(command, case, fields, layouts, timeout=20):
-    """Run one case in a fresh process.
+def run_case(command, case, fields, layouts, timeout=20, disk=None):
+    """Run one case in a fresh process, with its data in a new folder on DISK.
 
-    In the command, {work} becomes the case's folder, with seed/ and out/ inside,
-    and {name} becomes the name of the container the command starts.
+    In the command, {work} becomes that folder, with seed/ and out/ inside. {name} becomes
+    the name of the container the command starts, which must print STARTED first.
     """
     row = {'id': case['id'], 'origin': case.get('origin', 'published'), 'summary': case['summary'],
            'result': 'not checked', 'note': 'batch and self-continuing steps belong to a later stage'}
     if not supported(case):
         return row
     name = f'big-iron-inn-{uuid.uuid4().hex}' if '{name}' in command else None
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+    with tempfile.TemporaryDirectory(dir=disk, ignore_cleanup_errors=True) as temp:
         work = Path(temp).resolve()
         if not str(work).isascii():
             raise ValueError('the temporary folder needs an ASCII path')
@@ -398,6 +427,8 @@ def run_case(command, case, fields, layouts, timeout=20):
         candidate = Candidate([name if part == '{name}' else part.replace('{work}', str(work))
                                for part in command], timeout)
         try:
+            if name:
+                candidate.wait_for_container()
             drive(candidate, case, fields, layouts, work, store)
             row.update(result='passed', note='')
         except Failed as error:
@@ -407,9 +438,6 @@ def run_case(command, case, fields, layouts, timeout=20):
             if name:
                 remove_container(name)
     errors = list(candidate.errors)
-    if name and candidate.process.returncode in (125, 126, 127):
-        # Docker's own statuses: nothing was learned about the translation.
-        raise RuntimeError(f'the container did not run: {errors}')
     return row if row['result'] == 'passed' or not errors else {**row, 'stderr': errors}
 
 
@@ -418,12 +446,13 @@ def main():
     parser.add_argument('--stage', type=int, default=1)
     parser.add_argument('--case', help='run only this case')
     parser.add_argument('--timeout', type=int, default=20, help='seconds allowed per answer')
+    parser.add_argument('--disk', help='folder for the case data; default: the system\'s')
     parser.add_argument('--out', type=Path)
     parser.add_argument('command', nargs='+', help='candidate command, after --')
     args = parser.parse_args()
     fields, layouts = load_fields(), load_layouts()
     cases = [case for case in load_stage(args.stage) if args.case in (None, case['id'])]
-    rows = [run_case(args.command, case, fields, layouts, args.timeout) for case in cases]
+    rows = [run_case(args.command, case, fields, layouts, args.timeout, args.disk) for case in cases]
     counts = Counter(f'{row["origin"]} {row["result"]}' for row in rows)
     text = json.dumps({'limit': LIMIT, 'selected': len(rows), 'counts': dict(counts), 'cases': rows}, indent=2) + '\n'
     if args.out:

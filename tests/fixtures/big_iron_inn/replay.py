@@ -36,6 +36,8 @@ def show(want, fields, layouts, store, fault):
             values['CI-GNAME'] = 'Kowalczyk, Agata'
         if fault == 'lost-details' and values.get('CI-STATUS') == 'Checked in':
             values['CI-GNAME'] = ''
+        if fault == 'lost-room' and want['message'].startswith('BI004E'):
+            values['CI-ROOM'] = ''
         for name, value in values.items():
             put(*judge.place(fields, name)[:2], '?' if fault == 'field' else value)
         if 'cursor' in want:
@@ -64,6 +66,7 @@ def main():
     fault, log = sys.argv[2], Path(sys.argv[3]) if len(sys.argv) > 3 else None
     fields, layouts = judge.load_fields(), judge.load_layouts()
     steps, store, seen = iter(case['steps']), {}, []
+    sys.stdout.reconfigure(newline='\n')
     step = next(steps)
     for line in sys.stdin:
         word, _, rest = line.rstrip('\n').partition(' ')
@@ -80,7 +83,9 @@ def main():
                 text = ''.join(row + '\n' for row in sorted(lines))
                 text += 'X' * 200_000 if fault == 'huge-dump' else ''
                 (Path(rest) / f'{code.lower()}.txt').write_bytes(text.encode('ascii'))
-            print('OK', flush=True)
+            print('OK', end='' if fault == 'no-line-feed' else '\n', flush=True)
+            if fault == 'no-line-feed':
+                return
         elif word == 'TYPE':
             spot = tuple(map(int, rest.split(' ')[1:3]))
             closed = spot in [judge.place(fields, name)[:2] for name in step.get('locked', [])]

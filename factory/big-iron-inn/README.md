@@ -6,7 +6,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 
 ## Stages
 
-1. Main menu and check-in: 5 published scenarios and 11 source-derived cases.
+1. Main menu and check-in: 5 published scenarios and 13 source-derived cases.
 2. The other online functions, including the self-continuing housekeeping sweep.
 3. Batch jobs and the full demo story.
 
@@ -15,7 +15,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 - `CONTRACT.md`: what the translator must deliver, and the terminal protocol.
 - `stage-1.json`: the cases. Source-derived ones name the COBOL paragraphs they were read from.
 - `fields.json`: screen positions, derived from the upstream functional specification.
-- `judge_candidates.sh`: compiles and judges submissions under `candidates/` in closed containers. It first checks its own containers with a program that looks for gaps and one that never answers.
+- `judge_candidates.sh`: compiles and judges submissions under `candidates/` in closed containers. It first checks its own containers with a program that looks for gaps, one that never answers, and replayed right answers.
 - `tools/big_iron_inn_pack.py`: builds the translator's folder from checksummed files. It leaves out the scenarios and seed data, and one source comment that names an untested screen.
 - `tools/big_iron_inn_judge.py`: drives a candidate and compares screens, cursor, protection and data changes.
 

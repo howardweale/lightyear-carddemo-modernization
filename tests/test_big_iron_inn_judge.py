@@ -13,7 +13,7 @@ from tools import big_iron_inn_pack as pack
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / 'spec/modernization/big-iron-inn'
 REPLAY = ROOT / 'tests/fixtures/big_iron_inn/replay.py'
-CASES = ['AS-040', 'AS-041', 'AS-042', 'AS-043', 'AS-045'] + [f'SD-{n:02}' for n in range(1, 12)]
+CASES = ['AS-040', 'AS-041', 'AS-042', 'AS-043', 'AS-045'] + [f'SD-{n:02}' for n in range(1, 14)]
 
 
 class BigIronInnJudgeTest(unittest.TestCase):
@@ -89,11 +89,15 @@ class BigIronInnJudgeTest(unittest.TestCase):
             'SD-10': show + '; KEY A CLEAR; KEY A F10',
             'SD-11': show + '; TYPE A 12 21 999; KEY A ENTER; TYPE A 12 21 205; KEY A ENTER'
                             '; TYPE A 12 21 ; KEY A ENTER',
+            'SD-12': show + '; TYPE A 12 21 102; KEY A ENTER; TYPE A 6 21 1; TYPE A 4 21 0000019; TYPE A 12 21 203'
+                            '; KEY A ENTER; TYPE A 12 21 101; KEY A ENTER',
+            'SD-13': show + '; KEY A F10',
         }
         usual = ['CTL 202704150000031000016 00000000', 'ROM 103STD1SC0000000', 'ROM 105STD1SC0000000',
                  'ROM 201STD2SC0000000']
         data = {
             'AS-045': ['CTL 202704150000031000016R10000000', *usual[1:]],
+            'SD-13': ['CTL 202704150000031000016R10000000', *usual[1:]],
             'SD-08': ['CTL 202704150000032000016 00000000', *usual[1:],
                       'RSV 0000031000007STD20270415202704161B000+00089.5000+0000000.000000000020270415001N'],
             'SD-09': [usual[0], 'ROM 103STD1SD0000000', 'ROM 105STD1SD0000000', 'ROM 201STD2SD0000000'],
@@ -119,7 +123,7 @@ class BigIronInnJudgeTest(unittest.TestCase):
                                            'STATUS', 'ROOM', 'FREE')}
         steps = [step['expect'] for case in self.cases.values() if case['origin'] == 'source-derived'
                  for step in case['steps'] if step['expect'].get('screen') == 'BI04A']
-        self.assertEqual(36, len(steps))
+        self.assertEqual(44, len(steps))
         for want in steps:
             self.assertEqual((every, True, True), (set(want['fields']), 'message' in want, 'cursor' in want))
 
@@ -143,6 +147,8 @@ class BigIronInnJudgeTest(unittest.TestCase):
             'farewell-split': ('SD-01', 'session end: expected ENDED'),
             'stale-guest': ('SD-03', "step 4: CI-GNAME: expected 'Okonkwo-Reyes, Damaris'"),
             'lost-details': ('SD-10', "step 4: CI-GNAME: expected 'Kowalczyk, Agata', got ''"),
+            'lost-room': ('SD-13', "step 3: CI-ROOM: expected '103', got ''"),
+            'no-line-feed': ('AS-041', 'an answer has no line feed'),
             'huge-dump': ('AS-041', 'ctl.txt is far larger than its data'),
             'last-words': ('AS-041', "output after the last answer: 'BYE'"),
             'bad-exit': ('AS-041', 'the program ended with status 3'),
@@ -165,13 +171,22 @@ class BigIronInnJudgeTest(unittest.TestCase):
                 row = self.replay('AS-041', fault, timeout=4)
                 self.assertEqual(('failed', reason), (row['result'], row['note']))
 
-    def test_docker_failures_are_never_blamed_on_the_candidate(self):
+    def test_container_failures_and_program_failures_are_told_apart(self):
+        def run(code, timeout=20):
+            command = [sys.executable, '-c', 'import sys, time; ' + code, '{name}']
+            return judge.run_case(command, self.cases['AS-041'], self.fields, self.layouts, timeout)
+
+        started = "sys.stdout.buffer.write(b'STARTED\\n'); sys.stdout.flush(); "
         with mock.patch.object(judge, 'remove_container') as remove:
-            for status in (125, 126, 127):
-                command = [sys.executable, '-c', f'import sys; sys.exit({status})', '{name}']
-                with self.subTest(status), self.assertRaisesRegex(RuntimeError, 'the container did not run'):
-                    judge.run_case(command, self.cases['AS-041'], self.fields, self.layouts)
-        self.assertEqual(3, len({call.args[0] for call in remove.call_args_list}))
+            with self.assertRaisesRegex(RuntimeError, 'the container did not start: .*no such image'):
+                run("sys.stderr.write('no such image'); sys.exit(125)")
+            with mock.patch.object(judge, 'CONTAINER_START', 1), self.assertRaises(RuntimeError):
+                run('time.sleep(60)')
+            for code, reason in {started + 'sys.exit(125)': 'the program ended early',
+                                 'time.sleep(3); ' + started + 'time.sleep(60)': 'no complete answer in time'}.items():
+                with self.subTest(code):
+                    self.assertEqual(('failed', reason), tuple(run(code, 1)[key] for key in ('result', 'note')))
+        self.assertEqual(4, len({call.args[0] for call in remove.call_args_list}))
 
     def test_later_stages_are_never_counted_as_passed(self):
         for name in ('AS-081', 'AS-090', 'AS-091', 'DEMO'):

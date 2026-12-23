@@ -1,4 +1,5 @@
 """The comparison must find each kind of difference between two programs, and none between equal ones."""
+from collections import Counter
 import datetime
 from pathlib import Path
 import random
@@ -78,6 +79,8 @@ class BigIronInnCompareTest(unittest.TestCase):
                          self.signatures('silent', 'none', walks=2, timeout=5))
         self.assertEqual({'BI04A F10: both programs broke the protocol: the program ended early'},
                          self.signatures('crash', 'crash', walks=2))
+        self.assertEqual({'BI04A F10: the programs broke the protocol in different ways: the program ended early, '
+                          'against no complete answer in time'}, self.signatures('crash', 'silent', walks=2, timeout=5))
 
     def test_a_difference_retires_its_terminal_but_not_the_walk(self):
         walks = [walk for walk in self.compare('none', 'cursor')[0] if walk.found]
@@ -199,7 +202,7 @@ class BigIronInnCompareTest(unittest.TestCase):
             self.assertGreater(sum(typed.get('FO-PAYAMT') == due and keys['F10'] == 88 for typed, keys in fills), 1800)
 
     def test_stage_2_adds_a_free_room_type_and_a_long_folio(self):
-        plain, seen = judge.make_seed([]), set()
+        plain, seen, longest = judge.make_seed([]), set(), 0
         for number in range(200):
             given = forms.more_data(random.Random(number), plain)
             store = judge.make_seed(given)
@@ -208,12 +211,15 @@ class BigIronInnCompareTest(unittest.TestCase):
                 self.assertEqual({len(row) for row in rows}, {len(row) for row in store[code]})
             self.assertEqual(len({row[:10] for row in store['FOL']}), len(store['FOL']))
             self.assertFalse([row for row in store['ROM'] + store['RSV'] if 'DLX' in row])
+            longest = max(longest, *Counter(row[:7] for row in store['FOL']).values())
             following = {row[:7]: int(row[75:78]) for row in store['RSV']}
             for row in set(store['FOL']) - set(plain['FOL']):
                 self.assertLess(int(row[7:10]), following[row[:7]])
                 datetime.date.fromisoformat(row[10:18])
                 self.assertEqual(8 * int(row[53:60] + row[61:63]), 100 * int(row[64:71] + row[72:74]))
         self.assertEqual({(), ('RTY',), ('FOL', 'RSV'), ('FOL', 'RSV', 'RTY')}, seen)
+        # Three pages of eight lines.
+        self.assertGreater(longest, 16)
 
     def test_terminals_of_stage_2_often_do_the_same_at_once(self):
         frame = judge.Frame([' BI02A'.ljust(80), *[' ' * 80] * 23], (1, 1), 'READY')

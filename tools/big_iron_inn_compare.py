@@ -237,8 +237,12 @@ class Walk:
         left, right = broken(answers)
         if not left and not right:
             return True
-        who = 'both programs' if left and right else 'left' if left else 'right'
-        self.record(pair, f'{context}: {who} broke the protocol: {left or right}',
+        if left and right and left != right:
+            told = f'the programs broke the protocol in different ways: {left}, against {right}'
+        else:
+            who = 'both programs' if left == right else 'left' if left else 'right'
+            told = f'{who} broke the protocol: {left or right}'
+        self.record(pair, f'{context}: {told}',
                     [{'where': 'answer', 'left': left, 'right': right}])
         return False
 

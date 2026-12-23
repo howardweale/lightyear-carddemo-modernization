@@ -30,7 +30,10 @@ def main():
                 put(*judge.place(fields, name)[:2], text)
         if fault == 'screen' and message.startswith('BI402E'):
             put(10, 5, '?')
-        column = 2 if fault == 'cursor' and session == 'A' and screen == 'BI04A' else 1
+        if fault == 'start' and screen == 'BI00A':
+            put(3, 5, '?')
+        moved = fault == 'cursor' and session == 'A' and screen == 'BI04A' or fault == 'last-cursor' and last == 'ENDED'
+        column = 2 if moved else 1
         if fault == 'ended' and last == 'ENDED':
             last = 'READY'
         print('SCREEN', *(f'|{"".join(row)}|' for row in grid), f'CURSOR 1 {column}', last, sep='\n', flush=True)
@@ -42,7 +45,10 @@ def main():
             print('OK', flush=True)
         elif word == 'DUMP':
             for code, lines in store.items():
-                (Path(rest) / f'{code.lower()}.txt').write_bytes(''.join(row + '\n' for row in lines).encode('ascii'))
+                data = ''.join(row + '\n' for row in lines).encode('ascii')
+                if fault == 'bytes':
+                    data = data.replace(b'Standard', b'St\xffndard')
+                (Path(rest) / f'{code.lower()}.txt').write_bytes(data)
             print('OK', flush=True)
         elif word == 'START':
             terminals[rest] = ['BI00A', {}]

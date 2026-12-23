@@ -4,6 +4,7 @@ from pathlib import Path
 import random
 import sys
 import unittest
+from unittest import mock
 
 from tools import big_iron_inn_compare as compare
 from tools import big_iron_inn_judge as judge
@@ -40,13 +41,12 @@ class BigIronInnCompareTest(unittest.TestCase):
             'data': {'BI04A F10: data in ROM'},
             'crash': {f'BI04A F10: {broke} early'},
             'bad-exit': {f'close input: {broke} with status 3'},
+            'bytes': {'OPEN, DUMP: right broke the protocol: the dump is not ASCII'},
+            'locked': {'BI04A TYPE at 12,21: locked on one side only'},
+            'last-cursor': set(),
         }.items():
             with self.subTest(fault):
                 self.assertEqual(wanted, self.signatures('none', fault))
-        with self.subTest('locked'):
-            found = self.signatures('none', 'locked')
-            self.assertIn('BI04A ENTER: field at 12,21 is locked on one side only', found)
-            self.assertEqual({'field at 12,21 is locked on one side only'}, {name.split(': ')[1] for name in found})
 
     def test_a_silent_program_and_two_broken_ones_are_findings(self):
         self.assertEqual({'BI04A F10: left broke the protocol: no complete answer in time'},
@@ -60,6 +60,24 @@ class BigIronInnCompareTest(unittest.TestCase):
         for walk in walks:
             self.assertEqual((1, KEYS - 1), (len(walk.found), walk.seen['screens']))
             self.assertEqual('KEY A ENTER', walk.found[0]['requests'][-1])
+
+    def test_a_walk_ends_when_every_terminal_is_retired_and_still_compares_the_data(self):
+        for walk in self.compare('none', 'start', walks=2)[0]:
+            self.assertEqual(['START, no message: row 3'] * 26, [row['signature'] for row in walk.found])
+            self.assertEqual(26, len({row['requests'][-1] for row in walk.found}))
+            self.assertGreater(walk.keys, 0)
+
+    def test_empty_or_one_sided_runs_are_refused(self):
+        whole = ['compare', '--left', 'none', '--right', 'none', '--walks', '1', '--keys', '1', '--', 'x', '{side}']
+        for old, new in (('1', '0'), ('1', '-1'), ('{side}', 'none')):
+            with self.subTest(new), mock.patch('sys.argv', [new if part == old else part for part in whole]), \
+                    mock.patch('sys.stderr'), self.assertRaises(SystemExit) as stopped:
+                compare.main()
+            self.assertEqual(2, stopped.exception.code)
+
+    def test_a_full_disk_is_a_broken_harness_and_not_a_finding(self):
+        with mock.patch.object(compare, 'LOW_DISK', 10 ** 18), self.assertRaisesRegex(RuntimeError, 'almost full'):
+            self.compare('none', 'crash', walks=1)
 
     def test_the_report_keeps_the_shortest_examples_with_all_they_need(self):
         walks, report = self.compare('none', 'data')
@@ -111,6 +129,8 @@ class BigIronInnCompareTest(unittest.TestCase):
             self.assertIn('', texts[row, col])
         self.assertLessEqual({'0000019', '19', ' 19', '19 ', '1 9', '_____19', '0000000', '9999999'}, texts[4, 21])
         self.assertLessEqual({'101', '205', '___', '000', '999'}, texts[12, 21])
+        maps = [judge.load_layouts()[screen]['named'] for screen in compare.SCREENS]
+        self.assertEqual(set(compare.PROTECTED), {named[name][:2] for named in maps for name in ('HDDATE', 'MSGLINE')})
 
 
 if __name__ == '__main__':

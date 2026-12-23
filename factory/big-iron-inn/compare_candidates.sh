@@ -22,8 +22,12 @@ compare() { # report, comparison options, --, container options, image, command
 }
 
 for name in "$left" "$right"; do
+  source="$root/factory/big-iron-inn/candidates/$name/src"
   mkdir "$disk/$name"
-  compile "$root/factory/big-iron-inn/candidates/$name/src" "$disk/$name" || { echo "$name: does not compile" | tee -a "$summary"; exit 1; }
+  if [ "$(realpath "$source")" != "$source" ] || ! compile "$source" "$disk/$name"; then
+    echo "Harness failure: $name has no real src folder, or does not compile" | tee -a "$summary"
+    exit 1
+  fi
 done
 java=(-v '{side}:/app:ro' "$image" "${start[@]}" java -cp /app inn.Main)
 
@@ -33,19 +37,23 @@ compare "$reports/planted.json" --left none --right data --walks 4 -- -v "$root:
 for name in "$left" "$right"; do
   compare "$reports/self-$name.json" --left "$disk/$name" --right "$disk/$name" --walks 20 -- "${java[@]}"
 done
-compare "$reports/compared.json" --left "$disk/$left" --right "$disk/$right" --walks "$walks" -- "${java[@]}"
-
 python -I - "$reports" "$left" "$right" <<'PY' | tee -a "$summary"
 import json, sys
 folder, left, right = sys.argv[1:]
-planted, first, second, compared = (json.load(open(f'{folder}/{name}.json', encoding='utf-8'))
-                                    for name in ('planted', f'self-{left}', f'self-{right}', 'compared'))
+planted, first, second = (json.load(open(f'{folder}/{name}.json', encoding='utf-8'))
+                          for name in ('planted', f'self-{left}', f'self-{right}'))
 if [row['signature'] for row in planted['findings']] != ['BI04A F10: data in ROM']:
     sys.exit(f'Harness failure: the planted fault gave {planted["findings"]}')
 for name, report in ((left, first), (right, second)):
     if report['findings']:
         sys.exit(f'Harness failure: {name} differs from itself: {report["findings"]}')
 print(f'Left is {left}, right is {right}. A planted fault was found, and each agreed with itself.')
+PY
+
+compare "$reports/compared.json" --left "$disk/$left" --right "$disk/$right" --walks "$walks" -- "${java[@]}"
+python -I - "$reports/compared.json" <<'PY' | tee -a "$summary"
+import json, sys
+compared = json.load(open(sys.argv[1], encoding='utf-8'))
 print(f'{compared["walks"]} random walks, {compared["walks without a difference"]} without a difference, '
       f'{compared["agreed"].get("screens", 0)} screens the same.')
 for row in compared['findings']:

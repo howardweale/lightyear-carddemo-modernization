@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import random
 import re
+import shutil
 import sys
 import tempfile
 import uuid
@@ -23,6 +24,9 @@ SIDES = ('left', 'right')
 FUNCTION_KEYS = [f'F{number}' for number in range(1, 25)]
 OTHER_KEYS = ['CLEAR', 'PA1', 'PA2', 'PA3'] + [key for key in FUNCTION_KEYS if key not in ('F3', 'F10', 'F12')]
 EXAMPLES = 2
+# The date and the message line: fields of every screen that never accept typing.
+PROTECTED = [(1, 71), (23, 2)]
+LOW_DISK = 8_000_000
 
 
 def variant(rng):
@@ -97,8 +101,7 @@ def move(rng, screen, store, fields):
         if rng.random() < chance:
             typed.append((*judge.place(fields, name)[:2], value(rng, screen, store)))
     if rng.random() < 0.03:
-        # Somewhere that is not the start of an input field on any screen.
-        typed.append((rng.choice((1, 2, 23, 24)), rng.randint(1, 80), 'X'))
+        typed.append((*rng.choice(PROTECTED), 'X'))
     rng.shuffle(typed)
     key = rng.choices(list(keys), list(keys.values()))[0]
     return typed, rng.choice(OTHER_KEYS) if key == 'other' else key
@@ -168,7 +171,10 @@ class Pair:
             except OSError as error:
                 raise judge.Failed(f'no room for {folder.name}: {error.strerror}') from None
             program.expect('OK', f'DUMP {folder}')
-            return judge.read_store(folder)
+            store = judge.read_store(folder)
+            if any('\ufffd' in row for rows in store.values() for row in rows):
+                raise judge.Failed('the dump is not ASCII')
+            return store
         return self.ask('DUMP', act)
 
     def finish(self):
@@ -222,6 +228,9 @@ class Walk:
         left, right = broken(answers)
         if not left and not right:
             return True
+        if shutil.disk_usage(pair.folder).free < LOW_DISK:
+            # All programs share this disk, so nobody can say which one filled it.
+            raise RuntimeError('the disk for the data is almost full')
         who = 'both programs' if left and right else 'left' if left else 'right'
         self.record(pair, f'{context}: {who} broke the protocol: {left or right}',
                     [{'where': 'answer', 'left': left, 'right': right}])
@@ -235,9 +244,9 @@ class Walk:
         changes = judge.actual_changes(*answers)
         if changes:
             files = sorted({change[:3] for change in changes})
-            self.record(pair, f'{context}: data in {", ".join(files)}',
-                        [{'where': f'data in {row[:3]}', 'only': 'left' if row[4] == '-' else 'right', 'record': row[6:]}
-                         for row in sorted(changes)[:10]])
+            shown = [{'where': 'data', 'only': 'left' if row[4] == '-' else 'right', 'record': row[:4] + row[6:]}
+                     for row in sorted(changes)[:10]]
+            self.record(pair, f'{context}: data in {", ".join(files)}', shown)
             return False
         if answers[0] != self.store:
             self.seen['data changes'] += 1
@@ -256,12 +265,13 @@ class Walk:
             context = f'{before.text(1, 2, 5)} {key}'
             for row, col, text in typed:
                 answers = pair.type(f'TYPE {session} {row} {col} {text}')
-                if not self.agreed(pair, answers, f'{context}, TYPE at {row},{col}'):
+                typing = f'{before.text(1, 2, 5)} TYPE at {row},{col}'
+                if not self.agreed(pair, answers, typing):
                     return False
                 if answers[0] != answers[1]:
-                    self.record(pair, f'{context}: field at {row},{col} is locked on one side only',
+                    self.record(pair, f'{typing}: locked on one side only',
                                 [{'where': 'answer', 'left': answers[0], 'right': answers[1]}])
-                    return self.leave(pair, context)
+                    return self.leave(pair, typing)
                 self.seen[f'typed: {answers[0]}'] += 1
             answers = pair.screen(f'KEY {session} {key}')
         if not self.agreed(pair, answers, context):
@@ -284,7 +294,7 @@ class Walk:
         """After a difference this terminal is not used again. The others can go on if the data agree."""
         if self.spare:
             self.free.append(self.spare.pop(0))
-        return bool(self.free or self.open) and self.same_data(pair, context)
+        return self.same_data(pair, context) and bool(self.free or self.open)
 
     def run(self, command, sides, timeout, disk):
         with tempfile.TemporaryDirectory(dir=disk, ignore_cleanup_errors=True) as temp:
@@ -343,6 +353,10 @@ def main():
     parser.add_argument('--out', type=Path)
     parser.add_argument('command', nargs='+', help='command for either program, after --')
     args = parser.parse_args()
+    if min(args.walks, args.keys, args.workers) < 1:
+        parser.error('walks, keys and workers must be at least 1')
+    if not any('{side}' in part for part in args.command):
+        parser.error('the command must use {side}, or both programs would be the same')
     numbers = range(1, args.walks + 1) if args.walk is None else [args.walk]
     walks = run_walks(numbers, args.seed, args.keys, args.command, (args.left, args.right), args.timeout, args.disk,
                       args.workers)
@@ -352,7 +366,7 @@ def main():
         args.out.write_text(text, encoding='utf-8')
     print(text)
     # As in the judge: 0 is no difference, 3 is a difference, and 1 is left to a crash.
-    return 3 if result['findings'] or not walks else 0
+    return 3 if result['findings'] else 0
 
 
 if __name__ == '__main__':

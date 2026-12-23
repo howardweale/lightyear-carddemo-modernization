@@ -152,7 +152,7 @@ class BigIronInnJudgeTest(unittest.TestCase):
             'huge-dump': ('AS-041', 'ctl.txt is far larger than its data'),
             'last-words': ('AS-041', "output after the last answer: 'BYE'"),
             'bad-exit': ('AS-041', 'the program ended with status 3'),
-            'ended-early': ('AS-041', 'the session ended unexpectedly'),
+            'ended-early': ('AS-041', 'state: expected READY, got ENDED'),
             'short-row': ('AS-041', 'not an 80-column screen row'),
             'extra-screen': ('AS-041', "DUMP was answered with 'SCREEN'"),
             'crash': ('AS-041', 'the program ended early'),
@@ -190,7 +190,7 @@ class BigIronInnJudgeTest(unittest.TestCase):
         self.assertEqual(4, len({call.args[0] for call in remove.call_args_list}))
 
     def test_later_stages_are_never_counted_as_passed(self):
-        for name in ('AS-081', 'AS-090', 'AS-091', 'DEMO'):
+        for name in ('AS-090', 'AS-091', 'DEMO'):
             with self.subTest(name):
                 row = judge.run_case(['false'], self.published[name], self.fields, self.layouts)
                 self.assertEqual('not checked', row['result'])

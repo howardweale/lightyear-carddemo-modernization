@@ -44,26 +44,36 @@ print('Checked in containers: no repository at its path, no network but loopback
       'a silent program stopped, right answers passed, no container left.')
 PY
 
-shopt -s nullglob
-for folder in "$root"/factory/big-iron-inn/candidates/*/; do
-  name="$(basename "$folder")"
-  if [ ! -d "${folder}src" ] || [ "$(realpath "${folder}src")" != "${folder}src" ]; then
-    echo "$name: no real src folder" | tee -a "$summary"
-    continue
-  fi
-  classes="$(mktemp -d -p "$disk")"
-  if ! compile "${folder}src" "$classes"; then
-    echo "$name: does not compile" | tee -a "$summary"
-    rm -rf "$classes"
-    continue
-  fi
-  judge "$reports/$name.json" -- -v "$classes:/app:ro" "$image" "${start[@]}" java -cp /app inn.Main
-  rm -rf "$classes"
-  python -I - "$name" "$reports/$name.json" <<'PY' | tee -a "$summary"
+run_stage() { # folder under factory/big-iron-inn, the stages whose cases it must pass
+  local folder name classes stage submissions="$1"
+  shift
+  for folder in "$root/factory/big-iron-inn/$submissions"/*/; do
+    name="$(basename "$folder")"
+    if [ ! -d "${folder}src" ] || [ "$(realpath "${folder}src")" != "${folder}src" ]; then
+      echo "$submissions/$name: no real src folder" | tee -a "$summary"
+      continue
+    fi
+    classes="$(mktemp -d -p "$disk")"
+    if ! compile "${folder}src" "$classes"; then
+      echo "$submissions/$name: does not compile" | tee -a "$summary"
+      rm -rf "$classes"
+      continue
+    fi
+    for stage in "$@"; do
+      judge "$reports/$name-$stage.json" --stage "$stage" -- -v "$classes:/app:ro" "$image" "${start[@]}" java -cp /app inn.Main
+      python -I - "$submissions/$name, stage $stage cases" "$reports/$name-$stage.json" <<'PY' | tee -a "$summary"
 import json, sys
 report = json.load(open(sys.argv[2], encoding='utf-8'))
 print(f'{sys.argv[1]}: {report["counts"]}')
 for row in report['cases']:
     print(f'- {row["id"]} ({row["origin"]}): {row["result"]} {row["note"][:300]} {row.get("stderr", "")}')
 PY
-done
+    done
+    rm -rf "$classes"
+  done
+}
+
+shopt -s nullglob
+run_stage candidates 1
+# Stage 2 includes stage 1's screens, so its submissions must pass those cases too.
+run_stage candidates-stage-2 1 2

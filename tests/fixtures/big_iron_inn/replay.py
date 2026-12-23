@@ -54,7 +54,9 @@ def show(want, fields, layouts, store, fault):
     rows = [''.join(row) for row in grid]
     if fault == 'short-row':
         rows[5] = rows[5][:-1]
-    last = 'ENDED' if ended or fault == 'ended-early' else 'READY'
+    last = 'ENDED' if ended or fault == 'ended-early' else 'BUSY' if want.get('busy') else 'READY'
+    if fault in ('never-busy', 'always-busy') and last != 'ENDED':
+        last = 'READY' if fault == 'never-busy' else 'BUSY'
     lines = ['SCREEN', *(f'|{row}|' for row in rows), f'CURSOR {cursor[0]} {cursor[1]}', last]
     for line in lines * (2 if fault == 'extra-screen' else 1):
         print(line, flush=True)
@@ -62,10 +64,10 @@ def show(want, fields, layouts, store, fault):
 
 
 def main():
-    case = next(case for case in judge.load_stage() if case['id'] == sys.argv[1])
+    case = next(case for stage in (1, 2) for case in judge.load_stage(stage) if case['id'] == sys.argv[1])
     fault, log = sys.argv[2], Path(sys.argv[3]) if len(sys.argv) > 3 else None
     fields, layouts = judge.load_fields(), judge.load_layouts()
-    steps, store, seen = iter(case['steps']), {}, []
+    steps, store, seen, sends = iter(case['steps']), {}, [], []
     sys.stdout.reconfigure(newline='\n')
     step = next(steps)
     for line in sys.stdin:
@@ -92,20 +94,35 @@ def main():
             print('LOCKED' if (closed and fault != 'unlocked') or fault == 'locked' else 'OK', flush=True)
         elif word == 'START':
             show({'screen': 'BI00A', 'message': '', 'cursor': 'MENU-SEL'}, fields, layouts, store, '')
-        elif word == 'KEY':
+        elif word in ('KEY', 'WAIT'):
             if fault == 'crash':
                 return
             if fault == 'hang':
                 time.sleep(60)
-            want = step['expect']
+            if not sends:
+                want = step['expect']
+                sends = [{**part, 'screen': want['screen'], 'busy': True} for part in want.get('progress', [])]
+                if sends:
+                    # A sweep first shows its floors, without a message.
+                    sends.insert(0, {'screen': want['screen'], 'busy': True})
+                    if fault == 'early-commit':
+                        sends[0]['changes'] = sends[1].pop('changes')
+                    if fault == 'lost-floor':
+                        del sends[2]
+                sends.append(want)
+                step = next(steps, step)
+            want = sends.pop(0)
+            if fault == 'stuck' and want.get('busy'):
+                sends = [want]
             for change in want.get('changes', []):
                 if fault != 'lost-change':
-                    store[change['file']].remove(change['before'])
-                    store[change['file']].append(change['after'])
+                    if change['before'] is not None:
+                        store[change['file']].remove(change['before'])
+                    if change['after'] is not None:
+                        store[change['file']].append(change['after'])
             if fault == 'silent-write' and rest.endswith(' F10'):
                 store['ROM'][2] = store['ROM'][2][:-1] + '9'
             show(want, fields, layouts, store, fault)
-            step = next(steps, step)
         if log:
             log.write_text('\n'.join(seen), 'ascii')
     if fault == 'last-words':

@@ -25,7 +25,8 @@ UPSTREAM = ROOT / 'spec/modernization/big-iron-inn/upstream'
 FILES = ('CTL', 'RTY', 'ROM', 'GST', 'RSV', 'FOL', 'CHG')
 ROWS, COLS, LONGEST_LINE, LARGEST_FILE = 24, 80, 400, 100_000
 CONTAINER_START = 120
-CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended'}
+MOST_SENDS = 50
+CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended', 'progress', 'busy'}
 LIMIT = ("Compared with the author's published expectations and with checks read from the COBOL "
          'and BMS source. Not compared with a run on CICS or z/OS. Attributes and colours are not checked.')
 
@@ -35,8 +36,9 @@ class Failed(Exception):
 
 
 class Frame:
-    def __init__(self, rows, cursor, ended):
-        self.rows, self.cursor, self.ended = rows, cursor, ended
+    def __init__(self, rows, cursor, state):
+        self.rows, self.cursor, self.state = rows, cursor, state
+        self.ended = state == 'ENDED'
 
     def text(self, row, col, length):
         return self.rows[row - 1][col - 1:col - 1 + length]
@@ -108,9 +110,9 @@ class Candidate:
         if (line := self.line()) != 'SCREEN':
             raise Failed(f'expected SCREEN, got {line[:80]!r}')
         rows, cursor = [self._row() for _ in range(ROWS)], self._cursor()
-        if (line := self.line()) not in ('READY', 'ENDED'):
-            raise Failed(f'expected READY or ENDED, got {line[:80]!r}')
-        return Frame(rows, cursor, line == 'ENDED')
+        if (line := self.line()) not in ('READY', 'BUSY', 'ENDED'):
+            raise Failed(f'expected READY, BUSY or ENDED, got {line[:80]!r}')
+        return Frame(rows, cursor, line)
 
     def _row(self):
         line = self.line()
@@ -199,13 +201,26 @@ def load_published():
 
 
 def load_stage(number=1):
-    """Return the stage's cases: selected published scenarios, then source-derived ones."""
-    stage, published = read_json(PILOT / f'stage-{number}.json'), load_published()
-    cases = [{**published[name], 'origin': 'published'} for name in stage['published']]
-    cases += [{**case, 'origin': 'source-derived'} for case in stage['source-derived']]
-    for want in (step['expect'] for case in cases for step in case['steps']):
-        if 'shown' in want:
-            want['fields'] = {**stage['shown'][want.pop('shown')], **want.get('fields', {})}
+    """Return the stage's cases: selected published scenarios, then source-derived ones.
+
+    A stage is one file, or a folder with one file for each function. The author wrote some numbers
+    without the leading space the program shows; a file names those fields as right-justified.
+    """
+    paths = [path for path in [PILOT / f'stage-{number}.json'] if path.exists()]
+    paths += sorted((PILOT / f'stage-{number}').glob('*.json'))
+    published, places, chosen, derived = load_published(), load_fields(), [], []
+    for stage in map(read_json, paths):
+        for name in stage['published']:
+            chosen.append({**published[name], 'origin': 'published'})
+            for values in (step['expect'].get('fields', {}) for step in published[name]['steps']):
+                for field in values.keys() & set(stage.get('right-justified', ())):
+                    values[field] = values[field].rjust(places[field]['length'])
+        for case in stage['source-derived']:
+            derived.append({**case, 'origin': 'source-derived'})
+            for want in (step['expect'] for step in case['steps']):
+                if 'shown' in want:
+                    want['fields'] = {**stage['shown'][want.pop('shown')], **want.get('fields', {})}
+    cases = chosen + derived
     if not cases or len({case['id'] for case in cases}) != len(cases):
         raise ValueError('a stage needs distinct cases')
     return cases
@@ -336,8 +351,9 @@ def compare(frame, want, fields, layouts, date):
         if frame.ended and shown == {1: ' ' + want['ended']}:
             return []
         return [f'session end: expected ENDED with only {want["ended"]!r} at row 1, column 2, '
-                f'got {"ENDED" if frame.ended else "READY"} with {str(shown)[:200]}']
-    problems = ['the session ended unexpectedly'] if frame.ended else []
+                f'got {frame.state} with {str(shown)[:200]}']
+    state = 'BUSY' if want.get('busy') else 'READY'
+    problems = [f'state: expected {state}, got {frame.state}'] if frame.state != state else []
     screen = frame.text(1, 2, 5)
     if screen != want['screen']:
         return problems + [f'screen: expected {want["screen"]!r}, got {screen!r}']
@@ -360,8 +376,8 @@ def drive(candidate, case, fields, layouts, work, store):
     date = '-'.join((store['CTL'][0][:4], store['CTL'][0][4:6], store['CTL'][0][6:8]))
     candidate.expect('OK', f'OPEN {work / "seed"}')
 
-    def dump(number):
-        folder = work / 'out' / f'dump-{number}'
+    def dump():
+        folder = work / 'out' / f'dump-{len(list((work / "out").iterdir()))}'
         try:
             folder.mkdir()
         except OSError as error:
@@ -370,32 +386,52 @@ def drive(candidate, case, fields, layouts, work, store):
         candidate.expect('OK', f'DUMP {folder}')
         return read_store(folder)
 
-    if actual := actual_changes(store, dump(0)):
+    def check(number, frame, want, problems=()):
+        """Compare one screen and the data behind it with what the step expects."""
+        nonlocal store
+        problems = [*problems, *compare(frame, want, fields, layouts, date)]
+        before, store = store, dump()
+        found, wanted = actual_changes(before, store), expected_changes(want.get('changes', []))
+        problems += [f'missing change: {row}' for row in (wanted - found).elements()]
+        problems += [f'unexpected change: {row}' for row in (found - wanted).elements()]
+        if problems:
+            raise Failed(f'step {number}: ' + '; '.join(problems))
+
+    if actual := actual_changes(store, dump()):
         raise Failed(f'the data changed between OPEN and DUMP: {sorted(actual)[:4]}')
     screens = {}
     for number, step in enumerate(case['steps'], 1):
-        session = step.get('session', 'A')
+        session, waiting = step.get('session', 'A'), step.get('wait', False)
         problems = []
         if session not in screens:
             screens[session] = candidate.frame(f'START {session}')
             problems = compare(screens[session], {'screen': 'BI00A', 'message': '', 'cursor': 'MENU-SEL',
                                                   'fields': {'MENU-SEL': ''}}, fields, layouts, date)
-        problems += compare(screens[session], {'screen': step['screen']}, fields, layouts, date)
+        problems += compare(screens[session], {'screen': step['screen'], 'busy': waiting}, fields, layouts, date)
         for name in step.get('locked', []):
             row, col, _, _ = place(fields, name)
             candidate.expect('LOCKED', f'TYPE {session} {row} {col} 1')
         for name, value in step.get('input', {}).items():
             row, col, _, _ = place(fields, name)
             candidate.expect('OK', f'TYPE {session} {row} {col} {value}')
-        screens[session] = candidate.frame(f'KEY {session} {step["key"]}')
-        problems += compare(screens[session], step['expect'], fields, layouts, date)
-        before, store = store, dump(number)
-        found, wanted = actual_changes(before, store), expected_changes(step['expect'].get('changes', []))
-        problems += [f'missing change: {row}' for row in (wanted - found).elements()]
-        problems += [f'unexpected change: {row}' for row in (found - wanted).elements()]
-        if problems:
-            raise Failed(f'step {number}: ' + '; '.join(problems))
-        if screens[session].ended:
+        frame = candidate.frame(f'WAIT {session}' if waiting else f'KEY {session} {step["key"]}')
+        want = step['expect']
+        if 'progress' in want:
+            # The published lists name only the screens with a message. The others must leave the data alone.
+            floors = list(want['progress'])
+            for _ in range(MOST_SENDS):
+                if frame.state != 'BUSY':
+                    break
+                silent = not frame.text(23, 2, 79).strip()
+                if not silent and not floors:
+                    problems.append(f'progress: not expected {frame.text(23, 2, 79).strip()!r}')
+                part = {} if silent or not floors else floors.pop(0)
+                check(number, frame, {'screen': want['screen'], 'busy': True, **part}, problems)
+                frame = candidate.frame(f'WAIT {session}')
+            problems += [f'progress: missing {part["message"]!r}' for part in floors]
+        screens[session] = frame
+        check(number, frame, want, problems)
+        if frame.ended:
             del screens[session]
     candidate.finish()
 
@@ -413,7 +449,7 @@ def run_case(command, case, fields, layouts, timeout=20, disk=None):
     the name of the container the command starts, which must print STARTED first.
     """
     row = {'id': case['id'], 'origin': case.get('origin', 'published'), 'summary': case['summary'],
-           'result': 'not checked', 'note': 'batch and self-continuing steps belong to a later stage'}
+           'result': 'not checked', 'note': 'batch jobs belong to a later stage'}
     if not supported(case):
         return row
     name = f'big-iron-inn-{uuid.uuid4().hex}' if '{name}' in command else None

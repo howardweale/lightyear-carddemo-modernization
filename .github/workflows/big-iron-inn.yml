@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Check that the judge passes right answers and catches wrong ones
-        run: PYTHONPATH=.:tests python -B -m unittest test_big_iron_inn_judge -v
+        run: PYTHONPATH=.:tests python -B -m unittest test_big_iron_inn_judge test_big_iron_inn_stage_2 -v
       - name: Check that the comparison finds planted differences and no others
         run: PYTHONPATH=.:tests python -B -m unittest test_big_iron_inn_compare -v
 

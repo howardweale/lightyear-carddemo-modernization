@@ -1,24 +1,24 @@
 # Big Iron Inn pilot
 
-A blind translation of an online CICS application, checked screen by screen. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. Not yet compared with each other. Stages 2 and 3 are planned.
+A blind translation of an online CICS application, checked screen by screen. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. Not yet compared with each other. Stage 2 has its contract and cases, and no submissions yet. Stage 3 is planned.
 
 Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciotta, MIT licensed, vendored unchanged from `HiNoLuGi/big-iron-inn` at `aabbd098231cecf900001ca153c00b6776527043`. The pilot uses the COBOL, CICS and VSAM variant.
 
 ## Stages
 
 1. Main menu and check-in: 5 published scenarios and 13 source-derived cases.
-2. The other online functions, including the self-continuing housekeeping sweep.
+2. All nine online programs, including the housekeeping sweep that updates its screen by itself: 43 published scenarios and 64 source-derived cases, besides those of stage 1.
 3. Batch jobs and the full demo story.
 
 ## Files
 
-- `CONTRACT.md`: what the translator must deliver, and the terminal protocol.
-- `stage-1.json`: the cases. Source-derived ones name the COBOL paragraphs they were read from.
+- `CONTRACT.md` and `CONTRACT-STAGE-2.md`: what the translator must deliver in each stage, and the terminal protocol.
+- `stage-1.json` and `stage-2/`: the cases, for stage 2 in one file per function. Source-derived ones name the COBOL paragraphs they were read from.
 - `fields.json`: screen positions, derived from the upstream functional specification.
 - `judge_candidates.sh`: compiles and judges submissions under `candidates/` in closed containers. It first checks its own containers with a program that looks for gaps, one that never answers, and replayed right answers.
 - `compare_candidates.sh`: sends two submissions the same random key sequences and lists where they differ. It first checks that it finds a planted fault and that each submission agrees with itself.
 - `containers.sh`: the closed containers both scripts use.
-- `candidates/`: each first attempt exactly as written, with a record of its run. The transcripts are kept outside the repository.
+- `candidates/` and `candidates-stage-2/`: each first attempt exactly as written, with a record of its run. The transcripts are kept outside the repository.
 - `tools/big_iron_inn_pack.py`: builds the translator's folder from checksummed files. It leaves out the scenarios and seed data, and one source comment that names an untested screen.
 - `tools/big_iron_inn_judge.py`: drives a candidate and compares screens, cursor, protection and data changes.
 - `tools/big_iron_inn_compare.py`: chooses the random keys, typed text and starting data, and compares every screen, cursor, `LOCKED` answer and dump. `--seed` and `--walk` repeat one sequence.
@@ -27,6 +27,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 
 - The author states that no variant has run on z/OS, so a pass does not show equivalence to CICS.
 - The published scenario AS-002 is not used. It expects the menu to stay on screen at session end, but the COBOL erases it. Case SD-01 follows the COBOL.
+- The author wrote the number of nights without the leading space the COBOL shows on two screens. The case files name those fields as `right-justified`, and the judge pads the author's value.
 - Source-derived cases come from the judge's author reading the COBOL. A reviewer derived them again and agreed. Results are reported separately from the published ones.
 - Not observed: attributes other than protection, colours, change counters, audit records, lock waits, technical errors, and a list of more than 19 free rooms.
 - The application is public. A run counts as blind only if the translator's access was closed and its transcript was checked.

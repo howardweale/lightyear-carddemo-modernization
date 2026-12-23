@@ -1,0 +1,238 @@
+{
+  "schema-version": 1,
+  "function": "F07",
+  "title": "Rooms and Room Types",
+  "scenarios": [
+    {
+      "id": "AS-070",
+      "summary": "Room 110 is added; room 100 is not a valid number.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "7"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI07A",
+          "input": {
+            "RM-ACTION": "A",
+            "RM-ROOMNO": "110",
+            "RM-TYPE": "STD"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07A",
+            "message": "BI017I Entries checked. Press F10 to save them or F12 to change them.",
+            "fields": {
+              "RM-FLOOR": "1",
+              "RM-STATUS": "S",
+              "RM-HKEEP": "C",
+              "RM-TDESC": "Standard double room"
+            }
+          }
+        },
+        {
+          "screen": "BI07A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI07A",
+            "message": "BI715I Room 110 is added.",
+            "changes": [
+              {
+                "file": "ROM",
+                "before": null,
+                "after": "110STD1SC0000000"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "BI07A",
+          "input": {
+            "RM-ACTION": "A",
+            "RM-ROOMNO": "100",
+            "RM-TYPE": "STD"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07A",
+            "message": "BI702E Room number needs 3 digits: floor 1 to 9, then room 01 to 99.",
+            "cursor": "RM-ROOMNO"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-071",
+      "summary": "Occupied room 101 cannot go out of service.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "7"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI07A",
+          "input": {
+            "RM-ACTION": "C",
+            "RM-ROOMNO": "101",
+            "RM-STATUS": "O"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07A",
+            "message": "BI707E Room 101 is occupied; no service change, retype or delete now."
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-072",
+      "summary": "Room 405 out of service would overbook STE on 2027-04-23.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "7"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI07A",
+          "input": {
+            "RM-ACTION": "C",
+            "RM-ROOMNO": "405",
+            "RM-STATUS": "O"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07A",
+            "message": "BI708E This change would overbook room type STE on 2027-04-23."
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-073",
+      "summary": "STE cannot be deleted; FAM occupancy cannot drop below a booking.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "7"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI07A",
+          "key": "F4",
+          "expect": {
+            "screen": "BI07B"
+          }
+        },
+        {
+          "screen": "BI07B",
+          "input": {
+            "RT-ACTION": "D",
+            "RT-CODE": "STE"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07B",
+            "message": "BI714E Room type STE has rooms or reservations; it cannot be deleted."
+          }
+        },
+        {
+          "screen": "BI07B",
+          "input": {
+            "RT-ACTION": "C",
+            "RT-CODE": "FAM",
+            "RT-MAXOCC": "3"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07B",
+            "message": "BI723E A booked reservation of this type has more guests than the new maximum.",
+            "cursor": "RT-MAXOCC"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-074",
+      "summary": "A new STD rate leaves existing reservations unchanged.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "7"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI07A",
+          "key": "F4",
+          "expect": {
+            "screen": "BI07B"
+          }
+        },
+        {
+          "screen": "BI07B",
+          "input": {
+            "RT-ACTION": "C",
+            "RT-CODE": "STD",
+            "RT-RATE": "92.00"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI07B",
+            "message": "BI017I Entries checked. Press F10 to save them or F12 to change them.",
+            "fields": {
+              "RT-ROOMS": "8",
+              "RT-INSERV": "7"
+            }
+          }
+        },
+        {
+          "screen": "BI07B",
+          "key": "F10",
+          "expect": {
+            "screen": "BI07B",
+            "message": "BI719I Room type STD is changed; a new rate applies to later bookings.",
+            "changes": [
+              {
+                "file": "RTY",
+                "before": "STDStandard double room          12+00089.50",
+                "after": "STDStandard double room          12+00092.00"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

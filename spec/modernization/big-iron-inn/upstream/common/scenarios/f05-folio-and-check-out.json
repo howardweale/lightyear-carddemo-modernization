@@ -1,0 +1,384 @@
+{
+  "schema-version": 1,
+  "function": "F05",
+  "title": "Folio and Check-Out",
+  "scenarios": [
+    {
+      "id": "AS-050",
+      "summary": "System charge codes and zero amounts cannot be posted.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "5"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-RESNO": "0000014"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI510I Folio shown; the balance is 190.53."
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-PCODE": "ROOM",
+            "FO-PAMOUNT": "10.00"
+          },
+          "key": "F6",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI503E Charge code ROOM is posted by the system only.",
+            "cursor": "FO-PCODE"
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-PCODE": "FOOD",
+            "FO-PAMOUNT": "0.00"
+          },
+          "key": "F6",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI504E The amount must be from 0.01 to 9999.99.",
+            "cursor": "FO-PAMOUNT"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-051",
+      "summary": "Posting FOOD 24.50 adds tax 1.96.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "5"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-RESNO": "0000014"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI510I Folio shown; the balance is 190.53."
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-PCODE": "FOOD",
+            "FO-PAMOUNT": "24.50"
+          },
+          "key": "F6",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI511I Posting checked. Press F10 to post it or F12 to change it."
+          }
+        },
+        {
+          "screen": "BI05A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI505I Line 006 is posted; the balance is now 216.99.",
+            "fields": {
+              "FO-SEQ.6": "006",
+              "FO-CODE.6": "FOOD",
+              "FO-AMOUNT.6": "24.50",
+              "FO-TAX.6": "1.96"
+            },
+            "changes": [
+              {
+                "file": "RSV",
+                "before": "0000014000004STD20270412202704172I104+00089.5010+0000100.002027041420270407006N",
+                "after": "0000014000004STD20270412202704172I104+00089.5010+0000100.002027041420270407007N"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001400620270415FOODRestaurant                    +0000024.50+0000001.96"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-052",
+      "summary": "F10 on a checked-in stay shows the nights to add and the balance due.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "5"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-RESNO": "0000018"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI510I Folio shown; the balance is 0.00.",
+            "fields": {
+              "FO-ROOM": "404",
+              "FO-POSTED": "0"
+            }
+          }
+        },
+        {
+          "screen": "BI05A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI506I Adds 1 nights; due 211.68. Enter the payment and press F10.",
+            "cursor": "FO-PAYMETH"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-053",
+      "summary": "A payment one cent short is refused; the exact card payment checks out.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "5"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-RESNO": "0000018"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI510I Folio shown; the balance is 0.00."
+          }
+        },
+        {
+          "screen": "BI05A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI506I Adds 1 nights; due 211.68. Enter the payment and press F10."
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-PAYMETH": "CC",
+            "FO-PAYAMT": "211.67"
+          },
+          "key": "F10",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI508E The payment must equal the balance due of 211.68.",
+            "cursor": "FO-PAYAMT"
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-PAYAMT": "211.68"
+          },
+          "key": "F10",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI509I The guest left room 404; the folio is closed with a zero balance.",
+            "changes": [
+              {
+                "file": "ROM",
+                "before": "404STE4SD0000018",
+                "after": "404STE4SD0000000"
+              },
+              {
+                "file": "RSV",
+                "before": "0000018000013STE20270415202704192I404+00189.0000+0000000.000000000020270411001N",
+                "after": "0000018000013STE20270415202704162O404+00189.0000+0000000.002027041520270411003N"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001800120270415ROOMRoom 404 night 2027-04-15     +0000189.00+0000022.68"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001800220270415CARDPayment by card               -0000211.68+0000000.00"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-054",
+      "summary": "After check-out the room is vacant and dirty and the folio balance is zero.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "5"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-RESNO": "0000018"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI510I Folio shown; the balance is 0.00."
+          }
+        },
+        {
+          "screen": "BI05A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI506I Adds 1 nights; due 211.68. Enter the payment and press F10."
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-PAYMETH": "CC",
+            "FO-PAYAMT": "211.67"
+          },
+          "key": "F10",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI508E The payment must equal the balance due of 211.68.",
+            "cursor": "FO-PAYAMT"
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-PAYAMT": "211.68"
+          },
+          "key": "F10",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI509I The guest left room 404; the folio is closed with a zero balance.",
+            "fields": {
+              "FO-STATUS": "Checked out",
+              "FO-DEPART": "2027-04-16",
+              "FO-POSTED": "1",
+              "FO-BALANCE": "0.00",
+              "FO-CODE.1": "ROOM",
+              "FO-CODE.2": "CARD",
+              "FO-AMOUNT.2": "-211.68"
+            },
+            "changes": [
+              {
+                "file": "ROM",
+                "before": "404STE4SD0000018",
+                "after": "404STE4SD0000000"
+              },
+              {
+                "file": "RSV",
+                "before": "0000018000013STE20270415202704192I404+00189.0000+0000000.000000000020270411001N",
+                "after": "0000018000013STE20270415202704162O404+00189.0000+0000000.002027041520270411003N"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001800120270415ROOMRoom 404 night 2027-04-15     +0000189.00+0000022.68"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001800220270415CARDPayment by card               -0000211.68+0000000.00"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-055",
+      "summary": "A checked-out stay accepts no postings.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "5"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-RESNO": "0000001"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI510I Folio shown; the balance is 0.00.",
+            "fields": {
+              "FO-STATUS": "Checked out"
+            }
+          }
+        },
+        {
+          "screen": "BI05A",
+          "input": {
+            "FO-PCODE": "FOOD",
+            "FO-PAMOUNT": "10.00"
+          },
+          "key": "F6",
+          "expect": {
+            "screen": "BI05A",
+            "message": "BI501E Lines can be posted only while the guest is checked in."
+          }
+        }
+      ]
+    }
+  ]
+}

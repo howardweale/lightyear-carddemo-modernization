@@ -1,0 +1,2 @@
+# Upstream bytes are kept exactly as published.
+upstream/** -text -whitespace

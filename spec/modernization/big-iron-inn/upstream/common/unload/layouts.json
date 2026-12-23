@@ -1,0 +1,398 @@
+{
+  "schema-version": 1,
+  "files": {
+    "CTL": {
+      "logical-file": "CONTROL",
+      "file-name": "ctl.txt",
+      "record-length": 30,
+      "key": [],
+      "fields": [
+        {
+          "name": "CTL-BUS-DATE",
+          "start": 1,
+          "length": 8,
+          "format": "date"
+        },
+        {
+          "name": "CTL-NEXT-RESNO",
+          "start": 9,
+          "length": 7,
+          "format": "digits"
+        },
+        {
+          "name": "CTL-NEXT-GUESTNO",
+          "start": 16,
+          "length": 6,
+          "format": "digits"
+        },
+        {
+          "name": "CTL-AUDIT-STATE",
+          "start": 22,
+          "length": 1,
+          "format": "text"
+        },
+        {
+          "name": "CTL-AUDIT-PHASE",
+          "start": 23,
+          "length": 1,
+          "format": "digits"
+        },
+        {
+          "name": "CTL-AUDIT-LASTKEY",
+          "start": 24,
+          "length": 7,
+          "format": "digits"
+        }
+      ]
+    },
+    "RTY": {
+      "logical-file": "ROOMTYPE",
+      "file-name": "rty.txt",
+      "record-length": 44,
+      "key": [
+        "RTY-CODE"
+      ],
+      "fields": [
+        {
+          "name": "RTY-CODE",
+          "start": 1,
+          "length": 3,
+          "format": "text"
+        },
+        {
+          "name": "RTY-DESC",
+          "start": 4,
+          "length": 30,
+          "format": "text"
+        },
+        {
+          "name": "RTY-BEDS",
+          "start": 34,
+          "length": 1,
+          "format": "digits"
+        },
+        {
+          "name": "RTY-MAXOCC",
+          "start": 35,
+          "length": 1,
+          "format": "digits"
+        },
+        {
+          "name": "RTY-RATE",
+          "start": 36,
+          "length": 9,
+          "format": "signed-rate"
+        }
+      ]
+    },
+    "ROM": {
+      "logical-file": "ROOM",
+      "file-name": "rom.txt",
+      "record-length": 16,
+      "key": [
+        "ROM-NUMBER"
+      ],
+      "fields": [
+        {
+          "name": "ROM-NUMBER",
+          "start": 1,
+          "length": 3,
+          "format": "digits"
+        },
+        {
+          "name": "ROM-TYPE",
+          "start": 4,
+          "length": 3,
+          "format": "text"
+        },
+        {
+          "name": "ROM-FLOOR",
+          "start": 7,
+          "length": 1,
+          "format": "digits"
+        },
+        {
+          "name": "ROM-STATUS",
+          "start": 8,
+          "length": 1,
+          "format": "text"
+        },
+        {
+          "name": "ROM-HKEEP",
+          "start": 9,
+          "length": 1,
+          "format": "text"
+        },
+        {
+          "name": "ROM-OCCUPIED-BY",
+          "start": 10,
+          "length": 7,
+          "format": "digits"
+        }
+      ]
+    },
+    "GST": {
+      "logical-file": "GUEST",
+      "file-name": "gst.txt",
+      "record-length": 200,
+      "key": [
+        "GST-NUMBER"
+      ],
+      "fields": [
+        {
+          "name": "GST-NUMBER",
+          "start": 1,
+          "length": 6,
+          "format": "digits"
+        },
+        {
+          "name": "GST-LAST",
+          "start": 7,
+          "length": 25,
+          "format": "text"
+        },
+        {
+          "name": "GST-FIRST",
+          "start": 32,
+          "length": 20,
+          "format": "text"
+        },
+        {
+          "name": "GST-ADDR1",
+          "start": 52,
+          "length": 30,
+          "format": "text"
+        },
+        {
+          "name": "GST-ADDR2",
+          "start": 82,
+          "length": 30,
+          "format": "text"
+        },
+        {
+          "name": "GST-CITY",
+          "start": 112,
+          "length": 20,
+          "format": "text"
+        },
+        {
+          "name": "GST-POSTAL",
+          "start": 132,
+          "length": 10,
+          "format": "text"
+        },
+        {
+          "name": "GST-COUNTRY",
+          "start": 142,
+          "length": 2,
+          "format": "text"
+        },
+        {
+          "name": "GST-PHONE",
+          "start": 144,
+          "length": 16,
+          "format": "text"
+        },
+        {
+          "name": "GST-EMAIL",
+          "start": 160,
+          "length": 40,
+          "format": "text"
+        },
+        {
+          "name": "GST-LOYALTY",
+          "start": 200,
+          "length": 1,
+          "format": "text"
+        }
+      ]
+    },
+    "RSV": {
+      "logical-file": "RESERVATION",
+      "file-name": "rsv.txt",
+      "record-length": 79,
+      "key": [
+        "RSV-NUMBER"
+      ],
+      "fields": [
+        {
+          "name": "RSV-NUMBER",
+          "start": 1,
+          "length": 7,
+          "format": "digits"
+        },
+        {
+          "name": "RSV-GUEST",
+          "start": 8,
+          "length": 6,
+          "format": "digits"
+        },
+        {
+          "name": "RSV-TYPE",
+          "start": 14,
+          "length": 3,
+          "format": "text"
+        },
+        {
+          "name": "RSV-ARRIVAL",
+          "start": 17,
+          "length": 8,
+          "format": "date"
+        },
+        {
+          "name": "RSV-DEPART",
+          "start": 25,
+          "length": 8,
+          "format": "date"
+        },
+        {
+          "name": "RSV-GUESTS",
+          "start": 33,
+          "length": 1,
+          "format": "digits"
+        },
+        {
+          "name": "RSV-STATUS",
+          "start": 34,
+          "length": 1,
+          "format": "text"
+        },
+        {
+          "name": "RSV-ROOM",
+          "start": 35,
+          "length": 3,
+          "format": "digits"
+        },
+        {
+          "name": "RSV-RATE",
+          "start": 38,
+          "length": 9,
+          "format": "signed-rate"
+        },
+        {
+          "name": "RSV-DISC",
+          "start": 47,
+          "length": 2,
+          "format": "digits"
+        },
+        {
+          "name": "RSV-DEPOSIT",
+          "start": 49,
+          "length": 11,
+          "format": "signed-amount"
+        },
+        {
+          "name": "RSV-POSTED-THRU",
+          "start": 60,
+          "length": 8,
+          "format": "date"
+        },
+        {
+          "name": "RSV-BOOKED-ON",
+          "start": 68,
+          "length": 8,
+          "format": "date"
+        },
+        {
+          "name": "RSV-NEXT-SEQ",
+          "start": 76,
+          "length": 3,
+          "format": "digits"
+        },
+        {
+          "name": "RSV-INVOICED",
+          "start": 79,
+          "length": 1,
+          "format": "text"
+        }
+      ]
+    },
+    "FOL": {
+      "logical-file": "FOLIO",
+      "file-name": "fol.txt",
+      "record-length": 74,
+      "key": [
+        "FOL-RESNO",
+        "FOL-SEQ"
+      ],
+      "fields": [
+        {
+          "name": "FOL-RESNO",
+          "start": 1,
+          "length": 7,
+          "format": "digits"
+        },
+        {
+          "name": "FOL-SEQ",
+          "start": 8,
+          "length": 3,
+          "format": "digits"
+        },
+        {
+          "name": "FOL-DATE",
+          "start": 11,
+          "length": 8,
+          "format": "date"
+        },
+        {
+          "name": "FOL-CODE",
+          "start": 19,
+          "length": 4,
+          "format": "text"
+        },
+        {
+          "name": "FOL-DESC",
+          "start": 23,
+          "length": 30,
+          "format": "text"
+        },
+        {
+          "name": "FOL-AMOUNT",
+          "start": 53,
+          "length": 11,
+          "format": "signed-amount"
+        },
+        {
+          "name": "FOL-TAX",
+          "start": 64,
+          "length": 11,
+          "format": "signed-amount"
+        }
+      ]
+    },
+    "CHG": {
+      "logical-file": "CHARGECODE",
+      "file-name": "chg.txt",
+      "record-length": 40,
+      "key": [
+        "CHG-CODE"
+      ],
+      "fields": [
+        {
+          "name": "CHG-CODE",
+          "start": 1,
+          "length": 4,
+          "format": "text"
+        },
+        {
+          "name": "CHG-DESC",
+          "start": 5,
+          "length": 30,
+          "format": "text"
+        },
+        {
+          "name": "CHG-KIND",
+          "start": 35,
+          "length": 1,
+          "format": "text"
+        },
+        {
+          "name": "CHG-TAXRATE",
+          "start": 36,
+          "length": 5,
+          "format": "rate"
+        }
+      ]
+    }
+  }
+}

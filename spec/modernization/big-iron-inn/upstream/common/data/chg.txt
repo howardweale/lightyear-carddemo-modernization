@@ -1,0 +1,9 @@
+CANXLate cancellation fee         S00.00
+CARDPayment by card               P00.00
+CASHPayment in cash               P00.00
+DEPODeposit received              R00.00
+FOODRestaurant                    C08.00
+MINIMinibar                       C20.00
+NOSHNo-show fee                   S00.00
+PARKParking                       C20.00
+ROOMRoom night                    S12.00

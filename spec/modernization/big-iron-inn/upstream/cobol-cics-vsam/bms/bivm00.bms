@@ -1,0 +1,53 @@
+*----------------------------------------------------------------------
+* BIVM00: MAPSET OF F00, MAIN MENU, BIG IRON INN VARIANT V.
+* Screen BI00A lists the eight functions and takes one selection.
+* MENUSEL is unprotected with FSET, so it returns with every key.
+* BIVO00 sets attributes and the cursor at run time from BIVCATTR;
+* the attributes below hold for the first display only.
+*----------------------------------------------------------------------
+BIVM00   DFHMSD TYPE=&SYSPARM,MODE=INOUT,LANG=COBOL,STORAGE=AUTO,      X
+               TIOAPFX=YES,CTRL=FREEKB,TERM=3270-2,                    X
+               DSATTS=(COLOR,HILIGHT),MAPATTS=(COLOR,HILIGHT)
+BI00A    DFHMDI SIZE=(24,80),LINE=1,COLUMN=1
+* Row 1: screen identifier, product, title and business date.
+         DFHMDF POS=(1,1),LENGTH=5,ATTRB=(ASKIP,NORM),COLOR=BLUE,      X
+               INITIAL='BI00A'
+         DFHMDF POS=(1,8),LENGTH=12,ATTRB=(ASKIP,NORM),COLOR=BLUE,     X
+               INITIAL='BIG IRON INN'
+         DFHMDF POS=(1,22),LENGTH=9,ATTRB=(ASKIP,NORM),COLOR=NEUTRAL,  X
+               INITIAL='MAIN MENU'
+         DFHMDF POS=(1,64),LENGTH=5,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Date:'
+HDDATE   DFHMDF POS=(1,70),LENGTH=10,ATTRB=(ASKIP,NORM),COLOR=TURQUOISE
+* Rows 4 to 13: the prompt and the eight functions.
+         DFHMDF POS=(4,9),LENGTH=46,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Type the number of a function and press Enter.'
+         DFHMDF POS=(6,11),LENGTH=20,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='1  Room availability'
+         DFHMDF POS=(7,11),LENGTH=45,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='2  Reservations: new, change, cancel, inquire'
+         DFHMDF POS=(8,11),LENGTH=19,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='3  Reservation list'
+         DFHMDF POS=(9,11),LENGTH=11,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='4  Check-in'
+         DFHMDF POS=(10,11),LENGTH=22,ATTRB=(ASKIP,NORM),COLOR=GREEN,  X
+               INITIAL='5  Folio and check-out'
+         DFHMDF POS=(11,11),LENGTH=20,ATTRB=(ASKIP,NORM),COLOR=GREEN,  X
+               INITIAL='6  Guest maintenance'
+         DFHMDF POS=(12,11),LENGTH=23,ATTRB=(ASKIP,NORM),COLOR=GREEN,  X
+               INITIAL='7  Rooms and room types'
+         DFHMDF POS=(13,11),LENGTH=21,ATTRB=(ASKIP,NORM),COLOR=GREEN,  X
+               INITIAL='8  Housekeeping sweep'
+* Row 16: the selection; a stopper ends the input field.
+         DFHMDF POS=(16,9),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='Selection . . .  :'
+MENUSEL  DFHMDF POS=(16,28),LENGTH=1,ATTRB=(UNPROT,NORM,FSET,IC),      X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(16,30),LENGTH=1,ATTRB=(ASKIP,NORM)
+* Row 23: the message line.
+MSGLINE  DFHMDF POS=(23,1),LENGTH=79,ATTRB=(ASKIP,BRT),COLOR=YELLOW
+* Row 24: the active function keys.
+         DFHMDF POS=(24,1),LENGTH=28,ATTRB=(ASKIP,NORM),COLOR=BLUE,    X
+               INITIAL='Enter=Select  F3=End session'
+         DFHMSD TYPE=FINAL
+         END

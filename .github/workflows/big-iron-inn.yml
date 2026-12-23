@@ -1,0 +1,23 @@
+name: Big Iron Inn pilot
+on:
+  pull_request:
+    paths: ['factory/big-iron-inn/**', 'spec/modernization/big-iron-inn/**', 'tests/test_big_iron_inn_judge.py', 'tests/fixtures/big_iron_inn/**', '.github/workflows/big-iron-inn.yml']
+  push:
+    branches: [main]
+    paths: ['factory/big-iron-inn/**', 'spec/modernization/big-iron-inn/**', 'tests/test_big_iron_inn_judge.py', 'tests/fixtures/big_iron_inn/**', '.github/workflows/big-iron-inn.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'branch' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  judge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Check that the judge passes right answers and catches wrong ones
+        run: PYTHONPATH=tests python -B -m unittest test_big_iron_inn_judge -v

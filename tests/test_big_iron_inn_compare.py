@@ -90,6 +90,25 @@ class BigIronInnCompareTest(unittest.TestCase):
         self.assertEqual([{'where': 'ARRRPT record 2', 'left': ' Total 1', 'right': ' Total 2'}], example['shown'])
         self.assertRegex(example['requests'][-1], r'^JOB BJ03 (without a parameter|\S)')
 
+    def test_no_job_runs_after_a_terminal_was_left_busy(self):
+        run_job, before = compare.Walk.run_job, []
+
+        def watched(walk, pair):
+            before.append(walk.left_busy)
+            return run_job(walk, pair)
+        with mock.patch.object(compare.Walk, 'run_job', watched):
+            walks, _ = self.compare('none', 'busy', stage=3)
+        self.assertIn(True, [walk.left_busy for walk in walks])
+        self.assertEqual({False}, set(before))
+
+    def test_a_dump_that_no_correct_program_can_write_is_refused(self):
+        seed, empty = judge.make_seed([]), {code: [] for code in judge.FILES}
+        self.assertEqual([seed, empty], [compare.check_store(store) for store in (seed, empty)])
+        for rows, reason in {('ROM', ()): 'lost every record', ('ROM', ('101STD1SC000000',)): 'wrong length',
+                             ('CTL', ('20270230' + seed['CTL'][0][8:],)): 'no valid business date'}.items():
+            with self.subTest(reason), self.assertRaisesRegex(judge.Failed, reason):
+                compare.check_store({**seed, rows[0]: list(rows[1])})
+
     def test_random_jobs_are_mostly_good_and_fit_their_files(self):
         rng, seed, names, damaged = random.Random(5), judge.make_seed([]), Counter(), Counter()
         for _ in range(3000):

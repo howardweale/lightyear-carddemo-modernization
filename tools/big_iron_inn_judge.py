@@ -27,6 +27,7 @@ FILES = ('CTL', 'RTY', 'ROM', 'GST', 'RSV', 'FOL', 'CHG')
 LENGTHS = {'CTL': 30, 'RTY': 44, 'ROM': 16, 'GST': 200, 'RSV': 79, 'FOL': 74, 'CHG': 40}
 ROWS, COLS, LONGEST_LINE, LARGEST_FILE = 24, 80, 400, 100_000
 CONTAINER_START = 120
+NO_ANSWER, MOST_SILENT = 'no complete answer in time', 10
 # What a case can expect of a screen, and of a batch job.
 CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended', 'progress', 'busy', 'open'}
 JOB_CHECKED = {'return-code', 'job-log', 'report', 'report-contains', 'changes', 'unload', 'store-empty'}
@@ -80,7 +81,7 @@ class Candidate:
         try:
             value = self.lines.get(timeout=max(0, self.deadline - time.monotonic()))
         except queue.Empty:
-            raise Failed('no complete answer in time') from None
+            raise Failed(NO_ANSWER) from None
         if value is None:
             raise Failed('the program ended early')
         if not value.endswith(b'\n'):
@@ -427,8 +428,12 @@ def read_job(folder, name):
         lengths.update({'UNLD' + code: LENGTHS[code] for code in FILES})
     if folder.is_symlink():
         raise Failed(f'{folder.name} was replaced by a link')
-    present, found = {entry.name for entry in os.scandir(folder)}, {}
-    if extra := sorted(present - set(lengths) - {'BIPARM', *('SEED' + code for code in FILES)}):
+    try:
+        present, found = set(os.listdir(folder)), {}
+    except OSError as error:
+        raise Failed(f'{folder.name} cannot be read: {error.strerror}') from None
+    given = {'BIPARM', *('SEED' + code for code in FILES if name == 'BJ01')}
+    if extra := sorted(present - set(lengths) - given):
         raise Failed(f'{name} left files that are not its own: {extra[:4]}')
     for file, length in lengths.items():
         *rows, rest = read_limited(folder / file).decode('ascii', 'replace').split('\n') if file in present else ['']
@@ -560,10 +565,10 @@ def drive(candidate, case, fields, layouts, work, store, retype):
         name, want, folder = step['job'], step['expect'], new_folder('job')
         seeds = changed_seed(step.get('seed-changes', [])) if name == 'BJ01' else None
         write_job(folder, step.get('parameters'), seeds)
-        code = candidate.job(name, folder)
+        code, found = candidate.job(name, folder), read_job(folder, name)
         before, store = store, dump()
         problems = [] if code == want['return-code'] else [f'return code: expected {want["return-code"]}, got {code}']
-        problems += job_problems(name, want, store, read_job(folder, name))
+        problems += job_problems(name, want, store, found)
         # A load that ends well leaves the seed files it was given, with the changes the case names.
         loaded = seeds is not None and want['return-code'] == 0
         problems += change_problems(seeds if loaded else before, store, want.get('changes', []))
@@ -684,6 +689,19 @@ def run_once(command, case, fields, layouts, timeout=20, disk=None, retype=False
     return row if row['result'] == 'passed' or not errors else {**row, 'stderr': errors}
 
 
+def run_cases(command, cases, *options):
+    """Run every case. A program that keeps giving no answer is not tried again, or it would use up the job's time."""
+    rows, silent = [], 0
+    for case in cases:
+        if silent == MOST_SILENT:
+            rows.append({'id': case['id'], 'origin': case['origin'], 'summary': case['summary'], 'result': 'not run',
+                         'note': f'{MOST_SILENT} earlier cases got {NO_ANSWER}'})
+            continue
+        rows.append(run_case(command, case, *options))
+        silent += rows[-1]['note'].endswith(NO_ANSWER)
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', type=int, default=1)
@@ -695,7 +713,7 @@ def main():
     args = parser.parse_args()
     fields, layouts = load_fields(), load_layouts()
     cases = [case for case in load_stage(args.stage) if args.case in (None, case['id'])]
-    rows = [run_case(args.command, case, fields, layouts, args.timeout, args.disk) for case in cases]
+    rows = run_cases(args.command, cases, fields, layouts, args.timeout, args.disk)
     counts = Counter(f'{row["origin"]} {row["result"]}' for row in rows)
     text = json.dumps({'limit': LIMIT, 'selected': len(rows), 'counts': dict(counts), 'cases': rows}, indent=2) + '\n'
     if args.out:

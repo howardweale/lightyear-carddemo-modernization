@@ -12,7 +12,7 @@ Work only from this folder. Do not search the web or read other folders. The app
 - Translate all five batch programs in full: `BIVB01` to `BIVB05`.
 - Translate what they call: the pricing routine `BIVR01`, the edit services `BIVR02`, and from `BIVE00` the technical error screen.
 - Leave out the audit writer `BIVS00` and the job control. The job streams in `source/jcl` show which files each program gets.
-- Keep change counters, locking, rollback and the audit record of each update in memory. A counter shows only when another terminal or a job changes a record between an Enter and its F10. Describe your design in `NOTES.md`.
+- Keep change counters, locking, rollback and the audit record of each update in memory. No screen or file shows a counter. It matters where a program compares the counter it saved with the record's, because another terminal or a job may have changed the record since. Describe your design in `NOTES.md`.
 
 ## Deliverable
 
@@ -97,7 +97,7 @@ The job's folder exists. Each sequential file of the program is a file in it, na
 | `UNLDCTL` to `UNLDCHG` | As in Files | |
 
 - Every record has its full length and ends with a line feed.
-- Write the files the program opens, at every return code. A file it never opens may be missing or empty. Leave no other files in the folder.
+- Write the files the program opens, at every return code. One without records may be missing or empty. Leave no other files in the folder.
 - The indexes over alternate keys are always up to date.
 
 ## Files
@@ -106,10 +106,10 @@ The job's folder exists. Each sequential file of the program is a file in it, na
 
 - ASCII, fixed-length records, each ending with a line feed, in ascending key order.
 - Keep all spaces inside a record, including trailing ones.
-- Signed amounts are a sign, seven digits, a point and two digits. Signed rates have five digits before the point. Unsigned rates have two and no sign. A signed zero always has a plus sign.
+- Signed amounts are a sign, seven digits, a point and two digits. Signed rates have five digits before the point. Unsigned rates have two and no sign. In `DUMP` and `UNLD` files a signed zero always has a plus sign.
 - Change counters and audit records are not in any file.
 - `OPEN` gets well-formed records but does not repeat the checks of `BIVB01`. They can show what a failed job left behind.
 - An empty file in `OPEN` is one that was never loaded. While there is one, only `BJ01` and `DUMP` are sent.
-- `SEED` files have full-length ASCII records but can break any other rule, so that `BIVB01` rejects them.
+- `SEED` files have full-length ASCII records but can break any other rule of this list. `BIVB01` alone decides which of them it refuses.
 - Compare text in ASCII order.
 - A browse started with a key of HIGH-VALUES stands after the last record, ready to read backward.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Send two translations the same random key sequences and report where they differ.
-# This reports results: a difference is a finding. Only a broken harness fails the job.
+# This reports results: a difference is a finding. Only a broken harness fails the job, or a translation that
+# cannot be compared because it does not compile or gives different answers to the same keys.
 # Usage: compare_candidates.sh STAGE LEFT RIGHT WALKS, with two folder names under candidates/ or candidates-stage-STAGE/.
 # NAME-diagnostic is a copy of NAME with its patch in diagnostics/ applied. It is not a submission.
 set -euo pipefail
@@ -28,7 +29,7 @@ for name in "$left" "$right"; do
   source="$(sources_of "$submissions" "$name")"
   mkdir "$disk/$name"
   if [ ! -d "$source" ] || [ "$(realpath "$source")" != "$source" ] || ! compile "$source" "$disk/$name"; then
-    echo "Harness failure: $name has no real src folder, or does not compile" | tee -a "$summary"
+    echo "Nothing to compare: $name has no real src folder, or does not compile" | tee -a "$summary"
     exit 1
   fi
 done
@@ -58,7 +59,7 @@ for name, report in ((left, first), (right, second)):
     shown = [(row, row['examples'][0]['shown'][0]) for row in report['findings']]
     broke = [row for row, first in shown if first['where'] == 'answer' and first['left'] == first['right']]
     if broke != report['findings']:
-        sys.exit(f'Harness failure: {name} differs from itself: {report["findings"]}')
+        sys.exit(f'Nothing to compare: {name} differs from itself: {report["findings"]}')
     print(f'{name} agreed with itself in {report["walks"]} walks.')
     for row in broke:
         print(f'- {name}, both times: {row["signature"]} ({row["times"]} times)')
@@ -69,7 +70,7 @@ python -I - "$reports/compared.json" <<'PY' | tee -a "$summary"
 import json, sys
 compared = json.load(open(sys.argv[1], encoding='utf-8'))
 print(f'{compared["walks"]} random walks, {compared["walks without a difference"]} without a difference, '
-      f'{compared["agreed"].get("screens", 0)} screens the same.')
+      f'{compared["agreed"].get("screens", 0)} screens and {compared["agreed"].get("jobs", 0)} jobs the same.')
 for row in compared['findings']:
     print(f'- {row["signature"]} ({row["times"]} times in {row["walks"]} walks)')
 PY

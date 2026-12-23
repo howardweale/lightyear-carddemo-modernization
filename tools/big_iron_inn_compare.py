@@ -6,6 +6,7 @@ settle the point. No difference is weaker: both can make the same mistake.
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+import datetime
 import itertools
 import json
 from pathlib import Path
@@ -111,6 +112,22 @@ def move(rng, screen, store, fields, stage=1):
     return typed, rng.choice(OTHER_KEYS) if key == 'other' else key
 
 
+def check_store(store):
+    """Refuse data that no correct program can have, since the next steps of a walk are chosen from it."""
+    if any('\ufffd' in row for rows in store.values() for row in rows):
+        raise judge.Failed('the dump is not ASCII')
+    if any(len(row) != judge.LENGTHS[code] for code, rows in store.items() for row in rows):
+        raise judge.Failed('the dump has a record of the wrong length')
+    if any(store.values()) and not all(store.values()):
+        raise judge.Failed('the dump has lost every record of a file')
+    try:
+        for row in store['CTL']:
+            datetime.date.fromisoformat(row[:8])
+    except ValueError:
+        raise judge.Failed('the dump has no valid business date') from None
+    return store
+
+
 class Pair:
     """Both programs, with the requests they were sent."""
 
@@ -182,10 +199,7 @@ class Pair:
         def act(program, work):
             folder = self.new_folder(work, 'dump')
             program.expect('OK', f'DUMP {folder}')
-            store = judge.read_store(folder)
-            if any('\ufffd' in row for rows in store.values() for row in rows):
-                raise judge.Failed('the dump is not ASCII')
-            return store
+            return check_store(judge.read_store(folder))
         return self.ask('DUMP', act)
 
     def job(self, name, parameters, changes):
@@ -255,6 +269,7 @@ class Walk:
             self.given, self.store = 'empty files', {code: [] for code in judge.FILES}
         self.found, self.seen, self.last = [], Counter(), ()
         self.free, self.spare, self.open = list('ABC'), list('DEFGHIJKLMNOPQRSTUVWXYZ'), {}
+        self.left_busy = False
 
     def record(self, pair, signature, shown):
         self.found.append({'signature': signature, 'walk': self.number, 'requests': list(pair.requests),
@@ -321,8 +336,8 @@ class Walk:
 
     def step(self, pair):
         """Open a terminal, or type and press a key on one. Return whether the walk can go on."""
-        if self.stage == 3 and (not all(self.store.values()) or self.rng.random() < 0.08
-                                and not any(screen.state == 'BUSY' for screen in self.open.values())):
+        busy = self.left_busy or any(screen.state == 'BUSY' for screen in self.open.values())
+        if self.stage == 3 and (not all(self.store.values()) or self.rng.random() < 0.08 and not busy):
             return self.run_job(pair)
         if not self.open or self.free and self.rng.random() < 0.08:
             session = self.free.pop(self.rng.randrange(len(self.free)))
@@ -352,6 +367,8 @@ class Walk:
         if parts:
             told = ids[0] if ids[0] == ids[1] else f'{ids[0]} against {ids[1]}'
             self.record(pair, f'{context}, {told}: {", ".join(parts)}', shown)
+            # Its task may never end now, and no job may run before it does.
+            self.left_busy |= 'BUSY' in (answers[0].state, answers[1].state)
             return self.leave(pair, context)
         self.seen['screens'] += 1
         self.seen[f'{context}: {ids[0]}'] += 1

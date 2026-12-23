@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPLAY = ROOT / 'tests/fixtures/big_iron_inn/replay.py'
 COBOL = judge.UPSTREAM / 'cobol-cics-vsam'
 PUBLISHED = [f'AS-{number:03}' for number in range(90, 100)] + ['DEMO']
-DERIVED = [f'SB-{job}{number:02}' for job, last in ((1, 9), (2, 12), (3, 5), (4, 4), (5, 2))
+DERIVED = [f'SB-{job}{number:02}' for job, last in ((1, 9), (2, 13), (3, 6), (4, 5), (5, 2))
            for number in range(1, last + 1)]
 
 
@@ -82,6 +82,15 @@ class BigIronInnStage3Test(unittest.TestCase):
             judge.write_job(Path(temp), None, None)
             self.assertEqual([], list(Path(temp).iterdir()))
 
+    def test_a_job_may_leave_only_its_own_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / 'SEEDCTL').touch()
+            self.assertEqual({'JOBLOG': []}, judge.read_job(folder, 'BJ01'))
+            for place, name in ((folder, 'BJ02'), (folder / 'gone', 'BJ01')):
+                with self.subTest(name), self.assertRaises(judge.Failed):
+                    judge.read_job(place, name)
+
     def test_each_fault_is_caught_for_its_own_reason(self):
         for fault, name, reason in (
                 ('no-code', 'AS-092', "JOB was answered with 'DONE', not a return code"),
@@ -107,7 +116,10 @@ class BigIronInnStage3Test(unittest.TestCase):
         for case, step in self.jobs:
             want = step['expect']
             with self.subTest(case['id'], job=step['job']):
-                self.assertTrue(want['job-log'] and max(map(len, want['job-log'])) <= 100)
+                # Only a report that goes well or stops on a technical error writes nothing to its log.
+                silent = step['job'] == 'BJ03' and want['return-code'] in (0, 12) or case['id'] == 'SB-405'
+                self.assertTrue(want['job-log'] or silent)
+                self.assertTrue(all(len(line) <= 100 for line in want['job-log']))
                 self.assertTrue(all(re.match(r'BI9\d\d[EIS] .', line) for line in want['job-log']))
                 self.assertEqual(step['job'] in judge.REPORTS, 'report' in want)
                 for page in want.get('report', []):

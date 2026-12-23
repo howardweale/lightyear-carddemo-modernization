@@ -20,7 +20,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 
 1. Main menu and check-in: 5 published scenarios and 13 source-derived cases.
 2. All nine online programs, including the housekeeping sweep that updates its screen by itself: 43 published scenarios and 80 source-derived cases, besides those of stage 1.
-3. The whole application: all nine online programs and the five batch jobs (load, night audit, arrivals report, invoices, unload). 11 published scenarios, one of them the author's full demo story, and 32 source-derived cases, besides those of stages 1 and 2.
+3. The whole application: all nine online programs and the five batch jobs (load, night audit, arrivals report, invoices, unload). 11 published scenarios, one of them the author's full demo story, and 35 source-derived cases, besides those of stages 1 and 2.
 
 ## Files
 
@@ -33,19 +33,19 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 - `containers.sh`: the closed containers both scripts use.
 - `candidates/` and `candidates-stage-2/`: each first attempt exactly as written, with a record of its run. The transcripts are kept outside the repository.
 - `tools/big_iron_inn_pack.py`: builds the translator's folder from checksummed files. It leaves out the scenarios and seed data, and one source comment that names an untested screen.
-- `tools/big_iron_inn_judge.py`: drives a candidate and compares screens, cursor, protection and data changes. For a job it compares the return code, every record of the files the job wrote, and the data before and after.
-- `tools/big_iron_inn_compare.py`: chooses the random keys, typed text and starting data, and compares every screen, cursor, `LOCKED` answer and dump. `--seed` and `--walk` repeat one sequence. For stage 2, `tools/big_iron_inn_forms.py` fills in whole forms, so that many bookings, postings and changes get past the checks. For stage 3, `tools/big_iron_inn_jobs.py` adds batch jobs between the keys, some with bad parameters or damaged seed files, and one walk in five starts with an application that was never loaded.
+- `tools/big_iron_inn_judge.py`: drives a candidate and compares screens, cursor, protection and data changes. For a job it compares the return code, every record of the files the job wrote, and the data before and after. After ten cases without an answer in time it runs no more, and says so for each of the rest.
+- `tools/big_iron_inn_compare.py`: chooses the random keys, typed text and starting data, and compares every screen, `LOCKED` answer and dump, and the cursor of every screen that takes input. `--seed` and `--walk` repeat one sequence. For stage 2, `tools/big_iron_inn_forms.py` fills in whole forms, so that many bookings, postings and changes get past the checks. For stage 3, `tools/big_iron_inn_jobs.py` adds batch jobs between the keys, some with bad parameters or damaged seed files, and one walk in five starts with an application that was never loaded.
 
 ## Limits
 
-- The author states that no variant has run on z/OS, so a pass does not show equivalence to CICS.
+- The author's README says that its steps for z/OS have not been verified on a real system, and the pilot has not run the original either. So a pass does not show equivalence to CICS.
 - The published scenario AS-002 is not used. It expects the menu to stay on screen at session end, but the COBOL erases it. Case SD-01 follows the COBOL.
 - The author wrote numbers without the leading spaces the COBOL shows. The judge adds them, so a number in the wrong column fails.
-- From stage 2 on, the judge runs each case that names its screens' open fields twice, which is every case with a screen. Both times it types into every named field that should be locked, except on the passing screens of a sweep, and checks that typing changes no data. The second time it also types every open field again as it stands, which a correct program does not notice. For stage 1 it runs each case once and tries only the locked fields the case names.
+- From stage 2 on, the judge runs each case with a screen a second time if it passes. Both times it types into every named field that should be locked, except on the passing screens of a sweep, and checks that typing changes no data. The second time it also types every open field again as it stands, which a correct program does not notice. For stage 1 it runs each case once and tries only the locked fields the case names.
 - Source-derived cases come from the judge's author reading the COBOL. For stage 1 a reviewer derived them again and agreed. Results are reported separately from the published ones, but from stage 2 on a published scenario can also fail on a result its author did not write down.
-- A job runs through one request, with a plain file for each DD name and the carriage control in a report's first column. The job streams, abends and restarts by the system are not covered. The night audit is interrupted only by the author's own `STOPAFTER` parameter.
+- A job runs through one request, with a plain file for each DD name and the carriage control in a report's first column. The job streams, abends and restarts by the system are not covered. The night audit is interrupted only by the author's own `STOPAFTER` parameter and, in SB-206, by a conflicting folio line.
 - No job runs while a task is busy, and only the load runs on an application that was never loaded.
-- Cases SB-305 and SB-403 start with records that the load job would refuse. They show what the reports do with such records.
+- Cases SB-305, SB-306, SB-403 and SB-405 start with data that the load job would refuse. They show what the reports do with it.
 - Not observed: attributes other than protection, colours, change counters, audit records, lock waits, technical errors, and a list of more than 19 free rooms.
 - The application is public. A run counts as blind only if the translator's access was closed and its transcript was checked.
 - Agreement between two submissions does not show that either is right. A difference shows only that one is wrong or the source is unclear, so each is checked against the source by hand.

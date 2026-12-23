@@ -1,6 +1,6 @@
 # Big Iron Inn pilot
 
-A blind translation of an online CICS application, checked screen by screen. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. In run 51415039635 on `af527948` they gave the same 36,000 screens for 600 random key sequences. Stage 2 has its contract and cases, and no submissions yet. Stage 3 is planned.
+A blind translation of an online CICS application, checked screen by screen. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. In run 51415039635 on `af527948` they gave the same 36,000 screens for 600 random key sequences. Two first attempts at stage 2 are written. Not yet compiled or judged. Stage 3 is planned.
 
 Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciotta, MIT licensed, vendored unchanged from `HiNoLuGi/big-iron-inn` at `aabbd098231cecf900001ca153c00b6776527043`. The pilot uses the COBOL, CICS and VSAM variant.
 

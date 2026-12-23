@@ -180,6 +180,20 @@ class BigIronInnStage2Test(unittest.TestCase):
                         for name in shown.get('open', []):
                             self.assertTrue(self.fields[name.split('.')[0]]['input'], name)
 
+    def test_the_diagnostic_copy_adds_exactly_one_letter(self):
+        name = 'gpt-6.3-astra'
+        lines = (judge.PILOT / f'diagnostics/candidates-stage-2-{name}.patch').read_text(encoding='ascii').splitlines()
+        self.assertEqual(['--- a/src/inn/Terminal.java', '+++ b/src/inn/Terminal.java', '@@ -9,3 +9,3 @@'], lines[:3])
+        self.assertEqual([' ', '-', '+', ' '], [line[0] for line in lines[3:]])
+        kept, old, new, following = (line[1:] for line in lines[3:])
+        self.assertEqual(new, old.replace('AH<', 'AHI<'))
+        self.assertEqual(len(old) + 1, len(new))
+        attempt = (judge.PILOT / f'candidates-stage-2/{name}/src/inn/Terminal.java').read_text(encoding='ascii')
+        self.assertEqual([kept, old, following], attempt.splitlines()[8:11])
+        # The letter is the attribute the programs give a field in error.
+        copybook = (judge.UPSTREAM / 'cobol-cics-vsam/copybook/bivcattr.cpy').read_text(encoding='ascii')
+        self.assertRegex(copybook, r"AT-UNPROT-BRT-FSET +PIC X +VALUE 'I'\.")
+
     def test_translator_pack_holds_the_stage_2_contract_and_no_answers(self):
         with tempfile.TemporaryDirectory() as temp:
             first, second = pack.build(Path(temp) / 'one', 1), pack.build(Path(temp) / 'two', 2)

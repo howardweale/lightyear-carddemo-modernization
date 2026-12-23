@@ -1,6 +1,16 @@
 # Big Iron Inn pilot
 
-A blind translation of an online CICS application, checked screen by screen. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. In run 51415039635 on `af527948` they gave the same 36,000 screens for 600 random key sequences. Two first attempts at stage 2 are written. Not yet compiled or judged. Stage 3 is planned.
+A blind translation of an online CICS application, checked screen by screen. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. In run 51415039635 on `af527948` they gave the same 36,000 screens for 600 random key sequences. Stage 3 is planned.
+
+First attempts at stage 2, judged in run 51435353469 on `89ad14ba`:
+
+| Cases passed | `claude-opus-5-6` | `gpt-6.3-astra` |
+|---|---|---|
+| Stage 1 | 18 of 18 | 14 of 18 |
+| Stage 2, published | 43 of 43 | 21 of 43 |
+| Stage 2, source-derived | 80 of 80 | 28 of 80 |
+
+All 78 failures say that a field was locked. `gpt-6.3-astra`'s list of open-field codes leaves out `I`, which the programs give a field in error, so an operator cannot correct it. Every stage 2 failure is on such a field. The judge stops a case at its first failure, so this could hide other mistakes. In 1,000 random walks the two attempts showed 54,006 screens alike, and all 5,994 differences were a field locked on one side only. The walks reached 104 of the 109 messages of the online programs. A terminal is not used again after a difference, so nothing after a corrected field was compared.
 
 Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciotta, MIT licensed, vendored unchanged from `HiNoLuGi/big-iron-inn` at `aabbd098231cecf900001ca153c00b6776527043`. The pilot uses the COBOL, CICS and VSAM variant.
 
@@ -17,6 +27,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 - `fields.json`: screen positions, derived from the upstream functional specification, and which fields hold edited numbers.
 - `judge_candidates.sh`: compiles and judges submissions under `candidates/` in closed containers. It first checks its own containers with a program that looks for gaps, one that never answers, and replayed right answers.
 - `compare_candidates.sh`: sends two submissions the same random key sequences and lists where they differ. It first checks that it finds a planted fault and that each submission agrees with itself.
+- `diagnostics/`: a patch that adds that one letter. CI judges and compares a patched copy, `gpt-6.3-astra-diagnostic`, to see whether the letter explains all failures. It is not a submission and does not change the results above. Not yet run.
 - `containers.sh`: the closed containers both scripts use.
 - `candidates/` and `candidates-stage-2/`: each first attempt exactly as written, with a record of its run. The transcripts are kept outside the repository.
 - `tools/big_iron_inn_pack.py`: builds the translator's folder from checksummed files. It leaves out the scenarios and seed data, and one source comment that names an untested screen.

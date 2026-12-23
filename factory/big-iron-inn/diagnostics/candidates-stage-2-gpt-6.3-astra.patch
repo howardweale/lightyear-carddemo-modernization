@@ -1,0 +1,7 @@
+--- a/src/inn/Terminal.java
++++ b/src/inn/Terminal.java
+@@ -9,3 +9,3 @@
+     // Attribute byte encodings from BIVCATTR, including numeric input.
+-    private static final String UNPROTECTED = " AH<(&JQR";
++    private static final String UNPROTECTED = " AHI<(&JQR";
+     private static final String FSET = "AI(JR/Z19";

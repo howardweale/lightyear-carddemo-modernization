@@ -2,6 +2,7 @@
 # Send two translations the same random key sequences and report where they differ.
 # This reports results: a difference is a finding. Only a broken harness fails the job.
 # Usage: compare_candidates.sh STAGE LEFT RIGHT WALKS, with two folder names under candidates/ or candidates-stage-2/.
+# NAME-diagnostic is a copy of NAME with its patch in diagnostics/ applied. It is not a submission.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 source "$root/factory/big-iron-inn/containers.sh"
@@ -24,7 +25,7 @@ compare() { # report, comparison options, --, container options, image, command
 }
 
 for name in "$left" "$right"; do
-  source="$root/factory/big-iron-inn/$submissions/$name/src"
+  source="$(sources_of "$submissions" "$name")"
   mkdir "$disk/$name"
   if [ ! -d "$source" ] || [ "$(realpath "$source")" != "$source" ] || ! compile "$source" "$disk/$name"; then
     echo "Harness failure: $name has no real src folder, or does not compile" | tee -a "$summary"

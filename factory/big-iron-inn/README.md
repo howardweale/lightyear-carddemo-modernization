@@ -21,7 +21,7 @@ Big Iron Inn is an invented hotel front-desk application by Giovanni Pellicciott
 - `candidates/` and `candidates-stage-2/`: each first attempt exactly as written, with a record of its run. The transcripts are kept outside the repository.
 - `tools/big_iron_inn_pack.py`: builds the translator's folder from checksummed files. It leaves out the scenarios and seed data, and one source comment that names an untested screen.
 - `tools/big_iron_inn_judge.py`: drives a candidate and compares screens, cursor, protection and data changes.
-- `tools/big_iron_inn_compare.py`: chooses the random keys, typed text and starting data, and compares every screen, cursor, `LOCKED` answer and dump. `--seed` and `--walk` repeat one sequence.
+- `tools/big_iron_inn_compare.py`: chooses the random keys, typed text and starting data, and compares every screen, cursor, `LOCKED` answer and dump. `--seed` and `--walk` repeat one sequence. For stage 2, `tools/big_iron_inn_forms.py` fills in whole forms, so that many bookings, postings and changes get past the checks.
 
 ## Limits
 

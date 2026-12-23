@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from tools import big_iron_inn_compare as compare
+from tools import big_iron_inn_forms as forms
 from tools import big_iron_inn_judge as judge
 
 ECHO = Path(__file__).resolve().parent / 'fixtures/big_iron_inn/echo.py'
@@ -15,9 +16,9 @@ KEYS = 60
 
 
 class BigIronInnCompareTest(unittest.TestCase):
-    def compare(self, left, right, walks=16, timeout=30):
-        command = [sys.executable, '-B', str(ECHO), '{side}']
-        done = compare.run_walks(range(1, walks + 1), 7, KEYS, command, (left, right), timeout)
+    def compare(self, left, right, walks=16, timeout=30, stage=1):
+        command = [sys.executable, '-B', str(ECHO), '{side}', str(stage)]
+        done = compare.run_walks(range(1, walks + 1), 7, KEYS, command, (left, right), timeout, stage=stage)
         return done, compare.report(done, 7)
 
     def signatures(self, left, right, **options):
@@ -49,6 +50,17 @@ class BigIronInnCompareTest(unittest.TestCase):
         }.items():
             with self.subTest(fault):
                 self.assertEqual(wanted, self.signatures('none', fault))
+
+    def test_stage_2_walks_reach_every_screen_and_find_a_difference_there(self):
+        _, report = self.compare('none', 'none', walks=40, stage=2)
+        self.assertEqual(([], 40 * KEYS), (report['findings'], report['agreed']['screens']))
+        for screen in judge.SCREENS:
+            self.assertTrue([name for name in report['agreed'] if name.startswith(screen + ' ENTER')], screen)
+        for name in ('BI08A WAIT: BI409I', 'BI07A F4: no message', 'BI02A F10: BI410I', 'typed: OK', 'typed: LOCKED'):
+            self.assertIn(name, report['agreed'])
+        found = self.signatures('none', 'data', walks=40, stage=2)
+        self.assertLessEqual({f'{screen} F10: data in ROM' for screen in ('BI02A', 'BI05A')}, found)
+        self.assertEqual({' F10: data in ROM'}, {signature[5:] for signature in found})
 
     def test_a_task_that_runs_on_gets_only_a_wait(self):
         walks, report = self.compare('busy', 'busy')
@@ -146,8 +158,44 @@ class BigIronInnCompareTest(unittest.TestCase):
             self.assertIn('', texts[row, col])
         self.assertLessEqual({'0000019', '19', ' 19', '19 ', '1 9', '_____19', '0000000', '9999999'}, texts[4, 21])
         self.assertLessEqual({'101', '205', '___', '000', '999'}, texts[12, 21])
-        maps = [judge.load_layouts()[screen]['named'] for screen in compare.SCREENS]
-        self.assertEqual(set(compare.PROTECTED), {named[name][:2] for named in maps for name in ('HDDATE', 'MSGLINE')})
+        for screen, layout in judge.load_layouts().items():
+            self.assertLessEqual(set(compare.PROTECTED), {spot[:2] for spot in layout['named'].values()}, screen)
+            self.assertFalse(set(compare.PROTECTED) & {judge.place(fields, name)[:2] for name in self.inputs(screen)})
+
+    def inputs(self, screen):
+        fields = judge.load_fields()
+        return [name for name in judge.on_screen(fields, screen) if fields[name.partition('.')[0]]['input']]
+
+    def fill(self, rng, screen, message='', shown=()):
+        fields = judge.load_fields()
+        rows = [[' '] * 80 for _ in range(24)]
+        for row, col, text in ((1, 2, screen), (23, 2, message), *((*judge.place(fields, name)[:2], text)
+                                                                  for name, text in shown)):
+            rows[row - 1][col - 1:col - 1 + len(text)] = text
+        frame, store = judge.Frame([''.join(row) for row in rows], (1, 1), 'READY'), judge.make_seed([])
+        return [forms.fill(rng, frame, store, fields) for _ in range(3000)]
+
+    def test_stage_2_forms_fill_every_input_field_and_fit(self):
+        self.assertEqual(set(judge.SCREENS), set(forms.SCREENS))
+        for screen in judge.SCREENS:
+            texts = {name: set() for name in self.inputs(screen)}
+            for typed, keys in self.fill(random.Random(5), screen):
+                self.assertLessEqual({*keys}, {'ENTER', 'other', *compare.FUNCTION_KEYS})
+                for name, text in typed.items():
+                    self.assertTrue(text.isascii() and text.isprintable())
+                    # A name that is no input field of this screen would stop the test here.
+                    texts[name].add(text)
+            for name, found in texts.items():
+                self.assertGreater(len(found), 2, name)
+                self.assertLessEqual(max(map(len, found)), judge.place(judge.load_fields(), name)[2], name)
+
+    def test_what_was_checked_is_mostly_confirmed_as_it_stands(self):
+        fills = self.fill(random.Random(5), 'BI02A', 'BI213I Booking checked. Press F10 to confirm it.')
+        self.assertGreater(sum(not typed and keys['F10'] == 88 for typed, keys in fills), 1900)
+        fills = self.fill(random.Random(5), 'BI05A', 'BI506I Enter the payment and press F10.',
+                          [('FO-BALANCE', '1,240.00')])
+        paid = sum(typed.get('FO-PAYAMT') == '1240.00' and keys['F10'] == 88 for typed, keys in fills)
+        self.assertGreater(paid, 1800)
 
 
 if __name__ == '__main__':

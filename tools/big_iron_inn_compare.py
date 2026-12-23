@@ -16,6 +16,7 @@ import tempfile
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import big_iron_inn_forms as forms
 from tools import big_iron_inn_judge as judge
 
 LIMIT = ('Two translations were compared with each other, not with the original. Agreement does not show '
@@ -85,7 +86,7 @@ def room(rng, screen, store):
     return damage(rng, number, 3) if rng.random() < 0.2 else number
 
 
-# For each screen, its input fields with the chance and the source of a typed value, and its usual keys.
+# For each stage 1 screen, its input fields with the chance and the source of a typed value, and its usual keys.
 SCREENS = {
     'BI00A': ({'MENU-SEL': (0.95, menu_choice)}, {'ENTER': 85, 'F3': 6, 'other': 9}),
     'BI04A': ({'CI-RESNO': (0.6, reservation), 'CI-ROOM': (0.5, room)},
@@ -93,13 +94,14 @@ SCREENS = {
 }
 
 
-def move(rng, screen, store, fields):
+def move(rng, screen, store, fields, stage=1):
     """Choose what to type on SCREEN and which key to press: a list of (row, column, text), then the key."""
-    inputs, keys = SCREENS.get(screen.text(1, 2, 5), ({}, {'ENTER': 1, 'other': 1}))
-    typed = []
-    for name, (chance, value) in inputs.items():
-        if rng.random() < chance:
-            typed.append((*judge.place(fields, name)[:2], value(rng, screen, store)))
+    if stage == 2:
+        filled, keys = forms.fill(rng, screen, store, fields)
+    else:
+        inputs, keys = SCREENS.get(screen.text(1, 2, 5), ({}, {'ENTER': 1, 'other': 1}))
+        filled = {name: value(rng, screen, store) for name, (chance, value) in inputs.items() if rng.random() < chance}
+    typed = [(*judge.place(fields, name)[:2], text) for name, text in filled.items()]
     if rng.random() < 0.03:
         typed.append((*rng.choice(PROTECTED), 'X'))
     rng.shuffle(typed)
@@ -216,8 +218,8 @@ def message(screen):
 class Walk:
     """One random sequence of requests over up to three terminals that share the data."""
 
-    def __init__(self, number, seed, keys, fields):
-        self.number, self.keys, self.fields = number, keys, fields
+    def __init__(self, number, seed, keys, fields, stage=1):
+        self.number, self.keys, self.fields, self.stage = number, keys, fields, stage
         self.rng = random.Random(f'{seed}/{number}')
         self.given = variant(self.rng)
         self.store = judge.make_seed(self.given)
@@ -265,7 +267,7 @@ class Walk:
             before = self.open.pop(session)
             # A task that is still running takes no input, only the request to run on.
             waiting = before.state == 'BUSY'
-            typed, key = ([], 'WAIT') if waiting else move(self.rng, before, self.store, self.fields)
+            typed, key = ([], 'WAIT') if waiting else move(self.rng, before, self.store, self.fields, self.stage)
             context = f'{before.text(1, 2, 5)} {key}'
             for row, col, text in typed:
                 answers = pair.type(f'TYPE {session} {row} {col} {text}')
@@ -319,11 +321,11 @@ class Walk:
         return self
 
 
-def run_walks(numbers, seed, keys, command, sides, timeout=30, disk=None, workers=4):
+def run_walks(numbers, seed, keys, command, sides, timeout=30, disk=None, workers=4, stage=1):
     fields = judge.load_fields()
     with ThreadPoolExecutor(workers) as pool:
         return list(pool.map(
-            lambda number: Walk(number, seed, keys, fields).run(command, sides, timeout, disk), numbers))
+            lambda number: Walk(number, seed, keys, fields, stage).run(command, sides, timeout, disk), numbers))
 
 
 def report(walks, seed):
@@ -347,6 +349,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--left', required=True, help='what {side} becomes for the first program')
     parser.add_argument('--right', required=True, help='what {side} becomes for the second program')
+    parser.add_argument('--stage', type=int, choices=(1, 2), default=1, help='the screens to fill in')
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--walks', type=int, default=200)
     parser.add_argument('--keys', type=int, default=60, help='terminals opened and keys pressed in each walk')
@@ -363,7 +366,7 @@ def main():
         parser.error('the command must use {side}, or both programs would be the same')
     numbers = range(1, args.walks + 1) if args.walk is None else [args.walk]
     walks = run_walks(numbers, args.seed, args.keys, args.command, (args.left, args.right), args.timeout, args.disk,
-                      args.workers)
+                      args.workers, args.stage)
     result = report(walks, args.seed)
     text = json.dumps(result, indent=2) + '\n'
     if args.out:

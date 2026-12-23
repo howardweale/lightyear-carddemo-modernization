@@ -158,12 +158,14 @@ class Candidate:
                 pass
         self.process.kill()
         self.process.wait()
+        self.reader.join(0.1)
         while self.reader.is_alive():
             try:
                 if self.lines.get(timeout=1) is None:
                     break
             except queue.Empty:
-                return
+                if self.reader.is_alive():
+                    return
         self.reader.join(1)
         self.error_reader.join(1)
         self.process.stdout.close()

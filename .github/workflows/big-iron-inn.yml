@@ -40,10 +40,16 @@ jobs:
     needs: judge
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {stage: 1, walks: 600}
+          - {stage: 2, walks: 1000}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Send both stage 1 translations the same random keys in closed containers
-        run: bash factory/big-iron-inn/compare_candidates.sh claude-opus-5-6 gpt-6.3-astra 600
+      - name: Send both translations the same random keys in closed containers
+        run: bash factory/big-iron-inn/compare_candidates.sh ${{ matrix.stage }} claude-opus-5-6 gpt-6.3-astra ${{ matrix.walks }}

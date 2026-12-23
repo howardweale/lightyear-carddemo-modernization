@@ -91,7 +91,7 @@ class BigIronInnJudgeTest(unittest.TestCase):
                             '; TYPE A 12 21 ; KEY A ENTER',
             'SD-12': show + '; TYPE A 12 21 102; KEY A ENTER; TYPE A 6 21 1; TYPE A 4 21 0000019; TYPE A 12 21 203'
                             '; KEY A ENTER; TYPE A 12 21 101; KEY A ENTER',
-            'SD-13': show + '; KEY A F10',
+            'SD-13': show + '; KEY A F10; TYPE A 4 21 1; KEY A F10',
         }
         usual = ['CTL 202704150000031000016 00000000', 'ROM 103STD1SC0000000', 'ROM 105STD1SC0000000',
                  'ROM 201STD2SC0000000']
@@ -123,7 +123,7 @@ class BigIronInnJudgeTest(unittest.TestCase):
                                            'STATUS', 'ROOM', 'FREE')}
         steps = [step['expect'] for case in self.cases.values() if case['origin'] == 'source-derived'
                  for step in case['steps'] if step['expect'].get('screen') == 'BI04A']
-        self.assertEqual(44, len(steps))
+        self.assertEqual(45, len(steps))
         for want in steps:
             self.assertEqual((every, True, True), (set(want['fields']), 'message' in want, 'cursor' in want))
 
@@ -185,7 +185,8 @@ class BigIronInnJudgeTest(unittest.TestCase):
             for code, reason in {started + 'sys.exit(125)': 'the program ended early',
                                  'time.sleep(3); ' + started + 'time.sleep(60)': 'no complete answer in time'}.items():
                 with self.subTest(code):
-                    self.assertEqual(('failed', reason), tuple(run(code, 1)[key] for key in ('result', 'note')))
+                    row = run(code, 1)
+                    self.assertEqual(('failed', reason), (row['result'], row['note']))
         self.assertEqual(4, len({call.args[0] for call in remove.call_args_list}))
 
     def test_later_stages_are_never_counted_as_passed(self):

@@ -18,7 +18,7 @@ start=(sh -c 'echo STARTED; exec "$@"' sh)
 
 compile() { # sources, classes: status 1 if the sources do not compile; the job stops on any other failure
   local status=0
-  "${closed[@]}" -v "$1:/src:ro" -v "$2:/out" "$image" sh -c '
+  "${closed[@]}" -v "$1:/src:ro" -v "$2:/out" "$image" sh -ec '
     find /src -type f -name "*.java" -printf "\"%p\"\n" > /tmp/sources
     [ -s /tmp/sources ] || exit 1
     exec javac -d /out @/tmp/sources' || status=$?

@@ -81,10 +81,11 @@
    {"screen": "BI04A", "input": {"CI-RESNO": "0000019", "CI-ROOM": "203"}, "locked": ["CI-GNAME"], "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI405E Room 203 is out of service.", "cursor": "CI-ROOM", "shown": "reservation 19", "fields": {"CI-ROOM": "203", "CI-FREE": "103 105 201"}}},
    {"screen": "BI04A", "input": {"CI-ROOM": "101"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI406E Room 101 is occupied.", "cursor": "CI-ROOM", "shown": "reservation 19", "fields": {"CI-ROOM": "101", "CI-FREE": "103 105 201"}}}
   ]},
-  {"id": "SD-13", "summary": "While the night audit runs, F10 is refused and the confirm state stays.", "basis": "BIVO04 CONFIRM-CHECK-IN, SEND-SCREEN, SET-ATTRIBUTES; the data of AS-045", "given": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202704150000031000016R10000000"}], "steps": [
+  {"id": "SD-13", "summary": "While the night audit runs, F10 is refused twice: the confirm state stays.", "basis": "BIVO04 CONFIRM-CHECK-IN, SEND-SCREEN, SET-ATTRIBUTES; the data of AS-045", "given": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202704150000031000016R10000000"}], "steps": [
    {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "shown": "nothing"}},
    {"screen": "BI04A", "input": {"CI-RESNO": "0000019"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "shown": "reservation 19", "fields": {"CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
-   {"screen": "BI04A", "key": "F10", "expect": {"screen": "BI04A", "message": "BI004E The night audit is running; updates are on hold until it ends.", "cursor": "CI-ROOM", "shown": "reservation 19", "fields": {"CI-ROOM": "103", "CI-FREE": "103 105 201"}}}
+   {"screen": "BI04A", "key": "F10", "expect": {"screen": "BI04A", "message": "BI004E The night audit is running; updates are on hold until it ends.", "cursor": "CI-ROOM", "shown": "reservation 19", "fields": {"CI-ROOM": "103", "CI-FREE": "103 105 201"}}},
+   {"screen": "BI04A", "locked": ["CI-RESNO"], "key": "F10", "expect": {"screen": "BI04A", "message": "BI004E The night audit is running; updates are on hold until it ends.", "cursor": "CI-ROOM", "shown": "reservation 19", "fields": {"CI-ROOM": "103", "CI-FREE": "103 105 201"}}}
   ]}
  ]
 }

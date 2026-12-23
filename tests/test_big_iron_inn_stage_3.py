@@ -116,9 +116,9 @@ class BigIronInnStage3Test(unittest.TestCase):
         for case, step in self.jobs:
             want = step['expect']
             with self.subTest(case['id'], job=step['job']):
-                # Only a report that goes well or stops on a technical error writes nothing to its log.
-                silent = step['job'] == 'BJ03' and want['return-code'] in (0, 12) or case['id'] == 'SB-405'
-                self.assertTrue(want['job-log'] or silent)
+                # Only an arrivals report that goes well and a job that stops on a technical error write no log.
+                silent = (step['job'], want['return-code']) == ('BJ03', 0) or case['id'] in ('SB-306', 'SB-405')
+                self.assertEqual(silent, not want['job-log'])
                 self.assertTrue(all(len(line) <= 100 for line in want['job-log']))
                 self.assertTrue(all(re.match(r'BI9\d\d[EIS] .', line) for line in want['job-log']))
                 self.assertEqual(step['job'] in judge.REPORTS, 'report' in want)

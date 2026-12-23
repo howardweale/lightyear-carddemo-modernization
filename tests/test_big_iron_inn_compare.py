@@ -103,11 +103,15 @@ class BigIronInnCompareTest(unittest.TestCase):
 
     def test_a_dump_that_no_correct_program_can_write_is_refused(self):
         seed, empty = judge.make_seed([]), {code: [] for code in judge.FILES}
-        self.assertEqual([seed, empty], [compare.check_store(store) for store in (seed, empty)])
-        for rows, reason in {('ROM', ()): 'lost every record', ('ROM', ('101STD1SC000000',)): 'wrong length',
-                             ('CTL', ('20270230' + seed['CTL'][0][8:],)): 'no valid business date'}.items():
+        self.assertEqual([seed, seed, empty], [compare.check_store(seed, True), compare.check_store(seed, False),
+                                               compare.check_store(empty, False)])
+        short, *dates = {'ROM': ['101STD1SC000000']}, *({'CTL': [day + seed['CTL'][0][8:]]}
+                                                        for day in ('20270230', '99991231', '00010101'))
+        for store, reason in ((empty, 'lost every record'), ({**seed, 'ROM': []}, 'lost every record'),
+                              ({**seed, **short}, 'wrong length'),
+                              *(({**seed, **date}, 'no possible business date') for date in dates)):
             with self.subTest(reason), self.assertRaisesRegex(judge.Failed, reason):
-                compare.check_store({**seed, rows[0]: list(rows[1])})
+                compare.check_store(store, True)
 
     def test_random_jobs_are_mostly_good_and_fit_their_files(self):
         rng, seed, names, damaged = random.Random(5), judge.make_seed([]), Counter(), Counter()

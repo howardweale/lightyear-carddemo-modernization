@@ -170,12 +170,13 @@ class BigIronInnJudgeTest(unittest.TestCase):
                 row = self.replay('AS-041', fault, timeout=4)
                 self.assertEqual(('failed', reason), (row['result'], row['note']))
 
-    def test_a_program_that_never_answers_is_given_up(self):
-        with mock.patch.object(judge, 'MOST_SILENT', 2):
-            rows = judge.run_cases([sys.executable, '-c', 'import time; time.sleep(60)'], list(self.cases.values())[:4],
-                                   self.fields, self.layouts, 1)
-        self.assertEqual(['failed', 'failed', 'not run', 'not run'], [row['result'] for row in rows])
-        self.assertEqual('2 earlier cases got no complete answer in time', rows[-1]['note'])
+    def test_a_program_that_keeps_running_out_of_time_is_given_up(self):
+        for fault in ('hang', 'lingers'):
+            command = [sys.executable, '-B', str(REPLAY), 'AS-041', fault]
+            with self.subTest(fault), mock.patch.object(judge, 'MOST_LATE', 2):
+                rows = judge.run_cases(command, [self.cases['AS-041']] * 4, self.fields, self.layouts, 4)
+                self.assertEqual(['failed', 'failed', 'not run', 'not run'], [row['result'] for row in rows])
+                self.assertEqual('the program ran out of time in 2 earlier cases', rows[-1]['note'])
 
     def test_container_failures_and_program_failures_are_told_apart(self):
         def run(code, timeout=20):

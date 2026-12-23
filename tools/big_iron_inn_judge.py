@@ -1,7 +1,7 @@
 """Check a translated Big Iron Inn against expected terminal and data results.
 
 A pass means the translation gives the results the author published or the
-COBOL source implies. It says nothing about z/OS: the original has not run there.
+COBOL source implies. It says nothing about z/OS: the pilot has not run the original there.
 """
 import argparse
 from collections import Counter, deque
@@ -27,7 +27,8 @@ FILES = ('CTL', 'RTY', 'ROM', 'GST', 'RSV', 'FOL', 'CHG')
 LENGTHS = {'CTL': 30, 'RTY': 44, 'ROM': 16, 'GST': 200, 'RSV': 79, 'FOL': 74, 'CHG': 40}
 ROWS, COLS, LONGEST_LINE, LARGEST_FILE = 24, 80, 400, 100_000
 CONTAINER_START = 120
-NO_ANSWER, MOST_SILENT = 'no complete answer in time', 10
+NO_ANSWER, NO_END = 'no complete answer in time', 'the program did not end when its input closed'
+MOST_LATE = 10
 # What a case can expect of a screen, and of a batch job.
 CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended', 'progress', 'busy', 'open'}
 JOB_CHECKED = {'return-code', 'job-log', 'report', 'report-contains', 'changes', 'unload', 'store-empty'}
@@ -152,7 +153,7 @@ class Candidate:
                 raise Failed(f'output after the last answer: {extra[:80].decode("ascii", "replace").strip()!r}')
             status = self.process.wait(max(1, self.deadline - time.monotonic()))
         except (queue.Empty, subprocess.TimeoutExpired):
-            raise Failed('the program did not end when its input closed') from None
+            raise Failed(NO_END) from None
         if status:
             raise Failed(f'the program ended with status {status}')
 
@@ -690,15 +691,15 @@ def run_once(command, case, fields, layouts, timeout=20, disk=None, retype=False
 
 
 def run_cases(command, cases, *options):
-    """Run every case. A program that keeps giving no answer is not tried again, or it would use up the job's time."""
-    rows, silent = [], 0
+    """Run every case. A program that keeps running out of time is not tried again: the CI job has a limit too."""
+    rows, late = [], 0
     for case in cases:
-        if silent == MOST_SILENT:
+        if late == MOST_LATE:
             rows.append({'id': case['id'], 'origin': case['origin'], 'summary': case['summary'], 'result': 'not run',
-                         'note': f'{MOST_SILENT} earlier cases got {NO_ANSWER}'})
+                         'note': f'the program ran out of time in {MOST_LATE} earlier cases'})
             continue
         rows.append(run_case(command, case, *options))
-        silent += rows[-1]['note'].endswith(NO_ANSWER)
+        late += rows[-1]['note'].endswith((NO_ANSWER, NO_END))
     return rows
 
 

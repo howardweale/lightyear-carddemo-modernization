@@ -112,19 +112,21 @@ def move(rng, screen, store, fields, stage=1):
     return typed, rng.choice(OTHER_KEYS) if key == 'other' else key
 
 
-def check_store(store):
+def check_store(store, loaded):
     """Refuse data that no correct program can have, since the next steps of a walk are chosen from it."""
     if any('\ufffd' in row for rows in store.values() for row in rows):
         raise judge.Failed('the dump is not ASCII')
     if any(len(row) != judge.LENGTHS[code] for code, rows in store.items() for row in rows):
         raise judge.Failed('the dump has a record of the wrong length')
-    if any(store.values()) and not all(store.values()):
+    if (loaded or any(store.values())) and not all(store.values()):
         raise judge.Failed('the dump has lost every record of a file')
     try:
-        for row in store['CTL']:
-            datetime.date.fromisoformat(row[:8])
+        years = [datetime.date.fromisoformat(row[:8]).year for row in store['CTL']]
     except ValueError:
-        raise judge.Failed('the dump has no valid business date') from None
+        years = [0]
+    # Other dates are counted from this one, and no walk comes near either end of the calendar.
+    if not all(9 < year < 9990 for year in years):
+        raise judge.Failed('the dump has no possible business date')
     return store
 
 
@@ -195,11 +197,11 @@ class Pair:
             raise judge.Failed(f'no room for {folder.name}: {error.strerror}') from None
         return folder
 
-    def dump(self):
+    def dump(self, loaded):
         def act(program, work):
             folder = self.new_folder(work, 'dump')
             program.expect('OK', f'DUMP {folder}')
-            return check_store(judge.read_store(folder))
+            return check_store(judge.read_store(folder), loaded)
         return self.ask('DUMP', act)
 
     def job(self, name, parameters, changes):
@@ -291,7 +293,7 @@ class Walk:
 
     def same_data(self, pair, context):
         """Compare the data of both programs; different data ends the walk."""
-        answers = pair.dump()
+        answers = pair.dump(any(self.store.values()))
         if not self.agreed(pair, answers, context + ', DUMP'):
             return False
         changes = judge.actual_changes(*answers)
@@ -328,11 +330,12 @@ class Walk:
         parts, shown = job_differences(*answers)
         if parts:
             self.record(pair, f'JOB {name}: {", ".join(parts)}', shown)
-        else:
+        going = self.same_data(pair, f'JOB {name}')
+        if going and not parts:
             self.seen['jobs'] += 1
             for told in {row[:6] for row in answers[0]['JOBLOG']}:
                 self.seen[f'JOB {name}: {told}'] += 1
-        return self.same_data(pair, f'JOB {name}')
+        return going
 
     def step(self, pair):
         """Open a terminal, or type and press a key on one. Return whether the walk can go on."""

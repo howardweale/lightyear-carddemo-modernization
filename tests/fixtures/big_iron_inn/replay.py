@@ -108,6 +108,9 @@ def main():
                     seen[-1] = f'PROBE {rest}'
             if fault == 'early-write' and not closed:
                 apply(step['expect'].pop('changes', []))
+            if fault == 'passing-write' and len(step.get('input', {})) == 2 and not closed:
+                # The second field typed undoes what the first one did.
+                store['ROM'][2] = store['ROM'][2][:-1] + ('0' if store['ROM'][2].endswith('9') else '9')
             print('LOCKED' if (closed and fault != 'unlocked') or fault == 'locked' else 'OK', flush=True)
         elif word == 'START':
             if judge.names_open_fields(case):

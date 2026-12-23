@@ -477,10 +477,11 @@ def drive(candidate, case, fields, layouts, work, store, retype):
         for name in step.get('locked', []):
             row, col, _, _ = place(fields, name)
             candidate.expect('LOCKED', f'TYPE {session} {row} {col} 1')
+        check_typing(number)
         for name, value in step.get('input', {}).items():
             row, col, _, _ = place(fields, name)
             candidate.expect('OK', f'TYPE {session} {row} {col} {value}')
-        check_typing(number)
+            check_typing(number)
         frame = candidate.frame(f'WAIT {session}' if waiting else f'KEY {session} {step["key"]}')
         want = step['expect']
         for part in want.get('progress', ()):

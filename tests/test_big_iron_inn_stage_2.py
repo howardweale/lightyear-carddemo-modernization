@@ -79,10 +79,12 @@ class BigIronInnStage2Test(unittest.TestCase):
                 sent = self.requests(name)
                 asked = [line for line in sent if not line.startswith(('DUMP ', 'PROBE '))]
                 self.assertEqual(requests.split('; '), asked)
-                # The data is checked right before and after every key and WAIT, and at the end.
+                # The data is checked before and after every key and WAIT, after every field typed, and at the end.
                 words = [line.split(' ')[0] for line in sent]
                 runs = [n for n, word in enumerate(words) if word in ('KEY', 'WAIT')]
-                self.assertEqual({'DUMP'}, {words[n + step] for n in runs for step in (-1, 1)} | {words[-1]})
+                typed = [n for n, word in enumerate(words) if word == 'TYPE']
+                around = {words[n + step] for n in runs for step in (-1, 1)}
+                self.assertEqual({'DUMP'}, around | {words[n + 1] for n in typed} | {words[-1]})
 
     def test_judge_types_into_every_field(self):
         first, again = self.requests('AS-044'), self.requests('AS-044', retype=True)
@@ -111,7 +113,8 @@ class BigIronInnStage2Test(unittest.TestCase):
                 ('unlocked-message', 'AS-080', "step 1: field MSGLINE at 23,2: TYPE was answered with 'OK'"),
                 ('unlocked-deposit', 'AS-044', "step 2: field DEPOSIT at 12,21: TYPE was answered with 'OK'"),
                 ('locked-room', 'AS-044', "typed again: step 10: field ROOM at 12,21: TYPE was answered with 'LOCKED'"),
-                ('early-write', 'AS-053', 'step 5: typing changed the data: ')):
+                ('early-write', 'AS-053', 'step 5: typing changed the data: '),
+                ('passing-write', 'AS-053', "step 4: typing changed the data: ['ROM + 103STD1SC0000009'")):
             with self.subTest(fault):
                 row = self.replay(name, fault)
                 self.assertEqual('failed', row['result'], row)
@@ -128,6 +131,8 @@ class BigIronInnStage2Test(unittest.TestCase):
             with self.subTest(screen):
                 dates = [layout['named'][name] for name in judge.DATES if name in layout['named']]
                 self.assertEqual([(1, 71, 10)], dates)
+                listed = [judge.place(self.fields, name)[:3] for name in judge.on_screen(self.fields, screen)]
+                self.assertEqual(sorted(layout['named'].values()), sorted([*listed, *dates, (23, 2, 79)]))
         heading = next(text for row, col, text in self.layouts['BI01A']['fixed'] if (row, col) == (7, 2))
         self.assertEqual('S Type Description                    Beds Max      Rate  Free  Stay total', heading)
 

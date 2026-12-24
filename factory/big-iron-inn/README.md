@@ -1,6 +1,19 @@
 # Big Iron Inn pilot
 
-A blind translation of a CICS application with batch jobs, checked screen by screen and file by file. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. In run 51415039635 on `af527948` they gave the same 36,000 screens for 600 random key sequences. Two first attempts at stage 3 are written. Not yet compiled or judged.
+A blind translation of a CICS application with batch jobs, checked screen by screen and file by file. Two first attempts at stage 1 each passed all 18 cases in run 51409356119 on `ed23f61c`. In run 51415039635 on `af527948` they gave the same 36,000 screens for 600 random key sequences.
+
+First attempts at stage 3, the whole application, judged in run 51467189102 on `bbf60b24`. Both compiled as written:
+
+| Cases passed | `claude-opus-5-6` | `gpt-6.3-astra` |
+|---|---|---|
+| Stage 1 | 18 of 18 | 18 of 18 |
+| Stage 2 | 123 of 123 | 123 of 123 |
+| Stage 3, published | 11 of 11 | 11 of 11 |
+| Stage 3, source-derived | 35 of 35 | 35 of 35 |
+
+In 1,000 random walks of the same run they gave the same 55,106 screens, the same results of 4,894 batch jobs, and the same data. The walks reached 105 of the 109 online messages and all 13 batch messages.
+
+Both are new translations from scratch, not repairs of the stage 2 attempts, and were made in different ways. `claude-opus-5-6` wrote 9,348 lines of Java by hand. `gpt-6.3-astra` wrote a converter that generated most of its 20,232 lines from the COBOL, and deleted it. Its Java keeps the paragraphs and the memory layout of the COBOL.
 
 First attempts at stage 2, judged in run 51435353469 on `89ad14ba`:
 

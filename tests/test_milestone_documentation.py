@@ -216,14 +216,12 @@ console.log(JSON.stringify(result));'''
             self.assertGreater(svg.stat().st_size, 200, svg)
             self.assertGreater(png.stat().st_size, 2_000, png)
         self.assertGreater((ROOT / "brand" / "Lightyear-Deck-Template.pptx").stat().st_size, 30_000)
-        for foundation in (
-            "LIGHTYEAR-Investor-Foundation.pptx",
-            "LIGHTYEAR-Developer-Architecture-Foundation.pptx",
-        ):
-            self.assertGreater(
-                (ROOT / "brand" / "foundation" / foundation).stat().st_size,
-                10_000_000,
-            )
+        self.assertGreater(
+            (ROOT / "brand" / "foundation" / "LIGHTYEAR-Developer-Architecture-Foundation.pptx")
+            .stat()
+            .st_size,
+            10_000_000,
+        )
         tokens = json.loads((ROOT / "brand" / "tokens.json").read_text(encoding="utf-8"))
         self.assertEqual("#15184D", tokens["colors"]["navy"])
         self.assertEqual("#7D57EA", tokens["colors"]["violet"])

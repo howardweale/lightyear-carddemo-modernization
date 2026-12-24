@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import time
+import zlib
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -13,16 +14,21 @@ import runner as r
 # The generator receives only its own file in the isolated container.
 REFERENCE = """
 from pathlib import Path
-import subprocess, sys
+import subprocess, sys, zlib
 dest = Path('/tmp/cases')
 dest.mkdir()
 subprocess.run([sys.executable, '-I', '-B', '/source/create_cases.py', str(dest)],
                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+packed = []
 for name in ('development.json','transfer.json'):
     p = dest / name
-    if p.is_symlink() or not p.is_file() or p.stat().st_size > 250000:
+    if p.is_symlink() or not p.is_file() or p.stat().st_size > 8 * 1024 * 1024:
         sys.exit(1)
-    print(p.read_bytes().hex())
+    packed.append(zlib.compress(p.read_bytes()))
+if sum(map(len, packed)) > 500000:
+    sys.exit(2)
+for encoded in packed:
+    print(encoded.hex())
 """
 
 
@@ -34,7 +40,10 @@ def make_cases(source, scratch):
     results = {}
     for stage, line in zip(("development", "transfer"), lines):
         target = scratch / (stage + ".json")
-        data = bytes.fromhex(line.decode("ascii"))
+        decoder = zlib.decompressobj()
+        data = decoder.decompress(bytes.fromhex(line.decode("ascii")), 8 * r.LIMIT + 1)
+        r.require(len(data) <= 8 * r.LIMIT and decoder.eof and
+                  not decoder.unused_data and not decoder.unconsumed_tail, "invalid reference stream")
         with target.open("xb") as f:
             f.write(data)
         sha = hashlib.sha256(data).hexdigest()

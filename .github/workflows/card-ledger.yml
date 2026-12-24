@@ -1,0 +1,38 @@
+name: Harbor acquire
+on:
+  push:
+    branches: [orca/card-ledger-01]
+    paths: ['factory/card-ledger/**', '.github/workflows/card-ledger.yml']
+permissions:
+  contents: read
+jobs:
+  acquire:
+    if: github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /.github/workflows/card-ledger.yml
+            /factory/card-ledger/
+            /src/lightyear_knowledge_graph/
+            /src/lightyear_spectrum/
+            /tools/legacy_twin/install-pinned.sh
+      - name: Verify revision and compiler installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "4186655109232b1a075245fc3564df57503cba68"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 4186655109232b1a075245fc3564df57503cba68"
+          git diff --quiet HEAD^ HEAD -- src tools
+          echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
+      - name: Install the pinned GnuCOBOL toolchain
+        run: bash tools/legacy_twin/install-pinned.sh
+      - name: Build graph and validate Spectrum witnesses
+        run: python3 -I -B factory/card-ledger/acquire.py

@@ -131,16 +131,16 @@ def assess(group, arm, cases, expected):
 
 def main():
     b.start()
-    b.check(sys.argv[1:] == ["development"], "stage")
-    data = (b.ROOT / "development.txt").read_bytes()
-    b.check(b.sha(data) == "9f3dfd550c141d8d76597b7ab52819a0be18cb8d92bd3078c8ef942e60f5b8bc", "frozen inputs")
+    b.check(sys.argv[1:] == ["final"], "stage")
+    data = (b.ROOT / "final.txt").read_bytes()
+    b.check(b.sha(data) == "afde00812ca46414c746263d700049109b1e5bbc4ebb870d46aa097c8950198a", "frozen inputs")
     cases = [row.split(" ") for row in data.decode("ascii").splitlines()]
-    b.check(len(cases) == 8 and sum(map(len, cases)) == 285 and
+    b.check(len(cases) == 24 and sum(map(len, cases)) == 955 and
             len(set(map(tuple, cases))) == len(cases), "session inventory")
     for session in cases:
         b.payload(session)
         for cmd in session:
-            b.check(all(int(cmd[j:j+2]) == 0 or 20 <= int(cmd[j:j+2]) <= 39
+            b.check(all(int(cmd[j:j+2]) == 0 or 40 <= int(cmd[j:j+2]) <= 99
                         for j in (1, 3, 5)), "ID overlap")
     comparisons = [["first","A"],["first","B"],["first","C"],["first","D"]]
     with tempfile.TemporaryDirectory() as tmp:
@@ -154,8 +154,6 @@ def main():
     checks()
     b.emit("reference", dict(inputs=b.sha(data), repeats=2, sizes=list(map(len, reference)),
                              sha=b.sha(b"".join(b"".join(r) for r in reference))))
-    for n, lines in enumerate(reference, 1):
-        b.emit("development", dict(n=n, responses=[r.decode("ascii")[:-1] for r in lines]))
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         jobs = [pool.submit(assess, group, arm, cases, reference) for group, arm in comparisons]
         for job in jobs:

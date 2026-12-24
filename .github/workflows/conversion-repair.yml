@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   regression:
-    if: github.event.created && github.run_attempt == 1
+    if: github.event.before == '7bf630e741501cc44634df10ce08de771683e5a2' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -17,7 +17,7 @@ jobs:
         working-directory: factory/conversion-reuse
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -28,8 +28,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "8c8225f7f907db4d154f495c941c37f25b2fb7c2"
+          test "$(git rev-parse HEAD^)" = "7bf630e741501cc44634df10ce08de771683e5a2"
           git diff --quiet HEAD^ HEAD -- .
+          git diff --quiet HEAD^ HEAD -- ../conversion-repair/{repair.patch,repaired.sha256,regress.py}
           echo 'c97f2061b42f965d7cae127d752f94f436a3d97e004b0d8ae3b2cd52c75089c1  pack.py' | sha256sum -c -
           echo '933cb38bb6fcf31f69cea3ceac333f9e06af20ddede005117f7f67be4156943d  convert.py' | sha256sum -c -
           cp convert.py "$RUNNER_TEMP/convert.py"
@@ -38,8 +39,7 @@ jobs:
       - name: Fetch the original two public packs and isolated environments
         run: |
           set -euo pipefail
-          python3 -I -B pack.py development "$RUNNER_TEMP/development"
-          python3 -I -B pack.py transfer "$RUNNER_TEMP/transfer"
+          python3 -I -B ../conversion-repair/prepare_inputs.py
           docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
           docker pull --quiet python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
       - name: Probe the original OPEN crash and independently check both regenerated inquiries

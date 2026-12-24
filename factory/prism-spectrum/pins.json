@@ -14,6 +14,11 @@
   "factory/prism-spectrum/first/C/Candidate.java": "fba2695fa87b86ffe52eeb341bcc440ef6a38ba9b04e608c0cb46339ccb59231",
   "factory/prism-spectrum/first/A/Candidate.java": "904c2036f2c0db01d1be3b68eb381356e8f2d36ab4a4820a6c1d16befe3c2271",
   "factory/prism-spectrum/development.json": "256fc392dd966a3617bb369fb42fab56bd1939ecf29df083ce738dc137680757",
-  "factory/prism-spectrum/judge.py": "9ebfcc801daee34bd83a5e41b8a25c927e27c7d31ccc34fe8248f06b6792c4c6",
-  "factory/prism-spectrum/first/B/Candidate.java": "d88b725053090b084abb8660cc3580c3616b9d9b65c2106a4b9989085519a5dd"
+  "factory/prism-spectrum/judge.py": "40b14735b4ace3115d609c7b51fb5ce8b6085c83a86f859e1282ca5e43a0deec",
+  "factory/prism-spectrum/first/B/Candidate.java": "d88b725053090b084abb8660cc3580c3616b9d9b65c2106a4b9989085519a5dd",
+  "factory/prism-spectrum/change/B/Candidate.java": "0782dda254a84563336dab1ddea5d27229c0d78e3ba296039458cd0a21ca6fc3",
+  "factory/prism-spectrum/change/C/Candidate.java": "4d4e465d212090395a444fe050c3debd583e0e20ea83523bb7977b525269f551",
+  "factory/prism-spectrum/final/sessions.json": "ae800d0a4278893ca428b52bcd80c9a8dd182dcdec5d0c4e859d45b2d0d24c91",
+  "factory/prism-spectrum/change/A/Candidate.java": "14ded90a7f9bb3b3bdb75cd166e525da998a795b72a928c0f03d25466f5f2bf7",
+  "factory/prism-spectrum/change/tariff.cob": "9b4becf1c65094d06e16d52a2a859a7a714e93b89b0f45a873d2dbedea26e926"
 }

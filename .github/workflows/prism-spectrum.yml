@@ -1,4 +1,4 @@
-name: Dockside development
+name: Dockside final
 on:
   push:
     branches: [orca/prism-spectrum-judge-01]
@@ -6,8 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
-  development:
-    if: github.event.created && github.run_attempt == 1
+  final:
+    if: github.event.before == 'b6b14d00efecaa94b9df9f6bd2f5399c6f116371' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "4283315066cba28a9788ce39f03f805b5b5826b8"
+          test "$(git rev-parse HEAD^)" = "b6b14d00efecaa94b9df9f6bd2f5399c6f116371"
           git diff --quiet HEAD^ HEAD -- src tools
           echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
       - name: Install the pinned GnuCOBOL toolchain
@@ -33,4 +33,4 @@ jobs:
       - name: Pull pinned Java runtime
         run: docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
       - name: Compare with original COBOL in fresh sessions
-        run: python3 -I -B factory/prism-spectrum/judge.py development
+        run: python3 -I -B factory/prism-spectrum/judge.py final

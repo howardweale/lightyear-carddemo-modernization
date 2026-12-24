@@ -92,19 +92,20 @@ def checks():
 
 
 def read_cases(final):
-    b.check(not final, "no final inputs in development")
-    path = b.ROOT / "development.json"
+    path = b.ROOT / ("final/sessions.json" if final else "development.json")
     data = path.read_bytes()
+    if final:
+        b.check(b.sha(data) == FROZEN, "sealed inputs changed")
     cases = json.loads(data)
-    b.check((len(cases), sum(map(len, cases))) == (8, 50), "coverage")
+    b.check((len(cases), sum(map(len, cases))) == ((24, 394) if final else (8, 50)), "coverage")
     b.check(len({tuple(c) for c in cases}) == len(cases), "duplicate sessions")
     for case in cases:
-        b.check(1 <= len(case) <= 64 and case[0].startswith("S"), "session shape")
+        b.check(5 <= len(case) <= 22 and case[0].startswith("S"), "session shape")
         used, loading = set(), True
         for line in case:
             b.check(re.fullmatch(r"[SIQBUCX][0-9]{5}[SGPX][0-9]{4}", line), "command format")
             depot = int(line[1:3])
-            b.check(not depot or 4 <= depot <= 10, "overlap")
+            b.check(not depot or (11 <= depot <= 99 if final else 4 <= depot <= 10), "overlap")
             if line[0] == "S":
                 b.check(loading and depot and depot not in used and line[6] == "S", "load order")
                 used.add(depot)
@@ -154,7 +155,7 @@ def assess(group, ident, path, cases, references):
 def main():
     b.start()
     mode, = sys.argv[1:]
-    b.check(mode == "development", "unknown mode")
+    b.check(mode in ("development", "final"), "unknown mode")
     final = mode == "final"
     cases, cases_sha = read_cases(final)
     # Bound each Docker client's output files. Containers never see the other

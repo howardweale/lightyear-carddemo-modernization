@@ -1,0 +1,79 @@
+{
+ "function": "F00",
+ "published": ["AS-001", "AS-044"],
+ "not-used": {"AS-002": "Its expected result keeps the menu on screen, but BIVO00 END-SESSION erases it and sends the farewell alone. SD-01 of stage 1 follows the source."},
+ "completes": {
+  "AS-001": [
+   {"cursor": "MENU-SEL", "fields": {"MENU-SEL": "9"}, "open": "F00 menu"},
+   {"cursor": "AV-ARRIVAL", "shown": "BI01A nothing", "open": "F01 entry"}
+  ],
+  "AS-044": [
+   {"cursor": "RS-ACTION", "shown": "BI02A nothing", "open": "F02 entry"},
+   {"cursor": "RS-ACTION", "shown": "F02 new STD for guest 7", "open": "F02 all locked"},
+   {"cursor": "RS-ACTION", "shown": "F02 new STD for guest 7", "fields": {"RS-RESNO": "0000031", "RS-STATUS": "Booked", "RS-BALANCE": "0.00"}, "open": "F02 all locked"},
+   {"message": "", "cursor": "MENU-SEL", "shown": "BI00A nothing", "open": "F00 menu"},
+   {"cursor": "CI-RESNO", "shown": "BI04A nothing", "open": "F04 entry"},
+   {"cursor": "CI-RESNO", "shown": "BI04A nothing", "open": "F04 entry"},
+   {"cursor": "CI-ROOM", "shown": "F04 reservation 19", "fields": {"CI-ROOM": "103", "CI-FREE": "103 105 201"}, "open": "F04 confirm"},
+   {"cursor": "CI-ROOM", "shown": "F04 reservation 31", "fields": {"CI-ROOM": "103", "CI-FREE": "103 105 201"}, "open": "F04 confirm"},
+   {"cursor": "CI-RESNO", "shown": "F04 reservation 19", "fields": {"CI-ROOM": "103", "CI-FREE": "105 201", "CI-STATUS": "Checked in"}, "open": "F04 done"},
+   {"cursor": "CI-ROOM", "shown": "F04 reservation 31", "fields": {"CI-ROOM": "105", "CI-FREE": "105 201"}, "open": "F04 ready"}
+  ]
+ },
+ "shown": {
+  "BI00A nothing": {"MENU-SEL": ""},
+  "BI01A nothing": {"AV-ARRIVAL": "", "AV-DEPART": "", "AV-GUESTS": "", "AV-NIGHTS": "", "AV-SEL.1": "", "AV-SEL.2": "", "AV-SEL.3": "", "AV-SEL.4": "", "AV-SEL.5": "", "AV-SEL.6": "", "AV-SEL.7": "", "AV-SEL.8": "", "AV-SEL.9": "", "AV-SEL.10": "", "AV-TYPE.1": "", "AV-TYPE.2": "", "AV-TYPE.3": "", "AV-TYPE.4": "", "AV-TYPE.5": "", "AV-TYPE.6": "", "AV-TYPE.7": "", "AV-TYPE.8": "", "AV-TYPE.9": "", "AV-TYPE.10": "", "AV-DESC.1": "", "AV-DESC.2": "", "AV-DESC.3": "", "AV-DESC.4": "", "AV-DESC.5": "", "AV-DESC.6": "", "AV-DESC.7": "", "AV-DESC.8": "", "AV-DESC.9": "", "AV-DESC.10": "", "AV-BEDS.1": "", "AV-BEDS.2": "", "AV-BEDS.3": "", "AV-BEDS.4": "", "AV-BEDS.5": "", "AV-BEDS.6": "", "AV-BEDS.7": "", "AV-BEDS.8": "", "AV-BEDS.9": "", "AV-BEDS.10": "", "AV-MAXOCC.1": "", "AV-MAXOCC.2": "", "AV-MAXOCC.3": "", "AV-MAXOCC.4": "", "AV-MAXOCC.5": "", "AV-MAXOCC.6": "", "AV-MAXOCC.7": "", "AV-MAXOCC.8": "", "AV-MAXOCC.9": "", "AV-MAXOCC.10": "", "AV-RATE.1": "", "AV-RATE.2": "", "AV-RATE.3": "", "AV-RATE.4": "", "AV-RATE.5": "", "AV-RATE.6": "", "AV-RATE.7": "", "AV-RATE.8": "", "AV-RATE.9": "", "AV-RATE.10": "", "AV-FREE.1": "", "AV-FREE.2": "", "AV-FREE.3": "", "AV-FREE.4": "", "AV-FREE.5": "", "AV-FREE.6": "", "AV-FREE.7": "", "AV-FREE.8": "", "AV-FREE.9": "", "AV-FREE.10": "", "AV-TOTAL.1": "", "AV-TOTAL.2": "", "AV-TOTAL.3": "", "AV-TOTAL.4": "", "AV-TOTAL.5": "", "AV-TOTAL.6": "", "AV-TOTAL.7": "", "AV-TOTAL.8": "", "AV-TOTAL.9": "", "AV-TOTAL.10": ""},
+  "BI02A nothing": {"RS-ACTION": "", "RS-RESNO": "", "RS-GUESTNO": "", "RS-GNAME": "", "RS-LOYALTY": "", "RS-TYPE": "", "RS-TDESC": "", "RS-ARRIVAL": "", "RS-DEPART": "", "RS-GUESTS": "", "RS-NIGHTS": "", "RS-DEPOSIT": "", "RS-STATUS": "", "RS-ROOM": "", "RS-RATE": "", "RS-DISC": "", "RS-ESTIMATE": "", "RS-ESTTAX": "", "RS-BALANCE": ""},
+  "BI03A nothing": {"RL-GUESTNO": "", "RL-GNAME": "", "RL-ARRIVAL": "", "RL-STATUS": "", "RL-SEL.1": "", "RL-SEL.2": "", "RL-SEL.3": "", "RL-SEL.4": "", "RL-SEL.5": "", "RL-SEL.6": "", "RL-SEL.7": "", "RL-SEL.8": "", "RL-SEL.9": "", "RL-SEL.10": "", "RL-SEL.11": "", "RL-SEL.12": "", "RL-RESNO.1": "", "RL-RESNO.2": "", "RL-RESNO.3": "", "RL-RESNO.4": "", "RL-RESNO.5": "", "RL-RESNO.6": "", "RL-RESNO.7": "", "RL-RESNO.8": "", "RL-RESNO.9": "", "RL-RESNO.10": "", "RL-RESNO.11": "", "RL-RESNO.12": "", "RL-NAME.1": "", "RL-NAME.2": "", "RL-NAME.3": "", "RL-NAME.4": "", "RL-NAME.5": "", "RL-NAME.6": "", "RL-NAME.7": "", "RL-NAME.8": "", "RL-NAME.9": "", "RL-NAME.10": "", "RL-NAME.11": "", "RL-NAME.12": "", "RL-TYPE.1": "", "RL-TYPE.2": "", "RL-TYPE.3": "", "RL-TYPE.4": "", "RL-TYPE.5": "", "RL-TYPE.6": "", "RL-TYPE.7": "", "RL-TYPE.8": "", "RL-TYPE.9": "", "RL-TYPE.10": "", "RL-TYPE.11": "", "RL-TYPE.12": "", "RL-ARR.1": "", "RL-ARR.2": "", "RL-ARR.3": "", "RL-ARR.4": "", "RL-ARR.5": "", "RL-ARR.6": "", "RL-ARR.7": "", "RL-ARR.8": "", "RL-ARR.9": "", "RL-ARR.10": "", "RL-ARR.11": "", "RL-ARR.12": "", "RL-DEP.1": "", "RL-DEP.2": "", "RL-DEP.3": "", "RL-DEP.4": "", "RL-DEP.5": "", "RL-DEP.6": "", "RL-DEP.7": "", "RL-DEP.8": "", "RL-DEP.9": "", "RL-DEP.10": "", "RL-DEP.11": "", "RL-DEP.12": "", "RL-GUESTS.1": "", "RL-GUESTS.2": "", "RL-GUESTS.3": "", "RL-GUESTS.4": "", "RL-GUESTS.5": "", "RL-GUESTS.6": "", "RL-GUESTS.7": "", "RL-GUESTS.8": "", "RL-GUESTS.9": "", "RL-GUESTS.10": "", "RL-GUESTS.11": "", "RL-GUESTS.12": "", "RL-ROOM.1": "", "RL-ROOM.2": "", "RL-ROOM.3": "", "RL-ROOM.4": "", "RL-ROOM.5": "", "RL-ROOM.6": "", "RL-ROOM.7": "", "RL-ROOM.8": "", "RL-ROOM.9": "", "RL-ROOM.10": "", "RL-ROOM.11": "", "RL-ROOM.12": "", "RL-STAT.1": "", "RL-STAT.2": "", "RL-STAT.3": "", "RL-STAT.4": "", "RL-STAT.5": "", "RL-STAT.6": "", "RL-STAT.7": "", "RL-STAT.8": "", "RL-STAT.9": "", "RL-STAT.10": "", "RL-STAT.11": "", "RL-STAT.12": "", "RL-PAGE": "", "RL-MORE": ""},
+  "BI04A nothing": {"CI-RESNO": "", "CI-GNAME": "", "CI-TYPE": "", "CI-TDESC": "", "CI-ARRIVAL": "", "CI-DEPART": "", "CI-GUESTS": "", "CI-NIGHTS": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""},
+  "BI05A nothing": {"FO-RESNO": "", "FO-ROOM": "", "FO-GNAME": "", "FO-ARRIVAL": "", "FO-DEPART": "", "FO-STATUS": "", "FO-POSTED": "", "FO-SEQ.1": "", "FO-SEQ.2": "", "FO-SEQ.3": "", "FO-SEQ.4": "", "FO-SEQ.5": "", "FO-SEQ.6": "", "FO-SEQ.7": "", "FO-SEQ.8": "", "FO-DATE.1": "", "FO-DATE.2": "", "FO-DATE.3": "", "FO-DATE.4": "", "FO-DATE.5": "", "FO-DATE.6": "", "FO-DATE.7": "", "FO-DATE.8": "", "FO-CODE.1": "", "FO-CODE.2": "", "FO-CODE.3": "", "FO-CODE.4": "", "FO-CODE.5": "", "FO-CODE.6": "", "FO-CODE.7": "", "FO-CODE.8": "", "FO-DESC.1": "", "FO-DESC.2": "", "FO-DESC.3": "", "FO-DESC.4": "", "FO-DESC.5": "", "FO-DESC.6": "", "FO-DESC.7": "", "FO-DESC.8": "", "FO-AMOUNT.1": "", "FO-AMOUNT.2": "", "FO-AMOUNT.3": "", "FO-AMOUNT.4": "", "FO-AMOUNT.5": "", "FO-AMOUNT.6": "", "FO-AMOUNT.7": "", "FO-AMOUNT.8": "", "FO-TAX.1": "", "FO-TAX.2": "", "FO-TAX.3": "", "FO-TAX.4": "", "FO-TAX.5": "", "FO-TAX.6": "", "FO-TAX.7": "", "FO-TAX.8": "", "FO-CHARGES": "", "FO-TAXTOT": "", "FO-PAYMENTS": "", "FO-BALANCE": "", "FO-PCODE": "", "FO-PAMOUNT": "", "FO-PTEXT": "", "FO-PAYMETH": "", "FO-PAYAMT": ""},
+  "BI06A nothing": {"GM-ACTION": "", "GM-GUESTNO": "", "GM-LAST": "", "GM-FIRST": "", "GM-ADDR1": "", "GM-ADDR2": "", "GM-CITY": "", "GM-POSTAL": "", "GM-COUNTRY": "", "GM-PHONE": "", "GM-EMAIL": "", "GM-LOYALTY": "", "GM-OPEN": "", "GM-TOTAL": ""},
+  "BI07A nothing": {"RM-ACTION": "", "RM-ROOMNO": "", "RM-TYPE": "", "RM-TDESC": "", "RM-FLOOR": "", "RM-STATUS": "", "RM-HKEEP": "", "RM-OCCUP": ""},
+  "BI08A nothing": {"HS-SCOPE": "", "HS-FLOOR.1": "", "HS-FLOOR.2": "", "HS-FLOOR.3": "", "HS-FLOOR.4": "", "HS-FLOOR.5": "", "HS-FLOOR.6": "", "HS-FLOOR.7": "", "HS-FLOOR.8": "", "HS-FLOOR.9": "", "HS-ROOMS.1": "", "HS-ROOMS.2": "", "HS-ROOMS.3": "", "HS-ROOMS.4": "", "HS-ROOMS.5": "", "HS-ROOMS.6": "", "HS-ROOMS.7": "", "HS-ROOMS.8": "", "HS-ROOMS.9": "", "HS-CLEANED.1": "", "HS-CLEANED.2": "", "HS-CLEANED.3": "", "HS-CLEANED.4": "", "HS-CLEANED.5": "", "HS-CLEANED.6": "", "HS-CLEANED.7": "", "HS-CLEANED.8": "", "HS-CLEANED.9": "", "HS-SERVICE.1": "", "HS-SERVICE.2": "", "HS-SERVICE.3": "", "HS-SERVICE.4": "", "HS-SERVICE.5": "", "HS-SERVICE.6": "", "HS-SERVICE.7": "", "HS-SERVICE.8": "", "HS-SERVICE.9": "", "HS-SKIPPED.1": "", "HS-SKIPPED.2": "", "HS-SKIPPED.3": "", "HS-SKIPPED.4": "", "HS-SKIPPED.5": "", "HS-SKIPPED.6": "", "HS-SKIPPED.7": "", "HS-SKIPPED.8": "", "HS-SKIPPED.9": "", "HS-STATE.1": "", "HS-STATE.2": "", "HS-STATE.3": "", "HS-STATE.4": "", "HS-STATE.5": "", "HS-STATE.6": "", "HS-STATE.7": "", "HS-STATE.8": "", "HS-STATE.9": "", "HS-TROOMS": "", "HS-TCLEANED": "", "HS-TSERVICE": "", "HS-TSKIPPED": "", "HS-BAR": "", "HS-PCT": ""},
+  "F02 new STD for guest 7": {"RS-ACTION": "N", "RS-RESNO": "", "RS-GUESTNO": "000007", "RS-GNAME": "Quennell, Rafferty", "RS-LOYALTY": "None", "RS-TYPE": "STD", "RS-TDESC": "Standard double room", "RS-ARRIVAL": "2027-04-15", "RS-DEPART": "2027-04-16", "RS-GUESTS": "1", "RS-NIGHTS": "1", "RS-DEPOSIT": "", "RS-STATUS": "", "RS-ROOM": "", "RS-RATE": "89.50", "RS-DISC": "0%", "RS-ESTIMATE": "100.24", "RS-ESTTAX": "10.74", "RS-BALANCE": ""},
+  "F04 reservation 19": {"CI-RESNO": "0000019", "CI-GNAME": "Kowalczyk, Agata", "CI-TYPE": "STD", "CI-TDESC": "Standard double room", "CI-ARRIVAL": "2027-04-15", "CI-DEPART": "2027-04-17", "CI-GUESTS": "2", "CI-NIGHTS": " 2", "CI-STATUS": "Booked", "CI-ROOM": "", "CI-FREE": ""},
+  "F04 reservation 31": {"CI-RESNO": "0000031", "CI-GNAME": "Quennell, Rafferty", "CI-TYPE": "STD", "CI-TDESC": "Standard double room", "CI-ARRIVAL": "2027-04-15", "CI-DEPART": "2027-04-16", "CI-GUESTS": "1", "CI-NIGHTS": " 1", "CI-STATUS": "Booked", "CI-ROOM": "", "CI-FREE": ""}
+ },
+ "open": {
+  "F00 menu": ["MENU-SEL"],
+  "F01 entry": ["AV-ARRIVAL", "AV-DEPART", "AV-GUESTS"],
+  "F02 entry": ["RS-ACTION", "RS-RESNO", "RS-GUESTNO", "RS-TYPE", "RS-ARRIVAL", "RS-DEPART", "RS-GUESTS", "RS-DEPOSIT"],
+  "F03 entry": ["RL-GUESTNO", "RL-ARRIVAL", "RL-STATUS"],
+  "F04 entry": ["CI-RESNO"],
+  "F05 entry": ["FO-RESNO", "FO-PCODE", "FO-PAMOUNT", "FO-PTEXT", "FO-PAYMETH", "FO-PAYAMT"],
+  "F06 entry": ["GM-ACTION", "GM-GUESTNO", "GM-LAST", "GM-FIRST", "GM-ADDR1", "GM-ADDR2", "GM-CITY", "GM-POSTAL", "GM-COUNTRY", "GM-PHONE", "GM-EMAIL", "GM-LOYALTY"],
+  "F07 room entry": ["RM-ACTION", "RM-ROOMNO", "RM-TYPE", "RM-STATUS", "RM-HKEEP"],
+  "F08 scope": ["HS-SCOPE"],
+  "F02 all locked": [],
+  "F04 confirm": ["CI-ROOM"],
+  "F04 ready": ["CI-RESNO", "CI-ROOM"],
+  "F04 done": ["CI-RESNO"]
+ },
+ "source-derived": [
+  {"id": "SD-001", "summary": "Each menu choice opens its screen with the cursor on the first field, and F3 returns to an empty menu.", "basis": "BIVO00 SELECT-FUNCTION, START-FUNCTION, START-MENU; SET-ATTRIBUTES and RETURN-TO-MENU of each function", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "1"}, "key": "ENTER", "expect": {"screen": "BI01A", "message": "", "cursor": "AV-ARRIVAL", "shown": "BI01A nothing", "open": "F01 entry"}},
+   {"screen": "BI01A", "key": "F3", "expect": {"screen": "BI00A", "message": "", "cursor": "MENU-SEL", "shown": "BI00A nothing", "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "2"}, "key": "ENTER", "expect": {"screen": "BI02A", "message": "", "cursor": "RS-ACTION", "shown": "BI02A nothing", "open": "F02 entry"}},
+   {"screen": "BI02A", "key": "F3", "expect": {"screen": "BI00A", "message": "", "cursor": "MENU-SEL", "shown": "BI00A nothing", "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "3"}, "key": "ENTER", "expect": {"screen": "BI03A", "message": "", "cursor": "RL-GUESTNO", "shown": "BI03A nothing", "open": "F03 entry"}},
+   {"screen": "BI03A", "key": "F3", "expect": {"screen": "BI00A", "message": "", "cursor": "MENU-SEL", "shown": "BI00A nothing", "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "shown": "BI04A nothing", "open": "F04 entry"}},
+   {"screen": "BI04A", "key": "F3", "expect": {"screen": "BI00A", "message": "", "cursor": "MENU-SEL", "shown": "BI00A nothing", "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "5"}, "key": "ENTER", "expect": {"screen": "BI05A", "message": "", "cursor": "FO-RESNO", "shown": "BI05A nothing", "open": "F05 entry"}},
+   {"screen": "BI05A", "key": "F3", "expect": {"screen": "BI00A", "message": "", "cursor": "MENU-SEL", "shown": "BI00A nothing", "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "6"}, "key": "ENTER", "expect": {"screen": "BI06A", "message": "", "cursor": "GM-ACTION", "shown": "BI06A nothing", "open": "F06 entry"}},
+   {"screen": "BI06A", "key": "F3", "expect": {"screen": "BI00A", "message": "", "cursor": "MENU-SEL", "shown": "BI00A nothing", "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "7"}, "key": "ENTER", "expect": {"screen": "BI07A", "message": "", "cursor": "RM-ACTION", "shown": "BI07A nothing", "open": "F07 room entry"}},
+   {"screen": "BI07A", "key": "F3", "expect": {"screen": "BI00A", "message": "", "cursor": "MENU-SEL", "shown": "BI00A nothing", "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "8"}, "key": "ENTER", "expect": {"screen": "BI08A", "message": "", "cursor": "HS-SCOPE", "shown": "BI08A nothing", "open": "F08 scope"}},
+   {"screen": "BI08A", "key": "F3", "expect": {"screen": "BI00A", "message": "", "cursor": "MENU-SEL", "shown": "BI00A nothing", "open": "F00 menu"}}
+  ]},
+  {"id": "SD-002", "summary": "The menu keeps a wrong letter in its own case, blanks an underscore, and after an inactive key shows the last entered selection.", "basis": "BIVO00 SELECT-FUNCTION, REJECT-KEY, SEND-MENU", "steps": [
+   {"screen": "BI00A", "input": {"MENU-SEL": "x"}, "key": "ENTER", "expect": {"screen": "BI00A", "message": "BI001E Selection must be a number from 1 to 8.", "cursor": "MENU-SEL", "fields": {"MENU-SEL": "x"}, "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "_"}, "key": "ENTER", "expect": {"screen": "BI00A", "message": "BI001E Selection must be a number from 1 to 8.", "cursor": "MENU-SEL", "fields": {"MENU-SEL": ""}, "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "0"}, "key": "ENTER", "expect": {"screen": "BI00A", "message": "BI001E Selection must be a number from 1 to 8.", "cursor": "MENU-SEL", "fields": {"MENU-SEL": "0"}, "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "2"}, "key": "CLEAR", "expect": {"screen": "BI00A", "message": "BI002E That key does nothing on this screen.", "cursor": "MENU-SEL", "fields": {"MENU-SEL": "0"}, "open": "F00 menu"}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "3"}, "key": "F12", "expect": {"screen": "BI00A", "message": "BI002E That key does nothing on this screen.", "cursor": "MENU-SEL", "fields": {"MENU-SEL": "0"}, "open": "F00 menu"}}
+  ]}
+ ]
+}

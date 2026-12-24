@@ -16,6 +16,7 @@ import tempfile
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import big_iron_inn_forms as forms
 from tools import big_iron_inn_judge as judge
 
 LIMIT = ('Two translations were compared with each other, not with the original. Agreement does not show '
@@ -85,7 +86,7 @@ def room(rng, screen, store):
     return damage(rng, number, 3) if rng.random() < 0.2 else number
 
 
-# For each screen, its input fields with the chance and the source of a typed value, and its usual keys.
+# For each stage 1 screen, its input fields with the chance and the source of a typed value, and its usual keys.
 SCREENS = {
     'BI00A': ({'MENU-SEL': (0.95, menu_choice)}, {'ENTER': 85, 'F3': 6, 'other': 9}),
     'BI04A': ({'CI-RESNO': (0.6, reservation), 'CI-ROOM': (0.5, room)},
@@ -93,13 +94,14 @@ SCREENS = {
 }
 
 
-def move(rng, screen, store, fields):
+def move(rng, screen, store, fields, stage=1):
     """Choose what to type on SCREEN and which key to press: a list of (row, column, text), then the key."""
-    inputs, keys = SCREENS.get(screen.text(1, 2, 5), ({}, {'ENTER': 1, 'other': 1}))
-    typed = []
-    for name, (chance, value) in inputs.items():
-        if rng.random() < chance:
-            typed.append((*judge.place(fields, name)[:2], value(rng, screen, store)))
+    if stage == 2:
+        filled, keys = forms.fill(rng, screen, store, fields)
+    else:
+        inputs, keys = SCREENS.get(screen.text(1, 2, 5), ({}, {'ENTER': 1, 'other': 1}))
+        filled = {name: value(rng, screen, store) for name, (chance, value) in inputs.items() if rng.random() < chance}
+    typed = [(*judge.place(fields, name)[:2], text) for name, text in filled.items()]
     if rng.random() < 0.03:
         typed.append((*rng.choice(PROTECTED), 'X'))
     rng.shuffle(typed)
@@ -197,9 +199,9 @@ def screen_differences(left, right):
         if rows[0] != rows[1]:
             parts.append(f'row {number}')
             shown.append({'where': f'row {number}', 'left': rows[0].rstrip(), 'right': rows[1].rstrip()})
-    # Any cursor position is accepted on the last screen of a session.
-    values = [('session', *('ENDED' if side.ended else 'READY' for side in (left, right)))]
-    if not (left.ended and right.ended):
+    # Any cursor position is accepted while a task runs on and on the last screen of a session.
+    values = [('state', left.state, right.state)]
+    if left.state == right.state == 'READY':
         values.append(('cursor', left.cursor, right.cursor))
     for where, *sides in values:
         if sides[0] != sides[1]:
@@ -216,12 +218,14 @@ def message(screen):
 class Walk:
     """One random sequence of requests over up to three terminals that share the data."""
 
-    def __init__(self, number, seed, keys, fields):
-        self.number, self.keys, self.fields = number, keys, fields
+    def __init__(self, number, seed, keys, fields, stage=1):
+        self.number, self.keys, self.fields, self.stage = number, keys, fields, stage
         self.rng = random.Random(f'{seed}/{number}')
         self.given = variant(self.rng)
+        if stage == 2:
+            self.given += forms.more_data(self.rng, judge.make_seed(self.given))
         self.store = judge.make_seed(self.given)
-        self.found, self.seen = [], Counter()
+        self.found, self.seen, self.last = [], Counter(), ()
         self.free, self.spare, self.open = list('ABC'), list('DEFGHIJKLMNOPQRSTUVWXYZ'), {}
 
     def record(self, pair, signature, shown):
@@ -233,8 +237,12 @@ class Walk:
         left, right = broken(answers)
         if not left and not right:
             return True
-        who = 'both programs' if left and right else 'left' if left else 'right'
-        self.record(pair, f'{context}: {who} broke the protocol: {left or right}',
+        if left and right and left != right:
+            told = f'the programs broke the protocol in different ways: {left}, against {right}'
+        else:
+            who = 'both programs' if left == right else 'left' if left else 'right'
+            told = f'{who} broke the protocol: {left or right}'
+        self.record(pair, f'{context}: {told}',
                     [{'where': 'answer', 'left': left, 'right': right}])
         return False
 
@@ -255,6 +263,19 @@ class Walk:
         self.store = answers[0]
         return True
 
+    def choose(self, session, before):
+        """Choose what to type and the key. In stage 2 a terminal often repeats what another one just did.
+
+        That brings both to the same record, where the second one comes too late.
+        """
+        screen, last = before.text(1, 2, 5), self.last
+        if self.stage == 2 and last and last[0] != session and last[1] == screen and self.rng.random() < 0.4:
+            typed, key = last[2:]
+        else:
+            typed, key = move(self.rng, before, self.store, self.fields, self.stage)
+        self.last = session, screen, typed, key
+        return typed, key
+
     def step(self, pair):
         """Open a terminal, or type and press a key on one. Return whether the walk can go on."""
         if not self.open or self.free and self.rng.random() < 0.08:
@@ -263,7 +284,9 @@ class Walk:
         else:
             session = self.rng.choice(sorted(self.open))
             before = self.open.pop(session)
-            typed, key = move(self.rng, before, self.store, self.fields)
+            # A task that is still running takes no input, only the request to run on.
+            waiting = before.state == 'BUSY'
+            typed, key = ([], 'WAIT') if waiting else self.choose(session, before)
             context = f'{before.text(1, 2, 5)} {key}'
             for row, col, text in typed:
                 answers = pair.type(f'TYPE {session} {row} {col} {text}')
@@ -275,7 +298,7 @@ class Walk:
                                 [{'where': 'answer', 'left': answers[0], 'right': answers[1]}])
                     return self.leave(pair, typing)
                 self.seen[f'typed: {answers[0]}'] += 1
-            answers = pair.screen(f'KEY {session} {key}')
+            answers = pair.screen(f'WAIT {session}' if waiting else f'KEY {session} {key}')
         if not self.agreed(pair, answers, context):
             return False
         parts, shown = screen_differences(*answers)
@@ -317,11 +340,11 @@ class Walk:
         return self
 
 
-def run_walks(numbers, seed, keys, command, sides, timeout=30, disk=None, workers=4):
+def run_walks(numbers, seed, keys, command, sides, timeout=30, disk=None, workers=4, stage=1):
     fields = judge.load_fields()
     with ThreadPoolExecutor(workers) as pool:
         return list(pool.map(
-            lambda number: Walk(number, seed, keys, fields).run(command, sides, timeout, disk), numbers))
+            lambda number: Walk(number, seed, keys, fields, stage).run(command, sides, timeout, disk), numbers))
 
 
 def report(walks, seed):
@@ -345,6 +368,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--left', required=True, help='what {side} becomes for the first program')
     parser.add_argument('--right', required=True, help='what {side} becomes for the second program')
+    parser.add_argument('--stage', type=int, choices=(1, 2), default=1, help='the screens to fill in')
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--walks', type=int, default=200)
     parser.add_argument('--keys', type=int, default=60, help='terminals opened and keys pressed in each walk')
@@ -361,7 +385,7 @@ def main():
         parser.error('the command must use {side}, or both programs would be the same')
     numbers = range(1, args.walks + 1) if args.walk is None else [args.walk]
     walks = run_walks(numbers, args.seed, args.keys, args.command, (args.left, args.right), args.timeout, args.disk,
-                      args.workers)
+                      args.workers, args.stage)
     result = report(walks, args.seed)
     text = json.dumps(result, indent=2) + '\n'
     if args.out:

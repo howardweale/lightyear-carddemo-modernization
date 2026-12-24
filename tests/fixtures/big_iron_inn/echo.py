@@ -1,6 +1,6 @@
 """Stand-in program for testing the comparison: a crude menu and form, with one optional fault.
 
-It is not a translation. Usage: echo.py FAULT
+It is not a translation. Usage: echo.py FAULT [2], where 2 adds the screens of stage 2.
 """
 from pathlib import Path
 import sys
@@ -10,10 +10,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from tools import big_iron_inn_judge as judge
 
 INPUTS = {'BI00A': ['MENU-SEL'], 'BI04A': ['CI-RESNO', 'CI-ROOM']}
+MENU = {'4': 'BI04A'}
 
 
 def main():
     fault, fields, terminals, store, starts = sys.argv[1], judge.load_fields(), {}, {}, 0
+    if sys.argv[2:] == ['2']:
+        INPUTS.update({screen: [name for name in judge.on_screen(fields, screen) if fields[name.split('.')[0]]['input']]
+                       for screen in judge.SCREENS})
+        MENU.update({screen[3]: screen for screen in judge.SCREENS if screen[4] == 'A'})
     sys.stdout.reconfigure(newline='\n')
 
     def show(session, message, last='READY'):
@@ -36,6 +41,8 @@ def main():
         column = 2 if moved else 1
         if fault == 'ended' and last == 'ENDED':
             last = 'READY'
+        if message.startswith('BI803I') or fault in ('busy', 'busy-cursor') and message.startswith('BI410I'):
+            last, column = 'BUSY', 1 + (fault == 'busy-cursor')
         print('SCREEN', *(f'|{"".join(row)}|' for row in grid), f'CURSOR 1 {column}', last, sep='\n', flush=True)
 
     for line in sys.stdin:
@@ -65,6 +72,8 @@ def main():
                 print('OK', flush=True)
             else:
                 print('LOCKED', flush=True)
+        elif word == 'WAIT':
+            show(rest, 'BI409I Done waiting.')
         elif word == 'KEY':
             session, key = rest.split(' ')
             screen, texts = terminals[session]
@@ -73,13 +82,18 @@ def main():
                 return
             if screen == 'BI00A' and key == 'F3':
                 show(session, 'BI003I The session has ended.', 'ENDED')
-            elif screen == 'BI00A' and key == 'ENTER' and texts.get('MENU-SEL') == '4':
-                terminals[session] = ['BI04A', {}]
+            elif screen == 'BI00A' and key == 'ENTER' and texts.get('MENU-SEL') in MENU:
+                terminals[session] = [MENU[texts['MENU-SEL']], {}]
                 show(session, '')
-            elif screen == 'BI04A' and key == 'F3':
+            elif screen != 'BI00A' and key == 'F3':
                 terminals[session] = ['BI00A', {}]
                 show(session, '')
-            elif screen == 'BI04A' and key == 'F10':
+            elif screen in ('BI07A', 'BI07B') and key == 'F4':
+                terminals[session] = ['BI07B' if screen == 'BI07A' else 'BI07A', {}]
+                show(session, '')
+            elif screen == 'BI08A' and key == 'ENTER':
+                show(session, 'BI803I Sweep running.')
+            elif screen != 'BI00A' and key == 'F10':
                 room = store['ROM'][0]
                 kept = fault == 'data' and room[8] == 'D'
                 store['ROM'][0] = room if kept else room[:8] + ('D' if room[8] == 'C' else 'C') + room[9:]

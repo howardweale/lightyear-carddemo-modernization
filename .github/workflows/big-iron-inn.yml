@@ -20,14 +20,14 @@ jobs:
         with:
           python-version: '3.13'
       - name: Check that the judge passes right answers and catches wrong ones
-        run: PYTHONPATH=.:tests python -B -m unittest test_big_iron_inn_judge -v
+        run: PYTHONPATH=.:tests python -B -m unittest test_big_iron_inn_judge test_big_iron_inn_stage_2 -v
       - name: Check that the comparison finds planted differences and no others
         run: PYTHONPATH=.:tests python -B -m unittest test_big_iron_inn_compare -v
 
   candidates:
     needs: judge
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -40,10 +40,17 @@ jobs:
     needs: judge
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {stage: 1, right: gpt-6.3-astra, walks: 600}
+          - {stage: 2, right: gpt-6.3-astra, walks: 1000}
+          - {stage: 2, right: gpt-6.3-astra-diagnostic, walks: 1000}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Send both stage 1 translations the same random keys in closed containers
-        run: bash factory/big-iron-inn/compare_candidates.sh claude-opus-5-6 gpt-6.3-astra 600
+      - name: Send both translations the same random keys in closed containers
+        run: bash factory/big-iron-inn/compare_candidates.sh ${{ matrix.stage }} claude-opus-5-6 ${{ matrix.right }} ${{ matrix.walks }}

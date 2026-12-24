@@ -26,6 +26,19 @@ compile() { # sources, classes: status 1 if the sources do not compile; the job 
   return "$status"
 }
 
+sources_of() { # submissions folder, name: prints its source folder. NAME-diagnostic is a copy of NAME with its patch applied.
+  local submissions="$1" name="${2%-diagnostic}" copy
+  local folder="$root/factory/big-iron-inn/$submissions/$name/src"
+  if [ "$name" != "$2" ]; then
+    copy="$(mktemp -d)"
+    cp -r "$folder" "$copy/src"
+    patch --quiet --fuzz=0 --strip=1 --directory="$copy" \
+      < "$root/factory/big-iron-inn/diagnostics/$submissions-$name.patch" >&2 || return 1
+    folder="$copy/src"
+  fi
+  echo "$folder"
+}
+
 no_container_left() {
   if [ -n "$(docker ps --all --quiet --filter label=big-iron-inn)" ]; then
     echo 'Harness failure: a candidate container is still there' | tee -a "$summary"

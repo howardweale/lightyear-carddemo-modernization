@@ -6,14 +6,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / 'spec/modernization/big-iron-inn'
 SOURCE = 'upstream/cobol-cics-vsam/'
+CONTRACTS = {1: 'CONTRACT.md', 2: 'CONTRACT-STAGE-2.md'}
 EXTRA = {'upstream/LICENSE.md': 'LICENSE.md', 'upstream/common/unload/layouts.json': 'layouts.json'}
 # This comment tells the reader which screen is not tested.
 WITHHELD = {'source/cobol/bive00.cbl': (b'Acceptance scenarios never compare this screen.', b'')}
 
 
-def contents():
+def contents(stage):
     """Map each path in the pack to its bytes. Only files listed in SHA256SUMS can enter."""
-    files = {'CONTRACT.md': (ROOT / 'factory/big-iron-inn/CONTRACT.md').read_bytes()}
+    files = {'CONTRACT.md': (ROOT / 'factory/big-iron-inn' / CONTRACTS[stage]).read_bytes()}
     for line in (SPEC / 'SHA256SUMS').read_text(encoding='ascii').splitlines():
         digest, name = line.split('  ', 1)
         inside = name.removeprefix(SOURCE)
@@ -35,8 +36,8 @@ def contents():
     return files
 
 
-def build(target):
-    files = contents()
+def build(target, stage=1):
+    files = contents(stage)
     target.mkdir(parents=True)
     for name, data in files.items():
         (target / name).parent.mkdir(parents=True, exist_ok=True)
@@ -47,5 +48,7 @@ def build(target):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('target', type=Path, help='a folder that does not exist yet')
-    for path, value in build(parser.parse_args().target).items():
+    parser.add_argument('--stage', type=int, default=1, choices=CONTRACTS)
+    args = parser.parse_args()
+    for path, value in build(args.target, args.stage).items():
         print(f'{value}  {path}')

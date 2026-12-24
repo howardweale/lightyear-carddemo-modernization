@@ -1,0 +1,20 @@
+{
+  "attempt": 1,
+  "frozen_commit": "6447421c13567629798006336b938cb1811021fb",
+  "pack_list_sha256": "aadfaf8f5326c84df5cb0783db0d91cac36a986cef0291849f5be3b4506b0b82",
+  "prompt_sha256": "b607db944fa3f26c063063fd640e859d356c0bb36334530416d91dc281ef86c1",
+  "model": "gpt-6.3-astra",
+  "effort": "high",
+  "tool": "Codex CLI 0.180.0",
+  "access": "shell in a sandbox without network, compiler or other user files",
+  "start": "2026-12-23T20:12:39Z",
+  "end": "2026-12-23T20:27:23Z",
+  "tokens": {
+    "input": 7537298,
+    "input_cached": 7343518,
+    "output": 36122
+  },
+  "transcript_sha256": "46a31f7471dbd5afcdf711fb8764fdf699f12628438cf41d24756256f7888fa6",
+  "output_list_sha256": "ca3d20f419901e904b80dff0c88a5cad5a0769efacdec796e23cffd8102e0fd6",
+  "transcript_check": "59 commands and one file change, none outside the pack folder or on the network"
+}

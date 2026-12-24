@@ -25,9 +25,12 @@ UPSTREAM = ROOT / 'spec/modernization/big-iron-inn/upstream'
 FILES = ('CTL', 'RTY', 'ROM', 'GST', 'RSV', 'FOL', 'CHG')
 ROWS, COLS, LONGEST_LINE, LARGEST_FILE = 24, 80, 400, 100_000
 CONTAINER_START = 120
-CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended'}
-LIMIT = ("Compared with the author's published expectations and with checks read from the COBOL "
-         'and BMS source. Not compared with a run on CICS or z/OS. Attributes and colours are not checked.')
+CHECKED = {'screen', 'message', 'cursor', 'fields', 'changes', 'ended', 'progress', 'busy', 'open'}
+SCREENS = {'BI00A': 'MENU', 'BI01A': 'AV', 'BI02A': 'RS', 'BI03A': 'RL', 'BI04A': 'CI', 'BI05A': 'FO', 'BI06A': 'GM',
+           'BI07A': 'RM', 'BI07B': 'RT', 'BI08A': 'HS'}
+DATES = ('HDDATE', 'ADATE', 'BDATE')
+LIMIT = ("Compared with the author's published expectations and with checks read from the COBOL and BMS "
+         'source. Not compared with a run on CICS or z/OS. Of the attributes only protection is checked, not colours.')
 
 
 class Failed(Exception):
@@ -35,8 +38,9 @@ class Failed(Exception):
 
 
 class Frame:
-    def __init__(self, rows, cursor, ended):
-        self.rows, self.cursor, self.ended = rows, cursor, ended
+    def __init__(self, rows, cursor, state):
+        self.rows, self.cursor, self.state = rows, cursor, state
+        self.ended = state == 'ENDED'
 
     def text(self, row, col, length):
         return self.rows[row - 1][col - 1:col - 1 + length]
@@ -108,9 +112,9 @@ class Candidate:
         if (line := self.line()) != 'SCREEN':
             raise Failed(f'expected SCREEN, got {line[:80]!r}')
         rows, cursor = [self._row() for _ in range(ROWS)], self._cursor()
-        if (line := self.line()) not in ('READY', 'ENDED'):
-            raise Failed(f'expected READY or ENDED, got {line[:80]!r}')
-        return Frame(rows, cursor, line == 'ENDED')
+        if (line := self.line()) not in ('READY', 'BUSY', 'ENDED'):
+            raise Failed(f'expected READY, BUSY or ENDED, got {line[:80]!r}')
+        return Frame(rows, cursor, line)
 
     def _row(self):
         line = self.line()
@@ -154,12 +158,14 @@ class Candidate:
                 pass
         self.process.kill()
         self.process.wait()
+        self.reader.join(0.1)
         while self.reader.is_alive():
             try:
                 if self.lines.get(timeout=1) is None:
                     break
             except queue.Empty:
-                return
+                if self.reader.is_alive():
+                    return
         self.reader.join(1)
         self.error_reader.join(1)
         self.process.stdout.close()
@@ -198,14 +204,54 @@ def load_published():
     return found
 
 
+def spell_out(want, stage):
+    """Replace the names of shared field values and of shared lists of open fields by what they stand for."""
+    want = dict(want)
+    if 'shown' in want:
+        want['fields'] = {**stage['shown'][want.pop('shown')], **want.get('fields', {})}
+    if 'open' in want:
+        want['open'] = stage['open'][want['open']]
+    return want
+
+
+def complete(want, more, stage):
+    """Add to a published expectation what its author left out. It may never contradict the author."""
+    more = spell_out(more, stage)
+    if 'progress' in more:
+        # The author lists only the screens with a message.
+        theirs = list(want['progress'])
+        if len(theirs) != sum(bool(send['message']) for send in more['progress']):
+            raise ValueError('a completion needs every published progress message')
+        more['progress'] = [complete(theirs.pop(0) if send['message'] else {}, send, stage)
+                            for send in more['progress']]
+        want = {**want, 'progress': more['progress']}
+    for key, value in want.items():
+        given = more.get(key, value)
+        if not (value.items() <= given.items() if key == 'fields' else value == given):
+            raise ValueError(f'a completion contradicts the published {key}: {value} against {given}')
+    return {**want, **more}
+
+
 def load_stage(number=1):
-    """Return the stage's cases: selected published scenarios, then source-derived ones."""
-    stage, published = read_json(PILOT / f'stage-{number}.json'), load_published()
-    cases = [{**published[name], 'origin': 'published'} for name in stage['published']]
-    cases += [{**case, 'origin': 'source-derived'} for case in stage['source-derived']]
-    for want in (step['expect'] for case in cases for step in case['steps']):
-        if 'shown' in want:
-            want['fields'] = {**stage['shown'][want.pop('shown')], **want.get('fields', {})}
+    """Return the stage's cases: selected published scenarios, then source-derived ones.
+
+    A stage is one file, or a folder with one file for each function. A file can complete its published
+    scenarios, step by step, with results read from the source.
+    """
+    paths = [path for path in [PILOT / f'stage-{number}.json'] if path.exists()]
+    paths += sorted((PILOT / f'stage-{number}').glob('*.json'))
+    published, chosen, derived = load_published(), [], []
+    for stage in map(read_json, paths):
+        for name in stage['published']:
+            steps = published[name]['steps']
+            chosen.append({**published[name], 'origin': 'published'})
+            for step, more in zip(steps, stage.get('completes', {}).get(name, [{}] * len(steps)), strict=True):
+                step['expect'] = complete(step['expect'], more, stage)
+        for case in stage['source-derived']:
+            derived.append({**case, 'origin': 'source-derived'})
+            for step in case['steps']:
+                step['expect'] = spell_out(step['expect'], stage)
+    cases = chosen + derived
     if not cases or len({case['id'] for case in cases}) != len(cases):
         raise ValueError('a stage needs distinct cases')
     return cases
@@ -219,7 +265,8 @@ def load_layouts():
         for line in path.read_text(encoding='ascii').splitlines():
             if line.startswith('*'):
                 continue
-            text += line[:71].strip() if text else line[:71].rstrip()
+            # A statement goes on in column 16 of the next line, and a text keeps every space up to column 71.
+            text += line[15:71] if text else line[:71]
             if len(line) > 71 and line[71] != ' ':
                 continue
             statement, text = text, ''
@@ -244,6 +291,19 @@ def place(fields, name):
     if not field['row'] <= row <= field['last']:
         raise ValueError('no such field line: ' + name)
     return row, field['col'], field['length'], field['edited']
+
+
+def on_screen(fields, screen):
+    """Return the name of every field of a screen, with each line of the repeated ones."""
+    return [name if field['row'] == field['last'] else f'{name}.{line}' for name, field in fields.items()
+            if name.split('-')[0] == SCREENS[screen] for line in range(1, field['last'] - field['row'] + 2)]
+
+
+def exact(value, length, edited):
+    """Return the characters a field shows. Cases give an edited number without its leading spaces."""
+    if edited == 'sign first' and value.startswith('-'):
+        return '-' + value[1:].rjust(length - 1)
+    return value.rjust(length) if edited and value else value
 
 
 def make_seed(given):
@@ -322,7 +382,7 @@ def check_layout(frame, layout, date):
             problems.append(f'fixed text at {row},{col}: expected {text!r}, got {frame.text(row, col, len(text))!r}')
         rest[row - 1][col - 1:col - 1 + len(text)] = ' ' * len(text)
     for name, (row, col, length) in layout['named'].items():
-        if name == 'HDDATE' and frame.text(row, col, length) != date:
+        if name in DATES and frame.text(row, col, length) != date:
             problems.append(f'date: expected {date!r}, got {frame.text(row, col, length)!r}')
         rest[row - 1][col - 1:col - 1 + length] = ' ' * length
     stray = [f'{n}: {"".join(row).strip()!r}' for n, row in enumerate(rest, 1) if ''.join(row).strip()]
@@ -336,8 +396,9 @@ def compare(frame, want, fields, layouts, date):
         if frame.ended and shown == {1: ' ' + want['ended']}:
             return []
         return [f'session end: expected ENDED with only {want["ended"]!r} at row 1, column 2, '
-                f'got {"ENDED" if frame.ended else "READY"} with {str(shown)[:200]}']
-    problems = ['the session ended unexpectedly'] if frame.ended else []
+                f'got {frame.state} with {str(shown)[:200]}']
+    state = 'BUSY' if want.get('busy') else 'READY'
+    problems = [f'state: expected {state}, got {frame.state}'] if frame.state != state else []
     screen = frame.text(1, 2, 5)
     if screen != want['screen']:
         return problems + [f'screen: expected {want["screen"]!r}, got {screen!r}']
@@ -346,22 +407,24 @@ def compare(frame, want, fields, layouts, date):
         problems.append(f'message: expected {want["message"]!r}, got {frame.text(23, 2, 79).rstrip()!r}')
     for name, value in want.get('fields', {}).items():
         row, col, length, edited = place(fields, name)
-        shown = frame.text(row, col, length).rstrip()
-        if edited:
-            shown = re.sub(r'^-\s+', '-', shown.lstrip())
-        if shown != value:
-            problems.append(f'{name}: expected {value!r}, got {shown!r}')
+        shown, wanted = frame.text(row, col, length).rstrip(), exact(value, length, edited)
+        if shown != wanted:
+            problems.append(f'{name}: expected {wanted!r}, got {shown!r}')
     if 'cursor' in want and frame.cursor != place(fields, want['cursor'])[:2]:
         problems.append(f'cursor: expected {place(fields, want["cursor"])[:2]} in {want["cursor"]}, got {frame.cursor}')
     return problems
 
 
-def drive(candidate, case, fields, layouts, work, store):
+def names_open_fields(case):
+    return any('open' in step['expect'] for step in case['steps'])
+
+
+def drive(candidate, case, fields, layouts, work, store, retype):
     date = '-'.join((store['CTL'][0][:4], store['CTL'][0][4:6], store['CTL'][0][6:8]))
     candidate.expect('OK', f'OPEN {work / "seed"}')
 
-    def dump(number):
-        folder = work / 'out' / f'dump-{number}'
+    def dump():
+        folder = work / 'out' / f'dump-{len(list((work / "out").iterdir()))}'
         try:
             folder.mkdir()
         except OSError as error:
@@ -370,33 +433,67 @@ def drive(candidate, case, fields, layouts, work, store):
         candidate.expect('OK', f'DUMP {folder}')
         return read_store(folder)
 
-    if actual := actual_changes(store, dump(0)):
+    def check(number, session, frame, want, problems=()):
+        """Compare one screen, the data behind it and its open fields with what the step expects."""
+        nonlocal store
+        problems = [*problems, *compare(frame, want, fields, layouts, date)]
+        before, store = store, dump()
+        found, wanted = actual_changes(before, store), expected_changes(want.get('changes', []))
+        problems += [f'missing change: {row}' for row in (wanted - found).elements()]
+        problems += [f'unexpected change: {row}' for row in (found - wanted).elements()]
+        if problems:
+            raise Failed(f'step {number}: ' + '; '.join(problems))
+        if 'open' in want:
+            probe(number, session, frame, want['open'])
+
+    def probe(number, session, frame, opened):
+        """Type into each field: a locked one must refuse, and with RETYPE an open one must take its own text."""
+        spots = {place(fields, name)[:2] for name in opened}
+        for name, (row, col, length) in layouts[frame.text(1, 2, 5)]['named'].items():
+            if (row, col) in spots and not retype:
+                continue
+            answer, text = ('OK', frame.text(row, col, length)) if (row, col) in spots else ('LOCKED', '1')
+            try:
+                candidate.expect(answer, f'TYPE {session} {row} {col} {text}')
+            except Failed as error:
+                raise Failed(f'step {number}: field {name} at {row},{col}: {error}') from None
+
+    def check_typing(number):
+        """Only a key may change the data."""
+        if careful and (found := actual_changes(store, dump())):
+            raise Failed(f'step {number}: typing changed the data: {sorted(found)[:4]}')
+
+    if actual := actual_changes(store, dump()):
         raise Failed(f'the data changed between OPEN and DUMP: {sorted(actual)[:4]}')
-    screens = {}
+    screens, careful = {}, names_open_fields(case)
     for number, step in enumerate(case['steps'], 1):
-        session = step.get('session', 'A')
+        session, waiting = step.get('session', 'A'), step.get('wait', False)
         problems = []
         if session not in screens:
             screens[session] = candidate.frame(f'START {session}')
             problems = compare(screens[session], {'screen': 'BI00A', 'message': '', 'cursor': 'MENU-SEL',
                                                   'fields': {'MENU-SEL': ''}}, fields, layouts, date)
-        problems += compare(screens[session], {'screen': step['screen']}, fields, layouts, date)
+            if careful and not problems:
+                probe(number, session, screens[session], ['MENU-SEL'])
+        problems += compare(screens[session], {'screen': step['screen'], 'busy': waiting}, fields, layouts, date)
         for name in step.get('locked', []):
             row, col, _, _ = place(fields, name)
             candidate.expect('LOCKED', f'TYPE {session} {row} {col} 1')
+        check_typing(number)
         for name, value in step.get('input', {}).items():
             row, col, _, _ = place(fields, name)
             candidate.expect('OK', f'TYPE {session} {row} {col} {value}')
-        screens[session] = candidate.frame(f'KEY {session} {step["key"]}')
-        problems += compare(screens[session], step['expect'], fields, layouts, date)
-        before, store = store, dump(number)
-        found, wanted = actual_changes(before, store), expected_changes(step['expect'].get('changes', []))
-        problems += [f'missing change: {row}' for row in (wanted - found).elements()]
-        problems += [f'unexpected change: {row}' for row in (found - wanted).elements()]
-        if problems:
-            raise Failed(f'step {number}: ' + '; '.join(problems))
-        if screens[session].ended:
+            check_typing(number)
+        frame = candidate.frame(f'WAIT {session}' if waiting else f'KEY {session} {step["key"]}')
+        want = step['expect']
+        for part in want.get('progress', ()):
+            check(number, session, frame, {'screen': want['screen'], 'busy': True, **part}, problems)
+            frame = candidate.frame(f'WAIT {session}')
+        screens[session] = frame
+        check(number, session, frame, want, problems)
+        if frame.ended:
             del screens[session]
+    check_typing(number)
     candidate.finish()
 
 
@@ -407,13 +504,28 @@ def supported(case):
 
 
 def run_case(command, case, fields, layouts, timeout=20, disk=None):
+    """Run one case, and run it again if it names the open fields of its screens.
+
+    The second time every open field is typed again exactly as it stands. That changes nothing in a
+    correct program and shows which fields are open. The first time leaves them alone, because typing
+    would hide a program that does not read a field nobody typed into.
+    """
+    row = run_once(command, case, fields, layouts, timeout, disk)
+    if row['result'] == 'passed' and names_open_fields(case):
+        row = run_once(command, case, fields, layouts, timeout, disk, retype=True)
+        if row['result'] == 'failed':
+            row['note'] = 'with every open field typed again: ' + row['note']
+    return row
+
+
+def run_once(command, case, fields, layouts, timeout=20, disk=None, retype=False):
     """Run one case in a fresh process, with its data in a new folder on DISK.
 
     In the command, {work} becomes that folder, with seed/ and out/ inside. {name} becomes
     the name of the container the command starts, which must print STARTED first.
     """
     row = {'id': case['id'], 'origin': case.get('origin', 'published'), 'summary': case['summary'],
-           'result': 'not checked', 'note': 'batch and self-continuing steps belong to a later stage'}
+           'result': 'not checked', 'note': 'batch jobs belong to a later stage'}
     if not supported(case):
         return row
     name = f'big-iron-inn-{uuid.uuid4().hex}' if '{name}' in command else None
@@ -429,7 +541,7 @@ def run_case(command, case, fields, layouts, timeout=20, disk=None):
         try:
             if name:
                 candidate.wait_for_container()
-            drive(candidate, case, fields, layouts, work, store)
+            drive(candidate, case, fields, layouts, work, store, retype)
             row.update(result='passed', note='')
         except Failed as error:
             row.update(result='failed', note=str(error))

@@ -1,4 +1,5 @@
 """The comparison must find each kind of difference between two programs, and none between equal ones."""
+from collections import Counter
 import datetime
 from pathlib import Path
 import random
@@ -8,6 +9,7 @@ import unittest
 from unittest import mock
 
 from tools import big_iron_inn_compare as compare
+from tools import big_iron_inn_forms as forms
 from tools import big_iron_inn_judge as judge
 
 ECHO = Path(__file__).resolve().parent / 'fixtures/big_iron_inn/echo.py'
@@ -15,9 +17,9 @@ KEYS = 60
 
 
 class BigIronInnCompareTest(unittest.TestCase):
-    def compare(self, left, right, walks=16, timeout=30):
-        command = [sys.executable, '-B', str(ECHO), '{side}']
-        done = compare.run_walks(range(1, walks + 1), 7, KEYS, command, (left, right), timeout)
+    def compare(self, left, right, walks=16, timeout=30, stage=1):
+        command = [sys.executable, '-B', str(ECHO), '{side}', str(stage)]
+        done = compare.run_walks(range(1, walks + 1), 7, KEYS, command, (left, right), timeout, stage=stage)
         return done, compare.report(done, 7)
 
     def signatures(self, left, right, **options):
@@ -38,7 +40,8 @@ class BigIronInnCompareTest(unittest.TestCase):
         for fault, wanted in {
             'screen': {'BI04A ENTER, BI402E: row 10', 'BI00A ENTER, BI402E: row 10'},
             'cursor': {'BI00A ENTER, no message: cursor'},
-            'ended': {'BI00A F3, BI003I: session'},
+            'ended': {'BI00A F3, BI003I: state'},
+            'busy': {'BI04A F10, BI410I: state'},
             'data': {'BI04A F10: data in ROM'},
             'crash': {f'BI04A F10: {broke} early'},
             'bad-exit': {f'close input: {broke} with status 3'},
@@ -49,11 +52,35 @@ class BigIronInnCompareTest(unittest.TestCase):
             with self.subTest(fault):
                 self.assertEqual(wanted, self.signatures('none', fault))
 
+    def test_stage_2_walks_reach_every_screen_and_find_a_difference_there(self):
+        _, report = self.compare('none', 'none', walks=40, stage=2)
+        self.assertEqual(([], 40 * KEYS), (report['findings'], report['agreed']['screens']))
+        for screen in judge.SCREENS:
+            self.assertTrue([name for name in report['agreed'] if name.startswith(screen + ' ENTER')], screen)
+        for name in ('BI08A WAIT: BI409I', 'BI07A F4: no message', 'BI02A F10: BI410I', 'typed: OK', 'typed: LOCKED'):
+            self.assertIn(name, report['agreed'])
+        found = self.signatures('none', 'data', walks=40, stage=2)
+        self.assertLessEqual({f'{screen} F10: data in ROM' for screen in ('BI02A', 'BI05A')}, found)
+        self.assertEqual({' F10: data in ROM'}, {signature[5:] for signature in found})
+
+    def test_a_task_that_runs_on_gets_only_a_wait(self):
+        walks, report = self.compare('busy', 'busy')
+        self.assertEqual([], report['findings'])
+        self.assertGreater(report['agreed']['BI04A WAIT: BI409I'], 20)
+        # At most the last key of a walk leaves a terminal waiting.
+        waits, busy = (report['agreed'][name] for name in ('BI04A WAIT: BI409I', 'BI04A F10: BI410I'))
+        self.assertLessEqual(0, busy - waits)
+        self.assertLessEqual(busy - waits, 3 * len(walks))
+        # The cursor of a screen that is still running does not count.
+        self.assertEqual(set(), self.signatures('busy', 'busy-cursor'))
+
     def test_a_silent_program_and_two_broken_ones_are_findings(self):
         self.assertEqual({'BI04A F10: left broke the protocol: no complete answer in time'},
                          self.signatures('silent', 'none', walks=2, timeout=5))
         self.assertEqual({'BI04A F10: both programs broke the protocol: the program ended early'},
                          self.signatures('crash', 'crash', walks=2))
+        self.assertEqual({'BI04A F10: the programs broke the protocol in different ways: the program ended early, '
+                          'against no complete answer in time'}, self.signatures('crash', 'silent', walks=2, timeout=5))
 
     def test_a_difference_retires_its_terminal_but_not_the_walk(self):
         walks = [walk for walk in self.compare('none', 'cursor')[0] if walk.found]
@@ -123,7 +150,7 @@ class BigIronInnCompareTest(unittest.TestCase):
         for screen in ('BI00A', 'BI04A') * 10_000:
             rows = [' ' * 80 for _ in range(24)]
             rows[0], rows[14] = f' {screen}'.ljust(80), ' 101 103 105'.ljust(80)
-            typed, key = compare.move(rng, judge.Frame(rows, (1, 1), False), store, fields)
+            typed, key = compare.move(rng, judge.Frame(rows, (1, 1), 'READY'), store, fields)
             self.assertIn(key, ['ENTER', *compare.FUNCTION_KEYS, *compare.OTHER_KEYS])
             for row, col, text in typed:
                 self.assertTrue(text.isascii() and text.isprintable())
@@ -134,8 +161,75 @@ class BigIronInnCompareTest(unittest.TestCase):
             self.assertIn('', texts[row, col])
         self.assertLessEqual({'0000019', '19', ' 19', '19 ', '1 9', '_____19', '0000000', '9999999'}, texts[4, 21])
         self.assertLessEqual({'101', '205', '___', '000', '999'}, texts[12, 21])
-        maps = [judge.load_layouts()[screen]['named'] for screen in compare.SCREENS]
-        self.assertEqual(set(compare.PROTECTED), {named[name][:2] for named in maps for name in ('HDDATE', 'MSGLINE')})
+        for screen, layout in judge.load_layouts().items():
+            self.assertLessEqual(set(compare.PROTECTED), {spot[:2] for spot in layout['named'].values()}, screen)
+            self.assertFalse(set(compare.PROTECTED) & {judge.place(fields, name)[:2] for name in self.inputs(screen)})
+
+    def inputs(self, screen):
+        fields = judge.load_fields()
+        return [name for name in judge.on_screen(fields, screen) if fields[name.partition('.')[0]]['input']]
+
+    def fill(self, rng, screen, message='', shown=()):
+        fields = judge.load_fields()
+        rows = [[' '] * 80 for _ in range(24)]
+        for row, col, text in ((1, 2, screen), (23, 2, message), *((*judge.place(fields, name)[:2], text)
+                                                                  for name, text in shown)):
+            rows[row - 1][col - 1:col - 1 + len(text)] = text
+        frame, store = judge.Frame([''.join(row) for row in rows], (1, 1), 'READY'), judge.make_seed([])
+        return [forms.fill(rng, frame, store, fields) for _ in range(3000)]
+
+    def test_stage_2_forms_fill_every_input_field_and_fit(self):
+        self.assertEqual(set(judge.SCREENS), set(forms.SCREENS))
+        for screen in judge.SCREENS:
+            texts = {name: set() for name in self.inputs(screen)}
+            for typed, keys in self.fill(random.Random(5), screen):
+                self.assertLessEqual({*keys}, {'ENTER', 'other', *compare.FUNCTION_KEYS})
+                for name, text in typed.items():
+                    self.assertTrue(text.isascii() and text.isprintable())
+                    # A name that is no input field of this screen would stop the test here.
+                    texts[name].add(text)
+            for name, found in texts.items():
+                self.assertGreater(len(found), 2, name)
+                self.assertLessEqual(max(map(len, found)), judge.place(judge.load_fields(), name)[2], name)
+
+    def test_what_was_checked_is_mostly_confirmed_as_it_stands(self):
+        fills = self.fill(random.Random(5), 'BI02A', 'BI213I Booking checked. Press F10 to confirm it.')
+        self.assertGreater(sum(not typed and keys['F10'] == 88 for typed, keys in fills), 1900)
+        # The amount due includes nights that the balance on the screen does not show yet.
+        for told, due in (('BI506I Adds 3 nights; due -19.97. Enter the payment and press F10.', '-19.97'),
+                          ('BI508E The payment must equal the balance due of 1,240.00.', '1240.00')):
+            fills = self.fill(random.Random(5), 'BI05A', told, [('FO-BALANCE', '-150.00')])
+            self.assertGreater(sum(typed.get('FO-PAYAMT') == due and keys['F10'] == 88 for typed, keys in fills), 1800)
+
+    def test_stage_2_adds_a_free_room_type_and_a_long_folio(self):
+        plain, seen, longest = judge.make_seed([]), set(), 0
+        for number in range(200):
+            given = forms.more_data(random.Random(number), plain)
+            store = judge.make_seed(given)
+            seen.add(tuple(sorted({change['file'] for change in given})))
+            for code, rows in plain.items():
+                self.assertEqual({len(row) for row in rows}, {len(row) for row in store[code]})
+            self.assertEqual(len({row[:10] for row in store['FOL']}), len(store['FOL']))
+            self.assertFalse([row for row in store['ROM'] + store['RSV'] if 'DLX' in row])
+            longest = max(longest, *Counter(row[:7] for row in store['FOL']).values())
+            following = {row[:7]: int(row[75:78]) for row in store['RSV']}
+            for row in set(store['FOL']) - set(plain['FOL']):
+                self.assertLess(int(row[7:10]), following[row[:7]])
+                datetime.date.fromisoformat(row[10:18])
+                self.assertEqual(8 * int(row[53:60] + row[61:63]), 100 * int(row[64:71] + row[72:74]))
+        self.assertEqual({(), ('RTY',), ('FOL', 'RSV'), ('FOL', 'RSV', 'RTY')}, seen)
+        # Three pages of eight lines.
+        self.assertGreater(longest, 16)
+
+    def test_terminals_of_stage_2_often_do_the_same_at_once(self):
+        frame = judge.Frame([' BI02A'.ljust(80), *[' ' * 80] * 23], (1, 1), 'READY')
+        for stage, least, most in ((1, 0, 3), (2, 60, 140)):
+            walk, repeated, before = compare.Walk(1, 7, KEYS, judge.load_fields(), stage), 0, None
+            for number in range(300):
+                chosen = walk.choose('AB'[number % 2], frame)
+                repeated += chosen[0] != [] and chosen == before
+                before = chosen
+            self.assertTrue(least <= repeated <= most, repeated)
 
 
 if __name__ == '__main__':

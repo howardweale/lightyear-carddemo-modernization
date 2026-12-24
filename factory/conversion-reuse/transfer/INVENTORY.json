@@ -1,0 +1,16 @@
+{
+    "repository":  "cicsdev/cics-genapp",
+    "commit":  "f6f3f4b2580d31b7d8dcc31ce3e3676f4cceaaaa",
+    "sha256":  {
+                   "CONTRACT.md":  "5da902a64c84c5ff0177f7b6688868f4126547b5a6bfaa922f6ffa7a300707ec",
+                   "Port.java":  "0ed793d09c1818fdea8c733514d54f99bbbbc5042a98a303578514ba674ee6c8",
+                   "SCOPE.md":  "da0720107ff3fce03ae6c025052c224e5c8a6732bf775135772a6387be3758de",
+                   "source/base/src/lgcmarea.cpy":  "4ecc9ed8dbf0936a8b0738cbb03a947e937206100b0e34f749fbb9e0b03f701d",
+                   "source/base/src/lgicdb01.cbl":  "3d0c6654f9400aadc3c4aea45dd80837bdb6bae71a7718d3a22782e40156d8c9",
+                   "source/base/src/lgicus01.cbl":  "2a885adeaf8fd5e1ac2e3a9862fc93cd3da8b18de6c9a213d5192da24a9d9743",
+                   "source/base/src/lgpolicy.cpy":  "717c8f5c50738a2ef4d432e4b397e21bdc0423a9fc789246eb3360aa3f99eaa5",
+                   "source/base/src/lgtestc1.cbl":  "bce12bf8f1d90aa0042690ef52d925d03c0316d91b3c699070ee3d3d7bb917d1",
+                   "source/base/src/ssmap.bms":  "f7668d24110f8486e6db340db9de14d3a97c214a5899908e79b459387a0c889e",
+                   "source/LICENSE":  "721c2da257578bace3332b14d8ea06643d7d26753e7ef25a837b4e904edc0bf5"
+               }
+}

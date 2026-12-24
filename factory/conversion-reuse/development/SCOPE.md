@@ -1,0 +1,5 @@
+# Application sheet | Hotel guest inquiry
+
+Use only the guest inquiry path of BIVO06, BI06A and the supplied dependencies. Enter as a fresh guest maintenance transaction on OPEN. On LOOKUP select action I and enter the id string of zero to six printable characters, padded to the right. Include unknown guests, blank and invalid guest numbers, repeated lookups, field access changes, any message, business date and the reservation counts. Start each key in a valid idle business-day context. Exclude edits, confirmation, PF keys, menu, special file failures, locks, batch and audit. No more than 999 reservations per guest.
+
+Use db.read("BICTL","1") for the control record on each key and db.read("BIGST",sixDigitKey) for the guest when appropriate. Use db.scan("BIRSVP1",sixDigitKey) to emulate the matching portion of the browse in COUNT-RESERVATIONS, without a trailing nonmatching row. The scan key is the 21-byte alternate key. Records follow BIVCCTL, BIVCGST and BIVCRSV. Text and display numerics are ASCII and packed decimals use their COBOL byte lengths. Use the edit services and message source provided. There is no real CICS environment.

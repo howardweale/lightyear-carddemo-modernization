@@ -1,0 +1,46 @@
+name: Inquiry conversion trial
+on:
+  push:
+    branches: [orca/conversion-reuse-01]
+    paths: ['factory/conversion-reuse/**', '.github/workflows/conversion-reuse.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: factory/conversion-reuse
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: factory/conversion-reuse
+      - name: Check exact run inputs and fetch the two public inventories
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -I -B pack.py development "$RUNNER_TEMP/development"
+          python3 -I -B pack.py transfer "$RUNNER_TEMP/transfer"
+          docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
+          docker pull --quiet python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+      - name: Run isolated display and access controls
+        run: python3 -I -B runner.py controls --dest "$RUNNER_TEMP/output/controls"
+      - name: Generate from hotel then transfer the identical frozen converter
+        run: |
+          set -euo pipefail
+          sha="$(cat converter.sha256)"
+          for stage in development transfer; do
+            python3 -I -B runner.py generate --stage "$stage" --pack "$RUNNER_TEMP/$stage" \
+              --file convert.py --sha "$sha" --dest "$RUNNER_TEMP/output/$stage"
+          done
+      - name: Record exact public generation outputs and receipts without paid artifact storage
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -I -B export_public.py "$RUNNER_TEMP/output"

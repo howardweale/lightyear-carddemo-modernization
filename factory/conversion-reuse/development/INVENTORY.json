@@ -1,0 +1,22 @@
+{
+    "repository":  "HiNoLuGi/big-iron-inn",
+    "commit":  "aabbd098231cecf900001ca153c00b6776527043",
+    "sha256":  {
+                   "CONTRACT.md":  "5da902a64c84c5ff0177f7b6688868f4126547b5a6bfaa922f6ffa7a300707ec",
+                   "Port.java":  "0ed793d09c1818fdea8c733514d54f99bbbbc5042a98a303578514ba674ee6c8",
+                   "SCOPE.md":  "769b79ea9a3983e14675939c8b6dd148ef366a4571ffcca66d82183ee8aa343f",
+                   "source/cobol-cics-vsam/bms/bivm06.bms":  "cfba3090dbae1093ff117763aaf375c04c97c311eb6ff00990e5962072e4dd79",
+                   "source/cobol-cics-vsam/cobol/bivo06.cbl":  "683e34abb1ddd9c2a45af37edec0e9161e0d5dfb376c595300f69a0fa3153245",
+                   "source/cobol-cics-vsam/cobol/bivr02.cbl":  "162b5a10f23b85787718b8c091a85899eec9e5294c6d7c23ef96e33d0ddf3975",
+                   "source/cobol-cics-vsam/copybook/bivcattr.cpy":  "1bb35a90b1d09c9f5b97320364eaa6baf62ff53689d950cbc7b68f921996732a",
+                   "source/cobol-cics-vsam/copybook/bivccomm.cpy":  "217c632eb43277096c066571980dfe0ced8f155065a14f38e63c5eb2ea78b662",
+                   "source/cobol-cics-vsam/copybook/bivcctl.cpy":  "9e5d93b1c535717001fee0bc8162e5d7dac4c92ae86f7b8f3c4be44c96cb887e",
+                   "source/cobol-cics-vsam/copybook/bivcedit.cpy":  "7509c96dfcba70772563a1037b0ad3b571e8f3c789caf5f01af73209a8e2b882",
+                   "source/cobol-cics-vsam/copybook/bivcerr.cpy":  "df62e96f121aeb3b3b78e87df0680257cdf16679b74f72b17b61a9483098190f",
+                   "source/cobol-cics-vsam/copybook/bivcgst.cpy":  "ecf51d74cf69e7a397c50ff566b9b4e8d914604755cdb33e87474f40e4d3850b",
+                   "source/cobol-cics-vsam/copybook/bivcmsgs.cpy":  "ca32aecc8244528137f9b57a7d1bea2aee60df0ee8ecd3328234745dd01d93bb",
+                   "source/cobol-cics-vsam/copybook/bivcrsv.cpy":  "bd10fb466adbcf8be045831b13ae5db692a4bf59c5aa1801104f997148f9f82e",
+                   "source/LICENSE.md":  "b53e45a8698b564b160bcc2aead64a1e7036af8ace41fa590b82ed425f29622b",
+                   "source/THIRD-PARTY-NOTICES.md":  "189c51a49822490b8526611bd5df5690ffc49efb3e09a69b513192252b9d0775"
+               }
+}

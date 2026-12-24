@@ -53,7 +53,8 @@ class BigIronInnStage2Test(unittest.TestCase):
         self.assertEqual(PUBLISHED + DERIVED, list(self.cases))
         first = {case['id'] for case in judge.load_stage(1)}
         self.assertEqual(set(), first & set(self.cases))
-        online = {name for name, case in judge.load_published().items() if judge.supported(case)}
+        online = {name for name, case in judge.load_published().items()
+                  if not any('job' in step for step in case['steps'])}
         self.assertEqual(online, {name for name in first | set(PUBLISHED) if name.startswith('AS-')} | {'AS-002'})
 
     def test_correct_replay_passes_every_case(self):
@@ -167,8 +168,10 @@ class BigIronInnStage2Test(unittest.TestCase):
                 self.assertIn(reason, row['note'])
 
     def test_every_screen_is_checked_in_full(self):
-        for case in self.cases.values():
+        for case in [*self.cases.values(), *judge.load_stage(3)]:
             for number, step in enumerate(case['steps'], 1):
+                if 'job' in step:
+                    continue
                 want = step['expect']
                 sends = [{**part, 'screen': want['screen'], 'busy': True} for part in want.get('progress', [])]
                 for shown in [*sends, want] if 'ended' not in want else []:

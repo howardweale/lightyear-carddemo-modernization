@@ -26,22 +26,23 @@ compile "$root/tests/fixtures/big_iron_inn/probe" "$classes"
 judge "$reports/probe.json" -- -v "$classes:/app:ro" "$image" "${start[@]}" java -cp /app inn.Main "$root"
 rm -rf "$classes"
 judge "$reports/silent.json" --case AS-040 --timeout 5 -- "$image" "${start[@]}" sleep 600
-for case in SD-01 SD-04; do
-  judge "$reports/right-$case.json" --case "$case" -- -v "$root:/repo:ro" "$python_image" "${start[@]}" \
+for right in 1:SD-01 1:SD-04 3:AS-092 3:SB-211; do
+  case="${right#*:}"
+  judge "$reports/right-$case.json" --stage "${right%:*}" --case "$case" -- -v "$root:/repo:ro" "$python_image" "${start[@]}" \
     python -B /repo/tests/fixtures/big_iron_inn/replay.py "$case" none
 done
 python -I - "$reports" <<'PY' | tee -a "$summary"
 import json, sys
-probe, silent, *right = (json.load(open(f'{sys.argv[1]}/{name}.json', encoding='utf-8'))['cases']
-                         for name in ('probe', 'silent', 'right-SD-01', 'right-SD-04'))
+names = ('probe', 'silent', 'right-SD-01', 'right-SD-04', 'right-AS-092', 'right-SB-211')
+probe, silent, *right = (json.load(open(f'{sys.argv[1]}/{name}.json', encoding='utf-8'))['cases'] for name in names)
 wanted = "step 1: screen: expected 'BI00A', got 'PROBE'"
 wrong = [row for row in probe if row['result'] != 'failed' or not row['note'].startswith(wanted)]
 wrong += [row for row in silent if row['note'] != 'no complete answer in time']
 wrong += [row for rows in right for row in rows if row['result'] != 'passed']
-if wrong or [len(probe), len(silent), *map(len, right)] != [18, 1, 1, 1]:
+if wrong or [len(probe), len(silent), *map(len, right)] != [18, 1, 1, 1, 1, 1]:
     sys.exit(f'Harness failure: {wrong}')
 print('Checked in containers: no repository at its path, no network but loopback, a read-only seed, '
-      'a silent program stopped, right answers passed, no container left.')
+      'a silent program stopped, right answers passed with and without batch jobs, no container left.')
 PY
 
 run_one() { # folder under factory/big-iron-inn, name, the stages whose cases it must pass
@@ -82,7 +83,8 @@ run_stage() { # folder under factory/big-iron-inn, the stages whose cases it mus
 
 shopt -s nullglob
 run_stage candidates 1
-# Stage 2 includes stage 1's screens, so its submissions must pass those cases too.
+# Each stage includes the programs of those before it, so its submissions must pass their cases too.
 run_stage candidates-stage-2 1 2
+run_stage candidates-stage-3 1 2 3
 echo 'Not a submission: a copy with one letter added, to see whether that explains all its failures.' | tee -a "$summary"
 run_one candidates-stage-2 gpt-6.3-astra-diagnostic 1 2

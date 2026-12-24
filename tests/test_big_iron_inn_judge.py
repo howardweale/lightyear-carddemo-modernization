@@ -37,7 +37,6 @@ class BigIronInnJudgeTest(unittest.TestCase):
     def test_stage_1_is_exactly_the_reviewed_cases(self):
         self.assertEqual(60, len(self.published))
         self.assertEqual(CASES, list(self.cases))
-        self.assertEqual([], [name for name, case in self.cases.items() if not judge.supported(case)])
 
     def test_field_positions_agree_with_the_bms_maps(self):
         names = {'RESNO': 'RESNO', 'GNAME': 'GNAME', 'TYPE': 'RTYPE', 'TDESC': 'TDESC', 'ARRIVAL': 'ARRIVAL',
@@ -171,6 +170,14 @@ class BigIronInnJudgeTest(unittest.TestCase):
                 row = self.replay('AS-041', fault, timeout=4)
                 self.assertEqual(('failed', reason), (row['result'], row['note']))
 
+    def test_a_program_that_keeps_running_out_of_time_is_given_up(self):
+        for fault in ('hang', 'lingers'):
+            command = [sys.executable, '-B', str(REPLAY), 'AS-041', fault]
+            with self.subTest(fault), mock.patch.object(judge, 'MOST_LATE', 2):
+                rows = judge.run_cases(command, [self.cases['AS-041']] * 4, self.fields, self.layouts, 4)
+                self.assertEqual(['failed', 'failed', 'not run', 'not run'], [row['result'] for row in rows])
+                self.assertEqual('the program ran out of time in 2 earlier cases', rows[-1]['note'])
+
     def test_container_failures_and_program_failures_are_told_apart(self):
         def run(code, timeout=20):
             command = [sys.executable, '-c', 'import sys, time; ' + code, '{name}']
@@ -188,12 +195,6 @@ class BigIronInnJudgeTest(unittest.TestCase):
                     row = run(code, 1)
                     self.assertEqual(('failed', reason), (row['result'], row['note']))
         self.assertEqual(4, len({call.args[0] for call in remove.call_args_list}))
-
-    def test_later_stages_are_never_counted_as_passed(self):
-        for name in ('AS-090', 'AS-091', 'DEMO'):
-            with self.subTest(name):
-                row = judge.run_case(['false'], self.published[name], self.fields, self.layouts)
-                self.assertEqual('not checked', row['result'])
 
     def test_translator_pack_is_the_exact_reviewed_inventory(self):
         listed = [line.split('  ', 1)[1] for line in (SPEC / 'SHA256SUMS').read_text().splitlines()]

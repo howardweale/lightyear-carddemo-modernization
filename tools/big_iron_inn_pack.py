@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / 'spec/modernization/big-iron-inn'
 SOURCE = 'upstream/cobol-cics-vsam/'
-CONTRACTS = {1: 'CONTRACT.md', 2: 'CONTRACT-STAGE-2.md'}
+CONTRACTS = {1: 'CONTRACT.md', 2: 'CONTRACT-STAGE-2.md', 3: 'CONTRACT-STAGE-3.md'}
 EXTRA = {'upstream/LICENSE.md': 'LICENSE.md', 'upstream/common/unload/layouts.json': 'layouts.json'}
 # This comment tells the reader which screen is not tested.
 WITHHELD = {'source/cobol/bive00.cbl': (b'Acceptance scenarios never compare this screen.', b'')}

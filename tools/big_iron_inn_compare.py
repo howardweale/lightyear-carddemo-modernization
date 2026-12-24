@@ -6,6 +6,8 @@ settle the point. No difference is weaker: both can make the same mistake.
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+import datetime
+import itertools
 import json
 from pathlib import Path
 import random
@@ -17,6 +19,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools import big_iron_inn_forms as forms
+from tools import big_iron_inn_jobs as jobs
 from tools import big_iron_inn_judge as judge
 
 LIMIT = ('Two translations were compared with each other, not with the original. Agreement does not show '
@@ -96,7 +99,7 @@ SCREENS = {
 
 def move(rng, screen, store, fields, stage=1):
     """Choose what to type on SCREEN and which key to press: a list of (row, column, text), then the key."""
-    if stage == 2:
+    if stage > 1:
         filled, keys = forms.fill(rng, screen, store, fields)
     else:
         inputs, keys = SCREENS.get(screen.text(1, 2, 5), ({}, {'ENTER': 1, 'other': 1}))
@@ -107,6 +110,24 @@ def move(rng, screen, store, fields, stage=1):
     rng.shuffle(typed)
     key = rng.choices(list(keys), list(keys.values()))[0]
     return typed, rng.choice(OTHER_KEYS) if key == 'other' else key
+
+
+def check_store(store, loaded):
+    """Refuse data that no correct program can have, since the next steps of a walk are chosen from it."""
+    if any('\ufffd' in row for rows in store.values() for row in rows):
+        raise judge.Failed('the dump is not ASCII')
+    if any(len(row) != judge.LENGTHS[code] for code, rows in store.items() for row in rows):
+        raise judge.Failed('the dump has a record of the wrong length')
+    if (loaded or any(store.values())) and not all(store.values()):
+        raise judge.Failed('the dump has lost every record of a file')
+    try:
+        years = [datetime.date.fromisoformat(row[:8]).year for row in store['CTL']]
+    except ValueError:
+        years = [0]
+    # Other dates are counted from this one, and no walk comes near either end of the calendar.
+    if not all(9 < year < 9990 for year in years):
+        raise judge.Failed('the dump has no possible business date')
+    return store
 
 
 class Pair:
@@ -168,21 +189,30 @@ class Pair:
     def open(self):
         return self.ask('OPEN', lambda program, work: program.expect('OK', f'OPEN {work / "seed"}'))
 
-    def dump(self):
-        number = len(self.requests)
+    def new_folder(self, work, kind):
+        folder = work / 'out' / f'{kind}-{len(self.requests)}'
+        try:
+            folder.mkdir()
+        except OSError as error:
+            raise judge.Failed(f'no room for {folder.name}: {error.strerror}') from None
+        return folder
 
+    def dump(self, loaded):
         def act(program, work):
-            folder = work / 'out' / f'dump-{number}'
-            try:
-                folder.mkdir()
-            except OSError as error:
-                raise judge.Failed(f'no room for {folder.name}: {error.strerror}') from None
+            folder = self.new_folder(work, 'dump')
             program.expect('OK', f'DUMP {folder}')
-            store = judge.read_store(folder)
-            if any('\ufffd' in row for rows in store.values() for row in rows):
-                raise judge.Failed('the dump is not ASCII')
-            return store
+            return check_store(judge.read_store(folder), loaded)
         return self.ask('DUMP', act)
+
+    def job(self, name, parameters, changes):
+        """Run a job on both sides. The answer is its return code with the records of every file it wrote."""
+        def act(program, work):
+            folder = self.new_folder(work, 'job')
+            judge.write_job(folder, parameters, judge.changed_seed(changes) if name == 'BJ01' else None)
+            code = program.job(name, folder)
+            return {'return code': [str(code)], **judge.read_job(folder, name)}
+        given = f' with seed changes {json.dumps(changes)}' if changes else ''
+        return self.ask(f'JOB {name} {parameters or "without a parameter"}{given}', act)
 
     def finish(self):
         return self.ask('close input', lambda program, _: program.finish())
@@ -210,6 +240,17 @@ def screen_differences(left, right):
     return parts, shown
 
 
+def job_differences(left, right):
+    """Return the files that differ, then the first record in each where they do."""
+    parts, shown = [], []
+    for file, rows in left.items():
+        pairs = enumerate(itertools.zip_longest(rows, right[file], fillvalue='no record'), 1)
+        if first := next(((number, *pair) for number, pair in pairs if pair[0] != pair[1]), None):
+            parts.append(file)
+            shown.append({'where': f'{file} record {first[0]}', 'left': first[1].rstrip(), 'right': first[2].rstrip()})
+    return parts, shown
+
+
 def message(screen):
     found = re.match(r' (BI\d{3}[A-Z])\b', screen.rows[22]) or re.match(r' (BI\d{3}[A-Z])\b', screen.rows[0])
     return found[1] if found else screen.text(23, 2, 79).strip() or 'no message'
@@ -222,11 +263,15 @@ class Walk:
         self.number, self.keys, self.fields, self.stage = number, keys, fields, stage
         self.rng = random.Random(f'{seed}/{number}')
         self.given = variant(self.rng)
-        if stage == 2:
+        if stage > 1:
             self.given += forms.more_data(self.rng, judge.make_seed(self.given))
         self.store = judge.make_seed(self.given)
+        if stage == 3 and self.rng.random() < 0.2:
+            # An application that was never loaded.
+            self.given, self.store = 'empty files', {code: [] for code in judge.FILES}
         self.found, self.seen, self.last = [], Counter(), ()
         self.free, self.spare, self.open = list('ABC'), list('DEFGHIJKLMNOPQRSTUVWXYZ'), {}
+        self.left_busy = False
 
     def record(self, pair, signature, shown):
         self.found.append({'signature': signature, 'walk': self.number, 'requests': list(pair.requests),
@@ -248,7 +293,7 @@ class Walk:
 
     def same_data(self, pair, context):
         """Compare the data of both programs; different data ends the walk."""
-        answers = pair.dump()
+        answers = pair.dump(any(self.store.values()))
         if not self.agreed(pair, answers, context + ', DUMP'):
             return False
         changes = judge.actual_changes(*answers)
@@ -264,20 +309,39 @@ class Walk:
         return True
 
     def choose(self, session, before):
-        """Choose what to type and the key. In stage 2 a terminal often repeats what another one just did.
+        """Choose what to type and the key. After stage 1 a terminal often repeats what another one just did.
 
         That brings both to the same record, where the second one comes too late.
         """
         screen, last = before.text(1, 2, 5), self.last
-        if self.stage == 2 and last and last[0] != session and last[1] == screen and self.rng.random() < 0.4:
+        if self.stage > 1 and last and last[0] != session and last[1] == screen and self.rng.random() < 0.4:
             typed, key = last[2:]
         else:
             typed, key = move(self.rng, before, self.store, self.fields, self.stage)
         self.last = session, screen, typed, key
         return typed, key
 
+    def run_job(self, pair):
+        """Run a batch job. A difference in its files does not end the walk if the data agree."""
+        name, parameters, changes = jobs.choose(self.rng, self.store)
+        answers = pair.job(name, parameters, changes)
+        if not self.agreed(pair, answers, f'JOB {name}'):
+            return False
+        parts, shown = job_differences(*answers)
+        if parts:
+            self.record(pair, f'JOB {name}: {", ".join(parts)}', shown)
+        going = self.same_data(pair, f'JOB {name}')
+        if going and not parts:
+            self.seen['jobs'] += 1
+            for told in {row[:6] for row in answers[0]['JOBLOG']}:
+                self.seen[f'JOB {name}: {told}'] += 1
+        return going
+
     def step(self, pair):
         """Open a terminal, or type and press a key on one. Return whether the walk can go on."""
+        busy = self.left_busy or any(screen.state == 'BUSY' for screen in self.open.values())
+        if self.stage == 3 and (not all(self.store.values()) or self.rng.random() < 0.08 and not busy):
+            return self.run_job(pair)
         if not self.open or self.free and self.rng.random() < 0.08:
             session = self.free.pop(self.rng.randrange(len(self.free)))
             context, answers = 'START', pair.screen(f'START {session}')
@@ -306,6 +370,8 @@ class Walk:
         if parts:
             told = ids[0] if ids[0] == ids[1] else f'{ids[0]} against {ids[1]}'
             self.record(pair, f'{context}, {told}: {", ".join(parts)}', shown)
+            # Its task may never end now, and no job may run before it does.
+            self.left_busy |= 'BUSY' in (answers[0].state, answers[1].state)
             return self.leave(pair, context)
         self.seen['screens'] += 1
         self.seen[f'{context}: {ids[0]}'] += 1
@@ -368,10 +434,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--left', required=True, help='what {side} becomes for the first program')
     parser.add_argument('--right', required=True, help='what {side} becomes for the second program')
-    parser.add_argument('--stage', type=int, choices=(1, 2), default=1, help='the screens to fill in')
+    parser.add_argument('--stage', type=int, choices=(1, 2, 3), default=1, help='the screens to use; 3 adds batch jobs')
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--walks', type=int, default=200)
-    parser.add_argument('--keys', type=int, default=60, help='terminals opened and keys pressed in each walk')
+    parser.add_argument('--keys', type=int, default=60, help='terminals opened, keys pressed and jobs run in each walk')
     parser.add_argument('--walk', type=int, help='repeat only this walk')
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--timeout', type=int, default=30, help='seconds allowed per answer')

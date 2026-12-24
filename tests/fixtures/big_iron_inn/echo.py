@@ -1,6 +1,6 @@
 """Stand-in program for testing the comparison: a crude menu and form, with one optional fault.
 
-It is not a translation. Usage: echo.py FAULT [2], where 2 adds the screens of stage 2.
+It is not a translation. Usage: echo.py FAULT [STAGE], where stage 2 adds its screens and stage 3 crude jobs as well.
 """
 from pathlib import Path
 import sys
@@ -13,9 +13,32 @@ INPUTS = {'BI00A': ['MENU-SEL'], 'BI04A': ['CI-RESNO', 'CI-ROOM']}
 MENU = {'4': 'BI04A'}
 
 
+def run_job(folder, name, store, fault):
+    """Write a few records and return the return code. Only the author's own seed files load; BJ02 changes a room."""
+    code, message = 0, 'BI910I Done.'
+    if name == 'BJ01':
+        seeds = {file: judge.read_limited(folder / f'SEED{file}').decode('ascii').split('\n')[:-1] for file in store}
+        if any(store.values()):
+            code, message = 12, 'BI903S Not empty.'
+        elif seeds != judge.changed_seed([]):
+            code, message = 8, 'BI902E Not these.'
+        else:
+            store.update(seeds)
+    elif (folder / 'BIPARM').exists() and '=' not in (folder / 'BIPARM').read_text('ascii'):
+        code, message = 12, 'BI909E Not that.'
+    elif name == 'BJ02' and fault != 'data':
+        room = store['ROM'][1]
+        store['ROM'][1] = room[:8] + ('D' if room[8] == 'C' else 'C') + room[9:]
+    judge.write_records(folder / 'JOBLOG', [message.ljust(100)] * (2 if fault == 'job-log' and name == 'BJ01' else 1))
+    if name in judge.REPORTS:
+        rows = ['1Report', ' Total 2' if fault == 'job-report' and name == 'BJ03' else ' Total 1']
+        judge.write_records(folder / judge.REPORTS[name], [row.ljust(81) for row in rows])
+    return 4 if fault == 'job-code' and name == 'BJ04' else code
+
+
 def main():
     fault, fields, terminals, store, starts = sys.argv[1], judge.load_fields(), {}, {}, 0
-    if sys.argv[2:] == ['2']:
+    if sys.argv[2:] in (['2'], ['3']):
         INPUTS.update({screen: [name for name in judge.on_screen(fields, screen) if fields[name.split('.')[0]]['input']]
                        for screen in judge.SCREENS})
         MENU.update({screen[3]: screen for screen in judge.SCREENS if screen[4] == 'A'})
@@ -57,6 +80,8 @@ def main():
                     data = data.replace(b'Standard', b'St\xffndard')
                 (Path(rest) / f'{code.lower()}.txt').write_bytes(data)
             print('OK', flush=True)
+        elif word == 'JOB':
+            print('RC', run_job(Path(rest[5:]), rest[:4], store, fault), flush=True)
         elif word == 'START':
             terminals[rest], starts = ['BI00A', {}], starts + 1
             if fault == 'start' and starts == 26:

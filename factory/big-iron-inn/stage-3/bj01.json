@@ -1,0 +1,136 @@
+{
+ "function": "BJ01",
+ "published": ["AS-090", "AS-091", "AS-092"],
+ "not-used": {},
+ "completes": {
+  "AS-090": [
+   {}
+  ],
+  "AS-091": [
+   {"job-log": ["BI902E Record 2 of ROOM rejected: unknown room type."]}
+  ],
+  "AS-092": [
+   {},
+   {}
+  ]
+ },
+ "shown": {
+  "F04 nothing": {"CI-RESNO": "", "CI-GNAME": "", "CI-TYPE": "", "CI-TDESC": "", "CI-ARRIVAL": "", "CI-DEPART": "", "CI-GUESTS": "", "CI-NIGHTS": "", "CI-STATUS": "", "CI-ROOM": "", "CI-FREE": ""},
+  "F04 reservation 28": {"CI-RESNO": "0000028", "CI-GNAME": "Pellward, Augustin", "CI-TYPE": "STD", "CI-TDESC": "Standard double room", "CI-ARRIVAL": "2027-05-14", "CI-DEPART": "2027-05-16", "CI-GUESTS": "1", "CI-NIGHTS": " 2", "CI-STATUS": "Booked", "CI-ROOM": "", "CI-FREE": ""}
+ },
+ "open": {
+  "F04 entry": ["CI-RESNO"],
+  "F04 confirm": ["CI-ROOM"]
+ },
+ "source-derived": [
+  {"id": "SB-101", "summary": "A load moves the business date and turns minus zero into plus zero; a terminal then sees the new date and free rooms.", "basis": "BIVB01 CHECK-PARAMETER, MEASURE-PARAMETER, CHECK-PARAMETER-ITEM, LOAD-CONTROL, WRITE-RESERVATION, LOAD-FOLIO-LINES; BIVB05 UNLOAD-RESERVATIONS, WRITE-CONTROL-TOTALS; BIVO04 LIST-FREE-ROOMS. The sign of a zero: the contract", "start": "empty", "steps": [
+   {"job": "BJ01", "parameters": "'BUSDATE =20270514,'", "seed-changes": [{"file": "RSV", "before": "0000001000004STD20270317202703202O103+00089.5010+0000000.002027031920270301005Y", "after": "0000001000004STD20270317202703202O103+00089.5010-0000000.002027031920270301005Y"}, {"file": "FOL", "before": "000000100420270320CARDPayment by card               -0000288.70+0000000.00", "after": "000000100420270320CARDPayment by card               -0000288.70-0000000.00"}], "expect": {"return-code": 0, "job-log": ["BI901I Loaded 1 records into CONTROL.", "BI901I Loaded 4 records into ROOMTYPE.", "BI901I Loaded 20 records into ROOM.", "BI901I Loaded 15 records into GUEST.", "BI901I Loaded 30 records into RESERVATION.", "BI901I Loaded 54 records into FOLIO.", "BI901I Loaded 9 records into CHARGECODE."], "changes": [
+     {"file": "CTL", "before": "202704150000031000016 00000000", "after": "202705140000031000016 00000000"},
+     {"file": "RSV", "before": "0000001000004STD20270317202703202O103+00089.5010-0000000.002027031920270301005Y", "after": "0000001000004STD20270317202703202O103+00089.5010+0000000.002027031920270301005Y"},
+     {"file": "FOL", "before": "000000100420270320CARDPayment by card               -0000288.70-0000000.00", "after": "000000100420270320CARDPayment by card               -0000288.70+0000000.00"}]}},
+   {"screen": "BI00A", "input": {"MENU-SEL": "4"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "", "cursor": "CI-RESNO", "shown": "F04 nothing", "open": "F04 entry"}},
+   {"screen": "BI04A", "input": {"CI-RESNO": "28"}, "key": "ENTER", "expect": {"screen": "BI04A", "message": "BI409I Check the reservation and room, then press F10 to check in.", "cursor": "CI-ROOM", "shown": "F04 reservation 28", "fields": {"CI-ROOM": "103", "CI-FREE": "103 105 201"}, "open": "F04 confirm"}},
+   {"job": "BJ05", "expect": {"return-code": 0, "job-log": ["BI912I Unloaded 1 records from CONTROL.", "BI912I Unloaded 4 records from ROOMTYPE.", "BI912I Unloaded 20 records from ROOM.", "BI912I Unloaded 15 records from GUEST.", "BI912I Unloaded 30 records from RESERVATION.", "BI912I Unloaded 54 records from FOLIO.", "BI912I Unloaded 9 records from CHARGECODE.", "BI914I Control totals: folio net 383.85, folio tax 342.17, deposits 980.00."]}}
+  ]},
+  {"id": "SB-102", "summary": "Parameters that the load refuses, one by one; the last one is accepted, since a second equal sign is not looked for.", "basis": "BIVB01 CHECK-PARAMETER, MEASURE-PARAMETER, CHECK-PARAMETER-ITEM, CHECK-DATE", "start": "empty", "steps": [
+   {"job": "BJ01", "parameters": "BUSDATE=20270229", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: BUSDATE=20270229."]}},
+   {"job": "BJ01", "parameters": "BUSDATE=20270501,BUSDATE=20270502", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: BUSDATE=20270502."]}},
+   {"job": "BJ01", "parameters": "busdate=20270501", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: busdate=20270501."]}},
+   {"job": "BJ01", "parameters": "BUSDATE= 20270501", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: BUSDATE= 20270501."]}},
+   {"job": "BJ01", "parameters": ",BUSDATE=20270501", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: ."]}},
+   {"job": "BJ01", "parameters": "BUSDATE=2027-05-01", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: BUSDATE=2027-05-01."]}},
+   {"job": "BJ01", "parameters": "BUSINESSDATE=20270501", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: BUSINESSDATE=2027050."]}},
+   {"job": "BJ01", "parameters": "BUSDATE", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: BUSDATE."]}},
+   {"job": "BJ01", "parameters": "'BUSDATE=20270501", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: 'BUSDATE=20270501."]}},
+   {"job": "BJ01", "parameters": "BUSDATE=20280229=X", "expect": {"return-code": 0, "job-log": ["BI901I Loaded 1 records into CONTROL.", "BI901I Loaded 4 records into ROOMTYPE.", "BI901I Loaded 20 records into ROOM.", "BI901I Loaded 15 records into GUEST.", "BI901I Loaded 30 records into RESERVATION.", "BI901I Loaded 54 records into FOLIO.", "BI901I Loaded 9 records into CHARGECODE."], "changes": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202802290000031000016 00000000"}]}}
+  ]},
+  {"id": "SB-103", "summary": "Each reason to refuse the control record; the store stays empty and a good load follows.", "basis": "BIVB01 CHECK-CONTROL-FILE, CHECK-ONE-CONTROL, CHECK-CONTROL-NUMBERS, END-RECORD-CHECK, LOAD-SEED-FILES", "start": "empty", "steps": [
+   {"job": "BJ01", "seed-changes": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202702300000031000016 00000000"}, {"file": "CTL", "before": null, "after": "202704150000031000016 00000000"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of CONTROL rejected: bad business date.", "BI902E Record 2 of CONTROL rejected: extra record."]}},
+   {"job": "BJ01", "seed-changes": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "2027041500000X1000016 00000000"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of CONTROL rejected: bad number."]}},
+   {"job": "BJ01", "seed-changes": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202704150000031000016Q00000000"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of CONTROL rejected: bad audit state."]}},
+   {"job": "BJ01", "seed-changes": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202704150000031000016 40000000"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of CONTROL rejected: bad audit phase."]}},
+   {"job": "BJ01", "seed-changes": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": null}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of CONTROL rejected: missing record."]}},
+   {"job": "BJ01", "seed-changes": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202704150000030000016 00000000"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of CONTROL rejected: next number too low."]}},
+   {"job": "BJ01", "seed-changes": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202704150000031000015 00000000"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of CONTROL rejected: next number too low."]}},
+   {"job": "BJ01", "seed-changes": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": "202704150000032000016 00000000"}], "expect": {"return-code": 0, "job-log": ["BI901I Loaded 1 records into CONTROL.", "BI901I Loaded 4 records into ROOMTYPE.", "BI901I Loaded 20 records into ROOM.", "BI901I Loaded 15 records into GUEST.", "BI901I Loaded 30 records into RESERVATION.", "BI901I Loaded 54 records into FOLIO.", "BI901I Loaded 9 records into CHARGECODE."]}}
+  ]},
+  {"id": "SB-104", "summary": "Each reason to refuse a room type; a type whose key is good still counts as known, with its own number of guests.", "basis": "BIVB01 CHECK-ROOM-TYPE-FILE, CHECK-ONE-ROOM-TYPE, CHECK-KEY-ORDER, CHECK-ONE-RESERVATION", "start": "empty", "steps": [
+   {"job": "BJ01", "seed-changes": [
+     {"file": "RTY", "before": "FAMFamily room                   34+00129.00", "after": "FAMFamily room                   04+00129.00"},
+     {"file": "RTY", "before": "STDStandard double room          12+00089.50", "after": "STDStandard double room          12+00000.99"},
+     {"file": "RTY", "before": "STESuite                         13+00189.00", "after": "STESuite}                        13+00189.00"},
+     {"file": "RTY", "before": "TWNTwin room                     22+00094.00", "after": "TWNTwin room                     21+00094.00"},
+     {"file": "RTY", "before": null, "after": "TWNTwin room                     22+00094.00"},
+     {"file": "RTY", "before": null, "after": "DLXTwin room                     22+00094.00"},
+     {"file": "RTY", "before": null, "after": "U1XTwin room                     22+00094.00"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of ROOMTYPE rejected: bad beds.", "BI902E Record 2 of ROOMTYPE rejected: bad rate.", "BI902E Record 3 of ROOMTYPE rejected: bad description.", "BI902E Record 4 of ROOMTYPE rejected: bad occupancy.", "BI902E Record 5 of ROOMTYPE rejected: duplicate key.", "BI902E Record 6 of ROOMTYPE rejected: key out of order.", "BI902E Record 7 of ROOMTYPE rejected: bad room type code.", "BI902E Record 2 of RESERVATION rejected: bad number of guests.", "BI902E Record 6 of RESERVATION rejected: bad number of guests.", "BI902E Record 8 of RESERVATION rejected: bad number of guests.", "BI902E Record 11 of RESERVATION rejected: bad number of guests.", "BI902E Record 15 of RESERVATION rejected: bad number of guests.", "BI902E Record 16 of RESERVATION rejected: bad number of guests.", "BI902E Record 26 of RESERVATION rejected: bad number of guests."]}}
+  ]},
+  {"id": "SB-105", "summary": "Each reason to refuse a room, and what a wrong room does to its reservation.", "basis": "BIVB01 CHECK-ROOM-FILE, CHECK-ONE-ROOM, CHECK-KEY-ORDER, CHECK-RESERVATION-ROOM, CHECK-ROOM-OCCUPANCY", "start": "empty", "steps": [
+   {"job": "BJ01", "seed-changes": [
+     {"file": "ROM", "before": "101STD1SC0000013", "after": "1A1STD1SC0000013"},
+     {"file": "ROM", "before": "102STD1SD0000000", "after": "102STD2SD0000000"},
+     {"file": "ROM", "before": "104STD1SD0000014", "after": "104STD1XD0000014"},
+     {"file": "ROM", "before": "105STD1SC0000000", "after": "105STD1SZ0000000"},
+     {"file": "ROM", "before": "201STD2SC0000000", "after": "201STD2SC00000X1"},
+     {"file": "ROM", "before": "203STD2OD0000000", "after": "203STD2OD0000019"},
+     {"file": "ROM", "before": "204TWN2SC0000015", "after": "204STD2SC0000015"},
+     {"file": "ROM", "before": "205TWN2SC0000000", "after": "205TWN2SC0000020"},
+     {"file": "ROM", "before": "301TWN3SD0000016", "after": "301TWN3SD0000000"},
+     {"file": "ROM", "before": "302TWN3SC0000000", "after": "302DLX3SC0000000"},
+     {"file": "ROM", "before": null, "after": "405STE4SC0000000"},
+     {"file": "ROM", "before": null, "after": "310STE3SC0000000"},
+     {"file": "ROM", "before": null, "after": "099STE0SC0000000"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of ROOM rejected: bad room number.", "BI902E Record 2 of ROOM rejected: bad floor.", "BI902E Record 4 of ROOM rejected: bad room status.", "BI902E Record 5 of ROOM rejected: bad housekeeping.", "BI902E Record 6 of ROOM rejected: bad occupant.", "BI902E Record 8 of ROOM rejected: occupied and closed.", "BI902E Record 12 of ROOM rejected: unknown room type.", "BI902E Record 21 of ROOM rejected: duplicate key.", "BI902E Record 22 of ROOM rejected: key out of order.", "BI902E Record 23 of ROOM rejected: bad room number.", "BI902E Record 13 of RESERVATION rejected: unknown room.", "BI902E Record 15 of RESERVATION rejected: wrong room type.", "BI902E Record 16 of RESERVATION rejected: room not occupied.", "BI902E Record 10 of ROOM rejected: no checked-in guest."]}}
+  ]},
+  {"id": "SB-106", "summary": "Each reason to refuse a guest or a reservation, and what follows for rooms and folio lines.", "basis": "BIVB01 CHECK-GUEST-FILE, CHECK-ONE-GUEST, CHECK-RESERVATION-FILE, CHECK-ONE-RESERVATION, CHECK-RESERVATION-DATES, CHECK-RESERVATION-ROOM, CHECK-RESERVATION-AMOUNTS, CHECK-ROOM-OCCUPANCY, CHECK-ONE-FOLIO-LINE", "start": "empty", "steps": [
+   {"job": "BJ01", "seed-changes": [
+     {"file": "GST", "before": "000005Castellanos              Ines                Via Lunga 9                                                 Montesorbo          52031     IT+39 0575 555 214ines.cast@web.example                   S", "after": "A00005Castellanos              Ines                Via Lunga 9                                                 Montesorbo          52031     IT+39 0575 555 214ines.cast@web.example                   S"},
+     {"file": "GST", "before": "000008Sandoval                 Teodora             330 Wheelwright Street                                      Port Velden         02912     US                                                        N", "after": "000008San_oval                 Teodora             330 Wheelwright Street                                      Port Velden         02912     US                                                        N"},
+     {"file": "GST", "before": "000009Thistlewood              Morag               2 Heron Crescent              Upper Flat                    Glenbarra           GB7 4RT   GB+44 1632 960771 morag.t@mailbox.example                 S", "after": "000009Thistlewood              Morag               2 Heron Crescent              Upper Flat                    Glenbarra           GB7 4RT   G1+44 1632 960771 morag.t@mailbox.example                 S"},
+     {"file": "GST", "before": "000010Achterberg               Fenna               Polderlaan 5                                                Westerzand          1972 BX   NL+31 20 555 0442 fenna@achterberg.example                N", "after": "000010Achterberg               Fenna               Polderlaan 5                                                Westerzand          1972 BX   NL+31 20 555 0442 fenna@achterberg.example                P"},
+     {"file": "GST", "before": null, "after": "000015Fairbairn                Lachlan             6 Gannet Way                                                Kinross Bay         4870      AU+61 7 5555 0193 lachlan.f@reef.example                  N"},
+     {"file": "GST", "before": null, "after": "000014Kowalczyk                Agata               ul. Lipowa 23 m. 4                                          Brzozow Maly        38-210    PL+48 13 555 47 20                                        N"},
+     {"file": "RSV", "before": "0000001000004STD20270317202703202O103+00089.5010+0000000.002027031920270301005Y", "after": "0000001000004STD20270317202703203O103+00089.5010+0000000.002027031920270301005Y"},
+     {"file": "RSV", "before": "0000002000001TWN20270324202703272O205+00094.0000+0000100.002027032620270305007Y", "after": "0000002000001TWN20270229202703272O205+00094.0000+0000100.002027032620270305007Y"},
+     {"file": "RSV", "before": "0000003000004STE20270327202703292O405+00189.0010+0000000.002027032820270310005Y", "after": "0000003000004STE20270327202703272O405+00189.0010+0000000.002027032820270310005Y"},
+     {"file": "RSV", "before": "0000004000007FAM20270402202704053O401+00129.0000+0000050.002027040420270312008Y", "after": "0000004000007FAM20270402202704053Z401+00129.0000+0000050.002027040420270312008Y"},
+     {"file": "RSV", "before": "0000005000004STD20270408202704101O105+00089.5010+0000000.002027040920270320004N", "after": "0000005000004STD20270408202704101O000+00089.5010+0000000.002027040920270320004N"},
+     {"file": "RSV", "before": "0000007000004STD20270420202704222C000+00089.5010+0000000.000000000020270326001N", "after": "0000007000004STD20270420202704222C101+00089.5010+0000000.000000000020270326001N"},
+     {"file": "RSV", "before": "0000009000009FAM20270507202705093C000+00129.0005+0000060.000000000020270401002N", "after": "0000009000009FAM20270507202705093C000+00000.5005+0000060.000000000020270401002N"},
+     {"file": "RSV", "before": "0000010000004STD20270409202704112N000+00089.5010+0000000.000000000020270402002N", "after": "0000010000004STD20270409202704112N000+00089.501X+0000000.000000000020270402002N"},
+     {"file": "RSV", "before": "0000011000010TWN20270413202704152N000+00094.0000+0000050.000000000020270403003N", "after": "0000011000010TWN20270413202704152N000+00094.0000+000005X.000000000020270403003N"},
+     {"file": "RSV", "before": "0000012000012STE20270414202704162N000+00189.0005+0000000.000000000020270405002N", "after": "0000012000012STE20270414202704162N000+00189.0005+0000000.000000000020270405000N"},
+     {"file": "RSV", "before": "0000013000003STD20270411202704151I101+00089.5000+0000000.002027041420270406005N", "after": "0000013000003STD20270411202704151I101+00089.5000+0000000.002027041420270406005?"},
+     {"file": "RSV", "before": "0000014000004STD20270412202704172I104+00089.5010+0000100.002027041420270407006N", "after": "0000014000004STD20270412202704172IX04+00089.5010+0000100.002027041420270407006N"},
+     {"file": "RSV", "before": "0000016000006TWN20270414202704182I301+00094.0000+0000000.002027041420270409002N", "after": "0000016000006TWN20270414202704182I999+00094.0000+0000000.002027041420270409002N"},
+     {"file": "RSV", "before": "0000019000014STD20270415202704172B000+00089.5000+0000000.000000000020270412001N", "after": "0000019000014DLX20270415202704172B000+00089.5000+0000000.000000000020270412001N"},
+     {"file": "RSV", "before": null, "after": "0000030000004FAM20270529202705314B000+00129.0010+0000000.000000000020270414001N"},
+     {"file": "RSV", "before": null, "after": "0000029000004STE20270521202705232B000+00189.0010+0000000.000000000020270414001N"},
+     {"file": "RSV", "before": null, "after": "000003X000004FAM20270529202705314B000+00129.0010+0000000.000000000020270414001N"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 5 of GUEST rejected: bad guest number.", "BI902E Record 8 of GUEST rejected: bad text.", "BI902E Record 9 of GUEST rejected: bad country.", "BI902E Record 10 of GUEST rejected: bad loyalty level.", "BI902E Record 16 of GUEST rejected: duplicate key.", "BI902E Record 17 of GUEST rejected: key out of order.", "BI902E Record 1 of RESERVATION rejected: bad number of guests.", "BI902E Record 2 of RESERVATION rejected: bad date.", "BI902E Record 3 of RESERVATION rejected: departure too early.", "BI902E Record 4 of RESERVATION rejected: bad status.", "BI902E Record 5 of RESERVATION rejected: room missing.", "BI902E Record 7 of RESERVATION rejected: room not expected.", "BI902E Record 9 of RESERVATION rejected: bad rate.", "BI902E Record 10 of RESERVATION rejected: bad discount.", "BI902E Record 11 of RESERVATION rejected: bad deposit.", "BI902E Record 12 of RESERVATION rejected: bad next sequence.", "BI902E Record 13 of RESERVATION rejected: bad invoiced flag.", "BI902E Record 14 of RESERVATION rejected: bad room number.", "BI902E Record 15 of RESERVATION rejected: unknown guest.", "BI902E Record 16 of RESERVATION rejected: unknown room.", "BI902E Record 19 of RESERVATION rejected: unknown room type.", "BI902E Record 24 of RESERVATION rejected: unknown guest.", "BI902E Record 31 of RESERVATION rejected: duplicate key.", "BI902E Record 32 of RESERVATION rejected: key out of order.", "BI902E Record 33 of RESERVATION rejected: bad reservation no.", "BI902E Record 4 of ROOM rejected: no checked-in guest.", "BI902E Record 11 of ROOM rejected: no checked-in guest.", "BI902E Record 37 of FOLIO rejected: sequence too high."]}}
+  ]},
+  {"id": "SB-107", "summary": "Each reason to refuse a folio line or a charge code.", "basis": "BIVB01 READ-AHEAD-CHARGE-CODES, CHECK-FOLIO-FILE, CHECK-ONE-FOLIO-LINE, CHECK-CHARGE-CODE-FILE, CHECK-ONE-CHARGE-CODE, CHECK-KEY-ORDER", "start": "empty", "steps": [
+   {"job": "BJ01", "seed-changes": [
+     {"file": "FOL", "before": "000000100120270317ROOMRoom 103 night 2027-03-17     +0000080.55+0000009.67", "after": "000000100120270230ROOMRoom 103 night 2027-03-17     +0000080.55+0000009.67"},
+     {"file": "FOL", "before": "000000100220270318ROOMRoom 103 night 2027-03-18     +0000080.55+0000009.67", "after": "000000100220270318XXXXRoom 103 night 2027-03-18     +0000080.55+0000009.67"},
+     {"file": "FOL", "before": "000000100320270319ROOMRoom 103 night 2027-03-19     +0000096.66+0000011.60", "after": "000000100320270319ROOM}oom 103 night 2027-03-19     +0000096.66+0000011.60"},
+     {"file": "FOL", "before": "000000100420270320CARDPayment by card               -0000288.70+0000000.00", "after": "000000100420270320CARDPayment by card               -00002X8.70+0000000.00"},
+     {"file": "FOL", "before": "000000200120270305DEPODeposit received              -0000100.00+0000000.00", "after": "000000200120270305DEPODeposit received              -0000100.00 0000000.00"},
+     {"file": "FOL", "before": "000000200620270327CASHPayment in cash               -0000271.46+0000000.00", "after": "000000200720270327CASHPayment in cash               -0000271.46+0000000.00"},
+     {"file": "FOL", "before": "000000300120270327ROOMRoom 405 night 2027-03-27     +0000204.12+0000024.49", "after": "000000300020270327ROOMRoom 405 night 2027-03-27     +0000204.12+0000024.49"},
+     {"file": "FOL", "before": null, "after": "000002700120270414DEPODeposit received              -0000100.00+0000000.00"},
+     {"file": "FOL", "before": null, "after": "000002600120270414DEPODeposit received              -0000050.00+0000000.00"},
+     {"file": "FOL", "before": null, "after": "000009900120270414DEPODeposit received              -0000100.00+0000000.00"},
+     {"file": "CHG", "before": "CANXLate cancellation fee         S00.00", "after": "CANX}ate cancellation fee         S00.00"},
+     {"file": "CHG", "before": "CARDPayment by card               P00.00", "after": "CARDPayment by card               X00.00"},
+     {"file": "CHG", "before": "CASHPayment in cash               P00.00", "after": "CASHPayment in cash               P0.000"},
+     {"file": "CHG", "before": null, "after": "ROOMRoom night                    S12.00"},
+     {"file": "CHG", "before": null, "after": "AAAARoom night                    S12.00"},
+     {"file": "CHG", "before": null, "after": "    Room night                    S12.00"}], "expect": {"return-code": 8, "job-log": ["BI902E Record 1 of FOLIO rejected: bad date.", "BI902E Record 2 of FOLIO rejected: unknown charge code.", "BI902E Record 3 of FOLIO rejected: bad description.", "BI902E Record 4 of FOLIO rejected: bad amount.", "BI902E Record 5 of FOLIO rejected: bad tax.", "BI902E Record 10 of FOLIO rejected: sequence too high.", "BI902E Record 11 of FOLIO rejected: bad key.", "BI902E Record 55 of FOLIO rejected: duplicate key.", "BI902E Record 56 of FOLIO rejected: key out of order.", "BI902E Record 57 of FOLIO rejected: unknown reservation.", "BI902E Record 1 of CHARGECODE rejected: bad description.", "BI902E Record 2 of CHARGECODE rejected: bad kind.", "BI902E Record 3 of CHARGECODE rejected: bad tax rate.", "BI902E Record 10 of CHARGECODE rejected: duplicate key.", "BI902E Record 11 of CHARGECODE rejected: key out of order.", "BI902E Record 12 of CHARGECODE rejected: bad charge code."]}}
+  ]},
+  {"id": "SB-108", "summary": "A store that lacks only its control record is not empty, so the load stops; a bad parameter is refused before that.", "basis": "BIVB01 MAIN-LINE, CHECK-PARAMETER, CHECK-STORE-EMPTY, CHECK-FIRST-READ", "given": [{"file": "CTL", "before": "202704150000031000016 00000000", "after": null}], "steps": [
+   {"job": "BJ01", "expect": {"return-code": 12, "job-log": ["BI903S The application store is not empty; the load is stopped."]}},
+   {"job": "BJ01", "parameters": "BUSDATE=20270230", "expect": {"return-code": 12, "job-log": ["BI909E Invalid parameter: BUSDATE=20270230."]}}
+  ]},
+  {"id": "SB-109", "summary": "The load takes 200 charge codes and refuses the next one.", "basis": "BIVB01 CHECK-ONE-CHARGE-CODE, CHECK-KEY-ORDER", "start": "empty", "steps": [
+   {"job": "BJ01", "seed-changes": [{"from": 1, "to": 192, "row": {"file": "CHG", "before": null, "after": "T{n:03}Tour                          C08.00"}}], "expect": {"return-code": 8, "job-log": ["BI902E Record 201 of CHARGECODE rejected: too many records."]}}
+  ]}
+ ]
+}

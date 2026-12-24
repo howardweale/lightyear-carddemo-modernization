@@ -1,0 +1,34 @@
+name: Dockside acquire
+on:
+  push:
+    branches: [orca/prism-spectrum-01]
+    paths: ['factory/prism-spectrum/**', '.github/workflows/prism-spectrum.yml']
+permissions:
+  contents: read
+jobs:
+  acquire:
+    if: github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            factory/prism-spectrum
+            src/lightyear_knowledge_graph
+            src/lightyear_spectrum
+            tools/legacy_twin
+      - name: Verify revision and compiler installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "4186655109232b1a075245fc3564df57503cba68"
+          git diff --quiet HEAD^ HEAD -- src tools
+          echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
+      - name: Install the pinned GnuCOBOL toolchain
+        run: bash tools/legacy_twin/install-pinned.sh
+      - name: Build graph and validate Spectrum witnesses
+        run: python3 -I -B factory/prism-spectrum/acquire.py

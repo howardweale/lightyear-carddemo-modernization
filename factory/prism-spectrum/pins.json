@@ -1,0 +1,14 @@
+{
+  "src/lightyear_knowledge_graph/model.py": "10e50be12486e8cbe8dff8aa0595f347cb2cc0d47e7c8491734369afc1ec9707",
+  "src/lightyear_knowledge_graph/query.py": "f673ed3c5a9ed32f3db72aa778f6dc2afab453d47d3df3ef1407794b246e932b",
+  "src/lightyear_spectrum/core.py": "4499f792a059cde76ade9d543d66757092a7d1154dac1e42dbf6ad6ccd43216d",
+  "src/lightyear_spectrum/retrieval.py": "94d10061406dc09a0bdda608f873a5032f825447b703aedeea8bb8b204b59567",
+  "factory/prism-spectrum/visible.tsv": "9f3e433d58e8e1546cadf9d4c90147c67dfc170683633ab231a5171a223a8196",
+  "factory/prism-spectrum/source/stock.cob": "4022ef95673bd5126687e4980c51493b6fff1a8e1dcf61dd7d9882c1a6eef602",
+  "factory/prism-spectrum/source/deskrec.cpy": "0b8180c4bbd9dc631d8af624befd82e2254fa4da2c686ae1ca13cef690f106a5",
+  "factory/prism-spectrum/source/desk.cob": "1f83ddb743360a7358fdb9faa87fcc70660b49a21b493e8855cdd5c06ee497c2",
+  "factory/prism-spectrum/source/TASK.md": "298c0c40c449bc52bb1bceda6fb84d97271294a953dc38098029907329bcb2f2",
+  "factory/prism-spectrum/source/tariff.cob": "4f79e48e4011f2f446c332c95f9873dd7fceaa0c37b91cb2a961fbac6960de4b",
+  "factory/prism-spectrum/base.py": "d3840293d0efdf25204f685b8c55ea1c602c7c7a1797c44ec203dd983cb1c104",
+  "factory/prism-spectrum/acquire.py": "967f6c6106db00654b9d27564218c2778d8cec680c590412b712580e1d624e9e"
+}

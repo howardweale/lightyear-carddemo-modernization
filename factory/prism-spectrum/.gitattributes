@@ -1,0 +1,5 @@
+*.txt text eol=lf
+*.tsv text eol=lf
+*.cpy text eol=lf
+*.cob text eol=lf
+*.sha256 text eol=lf

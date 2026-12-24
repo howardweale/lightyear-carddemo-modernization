@@ -1,0 +1,33 @@
+name: Score frozen inquiry submissions
+on:
+  push:
+    branches: [orca/conversion-score-01]
+    paths: ['factory/conversion-reuse/**', '.github/workflows/conversion-score.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  score:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: factory/conversion-reuse
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: factory/conversion-reuse
+      - name: Check exact run inputs and fetch the two public inventories
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -I -B pack.py development "$RUNNER_TEMP/development"
+          python3 -I -B pack.py transfer "$RUNNER_TEMP/transfer"
+          docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
+          docker pull --quiet python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+      - name: Verify six frozen files and score them with the isolated reference
+        run: python3 -I -B score_trial.py

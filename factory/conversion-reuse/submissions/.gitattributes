@@ -1,0 +1,3 @@
+# The scorer checks the exact original bytes, including CRLF from Windows.
+*.java -text whitespace=cr-at-eol
+*.py -text whitespace=cr-at-eol

@@ -1,4 +1,4 @@
-name: Harbor acquire
+name: Harbor development
 on:
   push:
     branches: [orca/card-ledger-01]
@@ -6,8 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
-  acquire:
-    if: github.event.created && github.run_attempt == 1
+  development:
+    if: github.event.before == '18b1c71e74df8499c0e45a354c91c019df62d605' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -28,11 +28,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "4186655109232b1a075245fc3564df57503cba68"
-          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 4186655109232b1a075245fc3564df57503cba68"
+          test "$(git rev-parse HEAD^)" = "18b1c71e74df8499c0e45a354c91c019df62d605"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 18b1c71e74df8499c0e45a354c91c019df62d605"
           git diff --quiet HEAD^ HEAD -- src tools
           echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
       - name: Install the pinned GnuCOBOL toolchain
         run: bash tools/legacy_twin/install-pinned.sh
-      - name: Build graph and validate Spectrum witnesses
-        run: python3 -I -B factory/card-ledger/acquire.py
+      - name: Pull pinned Java runtime
+        run: docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
+      - name: Compare with original COBOL in fresh sessions
+        run: python3 -I -B factory/card-ledger/judge.py development

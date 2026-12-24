@@ -1,0 +1,248 @@
+{
+  "schema-version": 1,
+  "function": "F01",
+  "title": "Room Availability",
+  "scenarios": [
+    {
+      "id": "AS-003",
+      "summary": "An arrival before the business date is rejected.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "1"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI01A",
+          "input": {
+            "AV-ARRIVAL": "2027-04-14",
+            "AV-DEPART": "2027-04-16"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": "BI020E The arrival date cannot be before the business date.",
+            "cursor": "AV-ARRIVAL"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-004",
+      "summary": "A stay of 15 nights is rejected.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "1"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI01A",
+          "input": {
+            "AV-ARRIVAL": "2027-04-15",
+            "AV-DEPART": "2027-04-30"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": "BI022E A stay may last from 1 to 14 nights.",
+            "cursor": "AV-DEPART"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-005",
+      "summary": "A three-night search prices STD at 340.82.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "1"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI01A",
+          "input": {
+            "AV-ARRIVAL": "2027-04-15",
+            "AV-DEPART": "2027-04-18"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": "BI101I Free rooms for 3 nights shown. Mark a type with S and press F6 to book.",
+            "fields": {
+              "AV-NIGHTS": "3",
+              "AV-TYPE.1": "FAM",
+              "AV-FREE.1": "1",
+              "AV-TOTAL.1": "491.24",
+              "AV-TYPE.2": "STD",
+              "AV-FREE.2": "4",
+              "AV-TOTAL.2": "340.82",
+              "AV-TYPE.3": "STE",
+              "AV-FREE.3": "1",
+              "AV-TOTAL.3": "719.72",
+              "AV-TYPE.4": "TWN",
+              "AV-FREE.4": "3",
+              "AV-TOTAL.4": "357.96",
+              "AV-TYPE.5": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-006",
+      "summary": "STE has no free room on the night of 2027-04-23.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "1"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI01A",
+          "input": {
+            "AV-ARRIVAL": "2027-04-23",
+            "AV-DEPART": "2027-04-24"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": "BI101I Free rooms for 1 nights shown. Mark a type with S and press F6 to book.",
+            "fields": {
+              "AV-NIGHTS": "1",
+              "AV-TYPE.1": "FAM",
+              "AV-FREE.1": "3",
+              "AV-TOTAL.1": "173.38",
+              "AV-TYPE.2": "STD",
+              "AV-FREE.2": "7",
+              "AV-TOTAL.2": "120.29",
+              "AV-TYPE.3": "STE",
+              "AV-FREE.3": "0",
+              "AV-TOTAL.3": "",
+              "AV-TYPE.4": "TWN",
+              "AV-FREE.4": "6",
+              "AV-TOTAL.4": "126.34",
+              "AV-TYPE.5": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-007",
+      "summary": "Four guests list FAM only.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "1"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI01A",
+          "input": {
+            "AV-ARRIVAL": "2027-04-15",
+            "AV-DEPART": "2027-04-17",
+            "AV-GUESTS": "4"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": "BI101I Free rooms for 2 nights shown. Mark a type with S and press F6 to book.",
+            "fields": {
+              "AV-NIGHTS": "2",
+              "AV-TYPE.1": "FAM",
+              "AV-FREE.1": "1",
+              "AV-TOTAL.1": "317.86",
+              "AV-TYPE.2": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-008",
+      "summary": "F6 with S beside STD opens a prefilled new reservation.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "1"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI01A",
+          "input": {
+            "AV-ARRIVAL": "2027-04-15",
+            "AV-DEPART": "2027-04-18",
+            "AV-GUESTS": "2"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": "BI101I Free rooms for 3 nights shown. Mark a type with S and press F6 to book.",
+            "fields": {
+              "AV-TYPE.2": "STD"
+            }
+          }
+        },
+        {
+          "screen": "BI01A",
+          "input": {
+            "AV-SEL.2": "S"
+          },
+          "key": "F6",
+          "expect": {
+            "screen": "BI02A",
+            "message": "BI106I Enter the guest number and any deposit, then press Enter.",
+            "cursor": "RS-GUESTNO",
+            "fields": {
+              "RS-ACTION": "N",
+              "RS-TYPE": "STD",
+              "RS-ARRIVAL": "2027-04-15",
+              "RS-DEPART": "2027-04-18",
+              "RS-GUESTS": "2",
+              "RS-GUESTNO": "",
+              "RS-DEPOSIT": ""
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

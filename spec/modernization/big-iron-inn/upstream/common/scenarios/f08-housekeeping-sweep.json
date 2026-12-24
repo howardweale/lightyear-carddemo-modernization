@@ -1,0 +1,449 @@
+{
+  "schema-version": 1,
+  "function": "F08",
+  "title": "Housekeeping Sweep",
+  "scenarios": [
+    {
+      "id": "AS-080",
+      "summary": "Floor 5 has no rooms.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "8"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI08A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI08A",
+          "input": {
+            "HS-SCOPE": "5"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI08A",
+            "message": "BI802E Floor 5 has no rooms.",
+            "cursor": "HS-SCOPE"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-081",
+      "summary": "An all-floor sweep reports each floor in order.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "8"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI08A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI08A",
+          "input": {
+            "HS-SCOPE": "A"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI08A",
+            "message": "BI804I Sweep done: 20 rooms, 3 cleaned, 3 set for service.",
+            "progress": [
+              {
+                "message": "BI803I Sweep running: floor 1 done, 1 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.1": "1",
+                  "HS-ROOMS.1": "5",
+                  "HS-CLEANED.1": "1",
+                  "HS-SERVICE.1": "1",
+                  "HS-SKIPPED.1": "0",
+                  "HS-STATE.1": "Done",
+                  "HS-TROOMS": "5",
+                  "HS-TCLEANED": "1",
+                  "HS-TSERVICE": "1",
+                  "HS-TSKIPPED": "0",
+                  "HS-BAR": "############......................................",
+                  "HS-PCT": "25%"
+                },
+                "changes": [
+                  {
+                    "file": "ROM",
+                    "before": "101STD1SC0000013",
+                    "after": "101STD1SD0000013"
+                  },
+                  {
+                    "file": "ROM",
+                    "before": "102STD1SD0000000",
+                    "after": "102STD1SC0000000"
+                  }
+                ]
+              },
+              {
+                "message": "BI803I Sweep running: floor 2 done, 2 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.2": "2",
+                  "HS-ROOMS.2": "5",
+                  "HS-CLEANED.2": "1",
+                  "HS-SERVICE.2": "1",
+                  "HS-SKIPPED.2": "1",
+                  "HS-STATE.2": "Done",
+                  "HS-TROOMS": "10",
+                  "HS-TCLEANED": "2",
+                  "HS-TSERVICE": "2",
+                  "HS-TSKIPPED": "1",
+                  "HS-BAR": "#########################.........................",
+                  "HS-PCT": "50%"
+                },
+                "changes": [
+                  {
+                    "file": "ROM",
+                    "before": "202STD2SD0000000",
+                    "after": "202STD2SC0000000"
+                  },
+                  {
+                    "file": "ROM",
+                    "before": "204TWN2SC0000015",
+                    "after": "204TWN2SD0000015"
+                  }
+                ]
+              },
+              {
+                "message": "BI803I Sweep running: floor 3 done, 3 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.3": "3",
+                  "HS-ROOMS.3": "5",
+                  "HS-CLEANED.3": "1",
+                  "HS-SERVICE.3": "1",
+                  "HS-SKIPPED.3": "0",
+                  "HS-STATE.3": "Done",
+                  "HS-TROOMS": "15",
+                  "HS-TCLEANED": "3",
+                  "HS-TSERVICE": "3",
+                  "HS-TSKIPPED": "1",
+                  "HS-BAR": "#####################################.............",
+                  "HS-PCT": "75%"
+                },
+                "changes": [
+                  {
+                    "file": "ROM",
+                    "before": "304TWN3SD0000000",
+                    "after": "304TWN3SC0000000"
+                  },
+                  {
+                    "file": "ROM",
+                    "before": "305FAM3SC0000017",
+                    "after": "305FAM3SD0000017"
+                  }
+                ]
+              },
+              {
+                "message": "BI803I Sweep running: floor 4 done, 4 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.4": "4",
+                  "HS-ROOMS.4": "5",
+                  "HS-CLEANED.4": "0",
+                  "HS-SERVICE.4": "0",
+                  "HS-SKIPPED.4": "1",
+                  "HS-STATE.4": "Done",
+                  "HS-TROOMS": "20",
+                  "HS-TCLEANED": "3",
+                  "HS-TSERVICE": "3",
+                  "HS-TSKIPPED": "2",
+                  "HS-BAR": "##################################################",
+                  "HS-PCT": "100%"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-082",
+      "summary": "The sweep cleans vacant dirty rooms and marks occupied clean rooms for service.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "8"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI08A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI08A",
+          "input": {
+            "HS-SCOPE": "A"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI08A",
+            "message": "BI804I Sweep done: 20 rooms, 3 cleaned, 3 set for service.",
+            "fields": {
+              "HS-TROOMS": "20",
+              "HS-TCLEANED": "3",
+              "HS-TSERVICE": "3",
+              "HS-TSKIPPED": "2",
+              "HS-PCT": "100%"
+            },
+            "progress": [
+              {
+                "message": "BI803I Sweep running: floor 1 done, 1 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.1": "1",
+                  "HS-ROOMS.1": "5",
+                  "HS-CLEANED.1": "1",
+                  "HS-SERVICE.1": "1",
+                  "HS-SKIPPED.1": "0",
+                  "HS-STATE.1": "Done",
+                  "HS-TROOMS": "5",
+                  "HS-TCLEANED": "1",
+                  "HS-TSERVICE": "1",
+                  "HS-TSKIPPED": "0",
+                  "HS-BAR": "############......................................",
+                  "HS-PCT": "25%"
+                },
+                "changes": [
+                  {
+                    "file": "ROM",
+                    "before": "101STD1SC0000013",
+                    "after": "101STD1SD0000013"
+                  },
+                  {
+                    "file": "ROM",
+                    "before": "102STD1SD0000000",
+                    "after": "102STD1SC0000000"
+                  }
+                ]
+              },
+              {
+                "message": "BI803I Sweep running: floor 2 done, 2 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.2": "2",
+                  "HS-ROOMS.2": "5",
+                  "HS-CLEANED.2": "1",
+                  "HS-SERVICE.2": "1",
+                  "HS-SKIPPED.2": "1",
+                  "HS-STATE.2": "Done",
+                  "HS-TROOMS": "10",
+                  "HS-TCLEANED": "2",
+                  "HS-TSERVICE": "2",
+                  "HS-TSKIPPED": "1",
+                  "HS-BAR": "#########################.........................",
+                  "HS-PCT": "50%"
+                },
+                "changes": [
+                  {
+                    "file": "ROM",
+                    "before": "202STD2SD0000000",
+                    "after": "202STD2SC0000000"
+                  },
+                  {
+                    "file": "ROM",
+                    "before": "204TWN2SC0000015",
+                    "after": "204TWN2SD0000015"
+                  }
+                ]
+              },
+              {
+                "message": "BI803I Sweep running: floor 3 done, 3 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.3": "3",
+                  "HS-ROOMS.3": "5",
+                  "HS-CLEANED.3": "1",
+                  "HS-SERVICE.3": "1",
+                  "HS-SKIPPED.3": "0",
+                  "HS-STATE.3": "Done",
+                  "HS-TROOMS": "15",
+                  "HS-TCLEANED": "3",
+                  "HS-TSERVICE": "3",
+                  "HS-TSKIPPED": "1",
+                  "HS-BAR": "#####################################.............",
+                  "HS-PCT": "75%"
+                },
+                "changes": [
+                  {
+                    "file": "ROM",
+                    "before": "304TWN3SD0000000",
+                    "after": "304TWN3SC0000000"
+                  },
+                  {
+                    "file": "ROM",
+                    "before": "305FAM3SC0000017",
+                    "after": "305FAM3SD0000017"
+                  }
+                ]
+              },
+              {
+                "message": "BI803I Sweep running: floor 4 done, 4 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.4": "4",
+                  "HS-ROOMS.4": "5",
+                  "HS-CLEANED.4": "0",
+                  "HS-SERVICE.4": "0",
+                  "HS-SKIPPED.4": "1",
+                  "HS-STATE.4": "Done",
+                  "HS-TROOMS": "20",
+                  "HS-TCLEANED": "3",
+                  "HS-TSERVICE": "3",
+                  "HS-TSKIPPED": "2",
+                  "HS-BAR": "##################################################",
+                  "HS-PCT": "100%"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-083",
+      "summary": "Out-of-service room 203 stays dirty and counts as out of service.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "8"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI08A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI08A",
+          "input": {
+            "HS-SCOPE": "A"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI08A",
+            "message": "BI804I Sweep done: 20 rooms, 3 cleaned, 3 set for service.",
+            "fields": {
+              "HS-SKIPPED.2": "1",
+              "HS-SKIPPED.4": "1"
+            },
+            "progress": [
+              {
+                "message": "BI803I Sweep running: floor 1 done, 1 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.1": "1",
+                  "HS-ROOMS.1": "5",
+                  "HS-CLEANED.1": "1",
+                  "HS-SERVICE.1": "1",
+                  "HS-SKIPPED.1": "0",
+                  "HS-STATE.1": "Done",
+                  "HS-TROOMS": "5",
+                  "HS-TCLEANED": "1",
+                  "HS-TSERVICE": "1",
+                  "HS-TSKIPPED": "0",
+                  "HS-BAR": "############......................................",
+                  "HS-PCT": "25%"
+                },
+                "changes": [
+                  {
+                    "file": "ROM",
+                    "before": "101STD1SC0000013",
+                    "after": "101STD1SD0000013"
+                  },
+                  {
+                    "file": "ROM",
+                    "before": "102STD1SD0000000",
+                    "after": "102STD1SC0000000"
+                  }
+                ]
+              },
+              {
+                "message": "BI803I Sweep running: floor 2 done, 2 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.2": "2",
+                  "HS-ROOMS.2": "5",
+                  "HS-CLEANED.2": "1",
+                  "HS-SERVICE.2": "1",
+                  "HS-SKIPPED.2": "1",
+                  "HS-STATE.2": "Done",
+                  "HS-TROOMS": "10",
+                  "HS-TCLEANED": "2",
+                  "HS-TSERVICE": "2",
+                  "HS-TSKIPPED": "1",
+                  "HS-BAR": "#########################.........................",
+                  "HS-PCT": "50%"
+                },
+                "changes": [
+                  {
+                    "file": "ROM",
+                    "before": "202STD2SD0000000",
+                    "after": "202STD2SC0000000"
+                  },
+                  {
+                    "file": "ROM",
+                    "before": "204TWN2SC0000015",
+                    "after": "204TWN2SD0000015"
+                  }
+                ]
+              },
+              {
+                "message": "BI803I Sweep running: floor 3 done, 3 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.3": "3",
+                  "HS-ROOMS.3": "5",
+                  "HS-CLEANED.3": "1",
+                  "HS-SERVICE.3": "1",
+                  "HS-SKIPPED.3": "0",
+                  "HS-STATE.3": "Done",
+                  "HS-TROOMS": "15",
+                  "HS-TCLEANED": "3",
+                  "HS-TSERVICE": "3",
+                  "HS-TSKIPPED": "1",
+                  "HS-BAR": "#####################################.............",
+                  "HS-PCT": "75%"
+                },
+                "changes": [
+                  {
+                    "file": "ROM",
+                    "before": "304TWN3SD0000000",
+                    "after": "304TWN3SC0000000"
+                  },
+                  {
+                    "file": "ROM",
+                    "before": "305FAM3SC0000017",
+                    "after": "305FAM3SD0000017"
+                  }
+                ]
+              },
+              {
+                "message": "BI803I Sweep running: floor 4 done, 4 of 4 floors.",
+                "fields": {
+                  "HS-FLOOR.4": "4",
+                  "HS-ROOMS.4": "5",
+                  "HS-CLEANED.4": "0",
+                  "HS-SERVICE.4": "0",
+                  "HS-SKIPPED.4": "1",
+                  "HS-STATE.4": "Done",
+                  "HS-TROOMS": "20",
+                  "HS-TCLEANED": "3",
+                  "HS-TSERVICE": "3",
+                  "HS-TSKIPPED": "2",
+                  "HS-BAR": "##################################################",
+                  "HS-PCT": "100%"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

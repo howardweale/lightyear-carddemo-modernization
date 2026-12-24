@@ -1,0 +1,143 @@
+*----------------------------------------------------------------------
+* BIVM07: MAPSET OF F07, ROOMS AND ROOM TYPES, BIG IRON INN VARIANT V.
+* Screen BI07A maintains the rooms of the VSAM file BIROM, and screen
+* BI07B the room types of BIRTY; F4 switches between them.
+* The field names of each screen start with its letter, A or B, so
+* both symbolic maps fit one program without qualification.
+* Every input is unprotected with FSET, and a one-byte stopper
+* follows it. BIVO07 protects every input in the confirm state.
+*----------------------------------------------------------------------
+BIVM07   DFHMSD TYPE=&SYSPARM,MODE=INOUT,LANG=COBOL,STORAGE=AUTO,      X
+               TIOAPFX=YES,CTRL=FREEKB,TERM=3270-2,                    X
+               DSATTS=(COLOR,HILIGHT),MAPATTS=(COLOR,HILIGHT)
+BI07A    DFHMDI SIZE=(24,80),LINE=1,COLUMN=1
+* Row 1: screen identifier, product, title and business date.
+         DFHMDF POS=(1,1),LENGTH=5,ATTRB=(ASKIP,NORM),COLOR=BLUE,      X
+               INITIAL='BI07A'
+         DFHMDF POS=(1,8),LENGTH=12,ATTRB=(ASKIP,NORM),COLOR=BLUE,     X
+               INITIAL='BIG IRON INN'
+         DFHMDF POS=(1,22),LENGTH=16,ATTRB=(ASKIP,NORM),COLOR=NEUTRAL, X
+               INITIAL='ROOM MAINTENANCE'
+         DFHMDF POS=(1,64),LENGTH=5,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Date:'
+ADATE    DFHMDF POS=(1,70),LENGTH=10,ATTRB=(ASKIP,NORM),COLOR=TURQUOISE
+* Rows 4 and 5: the action and the room number.
+         DFHMDF POS=(4,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Action  . . . .  :'
+AACTION  DFHMDF POS=(4,20),LENGTH=1,ATTRB=(UNPROT,NORM,FSET,IC),       X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(4,22),LENGTH=1,ATTRB=(ASKIP,NORM)
+         DFHMDF POS=(4,24),LENGTH=36,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='A=Add  C=Change  D=Delete  I=Inquire'
+         DFHMDF POS=(5,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Room number . .  :'
+AROOMNO  DFHMDF POS=(5,20),LENGTH=3,ATTRB=(UNPROT,NORM,FSET),          X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(5,24),LENGTH=1,ATTRB=(ASKIP,NORM)
+* Rows 7 to 11: the room; floor and occupant are derived.
+         DFHMDF POS=(7,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Room type . . .  :'
+ATYPE    DFHMDF POS=(7,20),LENGTH=3,ATTRB=(UNPROT,NORM,FSET),          X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(7,24),LENGTH=1,ATTRB=(ASKIP,NORM)
+ATDESC   DFHMDF POS=(7,29),LENGTH=30,ATTRB=(ASKIP,NORM),COLOR=TURQUOISE
+         DFHMDF POS=(8,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Floor . . . . .  :'
+AFLOOR   DFHMDF POS=(8,20),LENGTH=1,ATTRB=(ASKIP,NORM),COLOR=TURQUOISE
+         DFHMDF POS=(9,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Status  . . . .  :'
+ASTATUS  DFHMDF POS=(9,20),LENGTH=1,ATTRB=(UNPROT,NORM,FSET),          X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(9,22),LENGTH=1,ATTRB=(ASKIP,NORM)
+         DFHMDF POS=(9,24),LENGTH=30,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='S=In service  O=Out of service'
+         DFHMDF POS=(10,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='Housekeeping  .  :'
+AHKEEP   DFHMDF POS=(10,20),LENGTH=1,ATTRB=(UNPROT,NORM,FSET),         X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(10,22),LENGTH=1,ATTRB=(ASKIP,NORM)
+         DFHMDF POS=(10,24),LENGTH=16,ATTRB=(ASKIP,NORM),COLOR=GREEN,  X
+               INITIAL='C=Clean  D=Dirty'
+         DFHMDF POS=(11,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='Occupied by . .  :'
+AOCCUP   DFHMDF POS=(11,20),LENGTH=7,ATTRB=(ASKIP,NORM),COLOR=TURQUOISE
+* Row 23: the message line.
+AMSG     DFHMDF POS=(23,1),LENGTH=79,ATTRB=(ASKIP,BRT),COLOR=YELLOW
+* Row 24: the active function keys.
+         DFHMDF POS=(24,1),LENGTH=11,ATTRB=(ASKIP,NORM),COLOR=BLUE,    X
+               INITIAL='Enter=Check'
+         DFHMDF POS=(24,14),LENGTH=7,ATTRB=(ASKIP,NORM),COLOR=BLUE,    X
+               INITIAL='F3=Menu'
+         DFHMDF POS=(24,23),LENGTH=13,ATTRB=(ASKIP,NORM),COLOR=BLUE,   X
+               INITIAL='F4=Room types'
+         DFHMDF POS=(24,38),LENGTH=11,ATTRB=(ASKIP,NORM),COLOR=BLUE,   X
+               INITIAL='F10=Confirm'
+         DFHMDF POS=(24,51),LENGTH=8,ATTRB=(ASKIP,NORM),COLOR=BLUE,    X
+               INITIAL='F12=Back'
+BI07B    DFHMDI SIZE=(24,80),LINE=1,COLUMN=1
+* Row 1: screen identifier, product, title and business date.
+         DFHMDF POS=(1,1),LENGTH=5,ATTRB=(ASKIP,NORM),COLOR=BLUE,      X
+               INITIAL='BI07B'
+         DFHMDF POS=(1,8),LENGTH=12,ATTRB=(ASKIP,NORM),COLOR=BLUE,     X
+               INITIAL='BIG IRON INN'
+         DFHMDF POS=(1,22),LENGTH=21,ATTRB=(ASKIP,NORM),COLOR=NEUTRAL, X
+               INITIAL='ROOM TYPE MAINTENANCE'
+         DFHMDF POS=(1,64),LENGTH=5,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Date:'
+BDATE    DFHMDF POS=(1,70),LENGTH=10,ATTRB=(ASKIP,NORM),COLOR=TURQUOISE
+* Rows 4 and 5: the action and the room type code.
+         DFHMDF POS=(4,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Action  . . . .  :'
+BACTION  DFHMDF POS=(4,20),LENGTH=1,ATTRB=(UNPROT,NORM,FSET,IC),       X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(4,22),LENGTH=1,ATTRB=(ASKIP,NORM)
+         DFHMDF POS=(4,24),LENGTH=36,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='A=Add  C=Change  D=Delete  I=Inquire'
+         DFHMDF POS=(5,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Room type . . .  :'
+BCODE    DFHMDF POS=(5,20),LENGTH=3,ATTRB=(UNPROT,NORM,FSET),          X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(5,24),LENGTH=1,ATTRB=(ASKIP,NORM)
+* Rows 7 to 10: the room type.
+         DFHMDF POS=(7,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Description . .  :'
+BDESC    DFHMDF POS=(7,20),LENGTH=30,ATTRB=(UNPROT,NORM,FSET),         X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(7,51),LENGTH=1,ATTRB=(ASKIP,NORM)
+         DFHMDF POS=(8,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Beds  . . . . .  :'
+BBEDS    DFHMDF POS=(8,20),LENGTH=1,ATTRB=(UNPROT,NORM,FSET),          X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(8,22),LENGTH=1,ATTRB=(ASKIP,NORM)
+         DFHMDF POS=(9,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,    X
+               INITIAL='Max occupancy .  :'
+BMAXOCC  DFHMDF POS=(9,20),LENGTH=1,ATTRB=(UNPROT,NORM,FSET),          X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(9,22),LENGTH=1,ATTRB=(ASKIP,NORM)
+         DFHMDF POS=(10,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='Nightly rate  .  :'
+BRATE    DFHMDF POS=(10,20),LENGTH=9,ATTRB=(UNPROT,NORM,FSET),         X
+               COLOR=NEUTRAL,HILIGHT=UNDERLINE
+         DFHMDF POS=(10,30),LENGTH=1,ATTRB=(ASKIP,NORM)
+* Row 12: the rooms of the type, all and in service.
+         DFHMDF POS=(12,1),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,   X
+               INITIAL='Rooms . . . . .  :'
+BROOMS   DFHMDF POS=(12,20),LENGTH=3,ATTRB=(ASKIP,NORM),COLOR=TURQUOISE
+         DFHMDF POS=(12,39),LENGTH=18,ATTRB=(ASKIP,NORM),COLOR=GREEN,  X
+               INITIAL='In service  . .  :'
+BINSERV  DFHMDF POS=(12,58),LENGTH=3,ATTRB=(ASKIP,NORM),COLOR=TURQUOISE
+* Row 23: the message line.
+BMSG     DFHMDF POS=(23,1),LENGTH=79,ATTRB=(ASKIP,BRT),COLOR=YELLOW
+* Row 24: the active function keys.
+         DFHMDF POS=(24,1),LENGTH=11,ATTRB=(ASKIP,NORM),COLOR=BLUE,    X
+               INITIAL='Enter=Check'
+         DFHMDF POS=(24,14),LENGTH=7,ATTRB=(ASKIP,NORM),COLOR=BLUE,    X
+               INITIAL='F3=Menu'
+         DFHMDF POS=(24,23),LENGTH=8,ATTRB=(ASKIP,NORM),COLOR=BLUE,    X
+               INITIAL='F4=Rooms'
+         DFHMDF POS=(24,33),LENGTH=11,ATTRB=(ASKIP,NORM),COLOR=BLUE,   X
+               INITIAL='F10=Confirm'
+         DFHMDF POS=(24,46),LENGTH=8,ATTRB=(ASKIP,NORM),COLOR=BLUE,    X
+               INITIAL='F12=Back'
+         DFHMSD TYPE=FINAL
+         END

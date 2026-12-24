@@ -1,0 +1,521 @@
+{
+  "schema-version": 1,
+  "function": "batch",
+  "title": "Batch Jobs",
+  "scenarios": [
+    {
+      "id": "AS-090",
+      "summary": "The initial load refuses a loaded store.",
+      "steps": [
+        {
+          "job": "BJ01",
+          "expect": {
+            "return-code": 12,
+            "job-log": [
+              "BI903S The application store is not empty; the load is stopped."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-091",
+      "summary": "A seed room with a missing room type rejects the whole load.",
+      "start": "empty",
+      "steps": [
+        {
+          "job": "BJ01",
+          "seed-changes": [
+            {
+              "file": "ROM",
+              "before": "102STD1SD0000000",
+              "after": "102ZZZ1SD0000000"
+            }
+          ],
+          "expect": {
+            "return-code": 8,
+            "job-log": [
+              "BI902E"
+            ],
+            "store-empty": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-092",
+      "summary": "Loading and unloading at once reproduces the seed files.",
+      "start": "empty",
+      "steps": [
+        {
+          "job": "BJ01",
+          "expect": {
+            "return-code": 0,
+            "job-log": [
+              "BI901I Loaded 1 records into CONTROL.",
+              "BI901I Loaded 4 records into ROOMTYPE.",
+              "BI901I Loaded 20 records into ROOM.",
+              "BI901I Loaded 15 records into GUEST.",
+              "BI901I Loaded 30 records into RESERVATION.",
+              "BI901I Loaded 54 records into FOLIO.",
+              "BI901I Loaded 9 records into CHARGECODE."
+            ],
+            "unload": "seed"
+          }
+        },
+        {
+          "job": "BJ05",
+          "expect": {
+            "return-code": 0,
+            "job-log": [
+              "BI912I Unloaded 1 records from CONTROL.",
+              "BI912I Unloaded 4 records from ROOMTYPE.",
+              "BI912I Unloaded 20 records from ROOM.",
+              "BI912I Unloaded 15 records from GUEST.",
+              "BI912I Unloaded 30 records from RESERVATION.",
+              "BI912I Unloaded 54 records from FOLIO.",
+              "BI912I Unloaded 9 records from CHARGECODE.",
+              "BI914I Control totals: folio net 383.85, folio tax 342.17, deposits 980.00."
+            ],
+            "unload": "seed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-093",
+      "summary": "The night audit turns the group C bookings into no-shows with NOSH lines.",
+      "steps": [
+        {
+          "job": "BJ02",
+          "expect": {
+            "return-code": 0,
+            "job-log": [
+              "BI904I Night audit started for business date 2027-04-15.",
+              "BI907I Night audit finished; the business date is now 2027-04-16."
+            ],
+            "report-contains": [
+              "New business date 2027-04-16"
+            ],
+            "changes": [
+              {
+                "file": "CTL",
+                "before": "202704150000031000016 00000000",
+                "after": "202704160000031000016 00000000"
+              },
+              {
+                "file": "RSV",
+                "before": "0000014000004STD20270412202704172I104+00089.5010+0000100.002027041420270407006N",
+                "after": "0000014000004STD20270412202704172I104+00089.5010+0000100.002027041520270407007N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000015000005TWN20270413202704162I204+00094.0005+0000000.002027041420270408004N",
+                "after": "0000015000005TWN20270413202704162I204+00094.0005+0000000.002027041520270408005N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000016000006TWN20270414202704182I301+00094.0000+0000000.002027041420270409002N",
+                "after": "0000016000006TWN20270414202704182I301+00094.0000+0000000.002027041520270409003N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000017000011FAM20270415202704184I305+00129.0010+0000150.000000000020270410002N",
+                "after": "0000017000011FAM20270415202704184I305+00129.0010+0000150.002027041520270410003N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000018000013STE20270415202704192I404+00189.0000+0000000.000000000020270411001N",
+                "after": "0000018000013STE20270415202704192I404+00189.0000+0000000.002027041520270411002N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000019000014STD20270415202704172B000+00089.5000+0000000.000000000020270412001N",
+                "after": "0000019000014STD20270415202704172N000+00089.5000+0000000.000000000020270412002N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000020000004TWN20270415202704161B000+00094.0010+0000000.000000000020270412001N",
+                "after": "0000020000004TWN20270415202704161N000+00094.0010+0000000.000000000020270412002N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000021000001FAM20270415202704194B000+00129.0000+0000000.000000000020270413001N",
+                "after": "0000021000001FAM20270415202704194N000+00129.0000+0000000.000000000020270413002N"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001400620270415ROOMRoom 104 night 2027-04-15     +0000080.55+0000009.67"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001500420270415ROOMRoom 204 night 2027-04-15     +0000089.30+0000010.72"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001600220270415ROOMRoom 301 night 2027-04-15     +0000094.00+0000011.28"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001700220270415ROOMRoom 305 night 2027-04-15     +0000116.10+0000013.93"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001800120270415ROOMRoom 404 night 2027-04-15     +0000189.00+0000022.68"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001900120270415NOSHNo-show fee                   +0000089.50+0000000.00"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000002000120270415NOSHNo-show fee                   +0000084.60+0000000.00"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000002100120270415NOSHNo-show fee                   +0000129.00+0000000.00"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-094",
+      "summary": "The night audit posts night 2027-04-15 and reports the overdue departure.",
+      "steps": [
+        {
+          "job": "BJ02",
+          "expect": {
+            "return-code": 0,
+            "job-log": [
+              "BI904I Night audit started for business date 2027-04-15.",
+              "BI907I Night audit finished; the business date is now 2027-04-16."
+            ],
+            "report-contains": [
+              "New business date 2027-04-16"
+            ],
+            "changes": [
+              {
+                "file": "CTL",
+                "before": "202704150000031000016 00000000",
+                "after": "202704160000031000016 00000000"
+              },
+              {
+                "file": "RSV",
+                "before": "0000014000004STD20270412202704172I104+00089.5010+0000100.002027041420270407006N",
+                "after": "0000014000004STD20270412202704172I104+00089.5010+0000100.002027041520270407007N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000015000005TWN20270413202704162I204+00094.0005+0000000.002027041420270408004N",
+                "after": "0000015000005TWN20270413202704162I204+00094.0005+0000000.002027041520270408005N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000016000006TWN20270414202704182I301+00094.0000+0000000.002027041420270409002N",
+                "after": "0000016000006TWN20270414202704182I301+00094.0000+0000000.002027041520270409003N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000017000011FAM20270415202704184I305+00129.0010+0000150.000000000020270410002N",
+                "after": "0000017000011FAM20270415202704184I305+00129.0010+0000150.002027041520270410003N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000018000013STE20270415202704192I404+00189.0000+0000000.000000000020270411001N",
+                "after": "0000018000013STE20270415202704192I404+00189.0000+0000000.002027041520270411002N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000019000014STD20270415202704172B000+00089.5000+0000000.000000000020270412001N",
+                "after": "0000019000014STD20270415202704172N000+00089.5000+0000000.000000000020270412002N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000020000004TWN20270415202704161B000+00094.0010+0000000.000000000020270412001N",
+                "after": "0000020000004TWN20270415202704161N000+00094.0010+0000000.000000000020270412002N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000021000001FAM20270415202704194B000+00129.0000+0000000.000000000020270413001N",
+                "after": "0000021000001FAM20270415202704194N000+00129.0000+0000000.000000000020270413002N"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001400620270415ROOMRoom 104 night 2027-04-15     +0000080.55+0000009.67"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001500420270415ROOMRoom 204 night 2027-04-15     +0000089.30+0000010.72"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001600220270415ROOMRoom 301 night 2027-04-15     +0000094.00+0000011.28"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001700220270415ROOMRoom 305 night 2027-04-15     +0000116.10+0000013.93"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001800120270415ROOMRoom 404 night 2027-04-15     +0000189.00+0000022.68"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001900120270415NOSHNo-show fee                   +0000089.50+0000000.00"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000002000120270415NOSHNo-show fee                   +0000084.60+0000000.00"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000002100120270415NOSHNo-show fee                   +0000129.00+0000000.00"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-095",
+      "summary": "A stopped night audit resumes and ends like an uninterrupted run.",
+      "steps": [
+        {
+          "job": "BJ02",
+          "parameters": "COMMIT=2,STOPAFTER=2",
+          "expect": {
+            "return-code": 16,
+            "changes": [
+              {
+                "file": "CTL",
+                "before": "202704150000031000016 00000000",
+                "after": "202704150000031000016R10000021"
+              },
+              {
+                "file": "RSV",
+                "before": "0000019000014STD20270415202704172B000+00089.5000+0000000.000000000020270412001N",
+                "after": "0000019000014STD20270415202704172N000+00089.5000+0000000.000000000020270412002N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000020000004TWN20270415202704161B000+00094.0010+0000000.000000000020270412001N",
+                "after": "0000020000004TWN20270415202704161N000+00094.0010+0000000.000000000020270412002N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000021000001FAM20270415202704194B000+00129.0000+0000000.000000000020270413001N",
+                "after": "0000021000001FAM20270415202704194N000+00129.0000+0000000.000000000020270413002N"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001900120270415NOSHNo-show fee                   +0000089.50+0000000.00"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000002000120270415NOSHNo-show fee                   +0000084.60+0000000.00"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000002100120270415NOSHNo-show fee                   +0000129.00+0000000.00"
+              }
+            ]
+          }
+        },
+        {
+          "job": "BJ02",
+          "expect": {
+            "return-code": 0,
+            "job-log": [
+              "BI905I Night audit resumed in phase 1 after reservation 0000021.",
+              "BI907I Night audit finished; the business date is now 2027-04-16."
+            ],
+            "changes": [
+              {
+                "file": "CTL",
+                "before": "202704150000031000016R10000021",
+                "after": "202704160000031000016 00000000"
+              },
+              {
+                "file": "RSV",
+                "before": "0000014000004STD20270412202704172I104+00089.5010+0000100.002027041420270407006N",
+                "after": "0000014000004STD20270412202704172I104+00089.5010+0000100.002027041520270407007N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000015000005TWN20270413202704162I204+00094.0005+0000000.002027041420270408004N",
+                "after": "0000015000005TWN20270413202704162I204+00094.0005+0000000.002027041520270408005N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000016000006TWN20270414202704182I301+00094.0000+0000000.002027041420270409002N",
+                "after": "0000016000006TWN20270414202704182I301+00094.0000+0000000.002027041520270409003N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000017000011FAM20270415202704184I305+00129.0010+0000150.000000000020270410002N",
+                "after": "0000017000011FAM20270415202704184I305+00129.0010+0000150.002027041520270410003N"
+              },
+              {
+                "file": "RSV",
+                "before": "0000018000013STE20270415202704192I404+00189.0000+0000000.000000000020270411001N",
+                "after": "0000018000013STE20270415202704192I404+00189.0000+0000000.002027041520270411002N"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001400620270415ROOMRoom 104 night 2027-04-15     +0000080.55+0000009.67"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001500420270415ROOMRoom 204 night 2027-04-15     +0000089.30+0000010.72"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001600220270415ROOMRoom 301 night 2027-04-15     +0000094.00+0000011.28"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001700220270415ROOMRoom 305 night 2027-04-15     +0000116.10+0000013.93"
+              },
+              {
+                "file": "FOL",
+                "before": null,
+                "after": "000001800120270415ROOMRoom 404 night 2027-04-15     +0000189.00+0000022.68"
+              }
+            ]
+          }
+        },
+        {
+          "job": "BJ05",
+          "expect": {
+            "return-code": 0,
+            "job-log": [
+              "BI912I Unloaded 1 records from CONTROL.",
+              "BI912I Unloaded 4 records from ROOMTYPE.",
+              "BI912I Unloaded 20 records from ROOM.",
+              "BI912I Unloaded 15 records from GUEST.",
+              "BI912I Unloaded 30 records from RESERVATION.",
+              "BI912I Unloaded 62 records from FOLIO.",
+              "BI912I Unloaded 9 records from CHARGECODE.",
+              "BI914I Control totals: folio net 1255.90, folio tax 410.45, deposits 980.00."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-096",
+      "summary": "The default arrivals report covers seven dates.",
+      "steps": [
+        {
+          "job": "BJ03",
+          "expect": {
+            "return-code": 0,
+            "report-contains": [
+              "Period 2027-04-15 to 2027-04-21",
+              "Date 2027-04-15",
+              "Date 2027-04-21",
+              "*** End of report ***"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-097",
+      "summary": "A period starting before the business date is refused.",
+      "steps": [
+        {
+          "job": "BJ03",
+          "parameters": "FROM=20270414",
+          "expect": {
+            "return-code": 8,
+            "job-log": [
+              "BI913E The period must start on or after the business date and end on or after its start."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-098",
+      "summary": "Invoice print handles the two uninvoiced stays once.",
+      "steps": [
+        {
+          "job": "BJ04",
+          "expect": {
+            "return-code": 0,
+            "job-log": [
+              "BI910I Invoices printed: 2."
+            ],
+            "report-contains": [
+              "INVOICE  0000005",
+              "INVOICE  0000006"
+            ],
+            "changes": [
+              {
+                "file": "RSV",
+                "before": "0000005000004STD20270408202704101O105+00089.5010+0000000.002027040920270320004N",
+                "after": "0000005000004STD20270408202704101O105+00089.5010+0000000.002027040920270320004Y"
+              },
+              {
+                "file": "RSV",
+                "before": "0000006000002TWN20270411202704142O302+00094.0005+0000080.002027041320270325007N",
+                "after": "0000006000002TWN20270411202704142O302+00094.0005+0000080.002027041320270325007Y"
+              }
+            ]
+          }
+        },
+        {
+          "job": "BJ04",
+          "expect": {
+            "return-code": 4,
+            "job-log": [
+              "BI910I Invoices printed: 0."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-099",
+      "summary": "Reprinting a booked reservation is refused.",
+      "steps": [
+        {
+          "job": "BJ04",
+          "parameters": "REPRINT=0000019",
+          "expect": {
+            "return-code": 8,
+            "job-log": [
+              "BI911E Reservation 0000019 is not checked out; no invoice is printed."
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

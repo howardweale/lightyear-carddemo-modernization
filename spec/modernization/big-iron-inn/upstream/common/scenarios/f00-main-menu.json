@@ -1,0 +1,58 @@
+{
+  "schema-version": 1,
+  "function": "F00",
+  "title": "Main Menu",
+  "scenarios": [
+    {
+      "id": "AS-001",
+      "summary": "Menu selection 9 is rejected; selection 1 opens room availability.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "9"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI00A",
+            "message": "BI001E Selection must be a number from 1 to 8.",
+            "cursor": "MENU-SEL"
+          }
+        },
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "1"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI01A",
+            "message": "",
+            "cursor": "AV-ARRIVAL",
+            "fields": {
+              "AV-ARRIVAL": "",
+              "AV-DEPART": "",
+              "AV-GUESTS": "",
+              "AV-NIGHTS": "",
+              "AV-TYPE.1": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-002",
+      "summary": "F3 on the main menu ends the session.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "key": "F3",
+          "expect": {
+            "screen": "BI00A",
+            "message": "BI003I Session ended. Thank you for using Big Iron Inn."
+          }
+        }
+      ]
+    }
+  ]
+}

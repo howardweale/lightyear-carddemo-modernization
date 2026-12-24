@@ -1,0 +1,120 @@
+"""Stand-in candidate: replays one case's expected results, with one optional fault.
+
+It exists to test the judge. It is not a translation and proves nothing about one.
+Usage: replay.py CASE FAULT [LOG]
+"""
+from pathlib import Path
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from tools import big_iron_inn_judge as judge
+
+
+def show(want, fields, layouts, store, fault):
+    grid = [[' '] * 80 for _ in range(24)]
+
+    def put(row, col, text):
+        grid[row - 1][col - 1:col - 1 + len(text)] = text
+
+    cursor, ended = (1, 1), 'ended' in want and fault != 'kept-menu'
+    if ended:
+        whole = want['ended']
+        half = whole.index(' ', 30) if fault == 'farewell-split' else len(whole)
+        put(23 if fault == 'farewell-moved' else 1, 2, whole[:half])
+        put(2, 2, whole[half + 1:])
+    else:
+        screen = want.get('screen', 'BI00A')
+        layout, day = layouts[screen], store['CTL'][0][:8]
+        for row, col, text in layout['fixed']:
+            put(row, col, text)
+        row, col, _ = layout['named']['HDDATE']
+        put(row, col, '2027-01-01' if fault == 'wrong-date' else f'{day[:4]}-{day[4:6]}-{day[6:]}')
+        put(23, 3 if fault == 'shifted-message' else 2, want.get('message', want.get('ended', '')))
+        values = dict(want.get('fields', {}))
+        if fault == 'stale-guest' and values.get('CI-GNAME'):
+            values['CI-GNAME'] = 'Kowalczyk, Agata'
+        if fault == 'lost-details' and values.get('CI-STATUS') == 'Checked in':
+            values['CI-GNAME'] = ''
+        if fault == 'lost-room' and want['message'].startswith('BI004E'):
+            values['CI-ROOM'] = ''
+        for name, value in values.items():
+            put(*judge.place(fields, name)[:2], '?' if fault == 'field' else value)
+        if 'cursor' in want:
+            row, col, _, _ = judge.place(fields, want['cursor'])
+            cursor = row, col + (fault == 'cursor')
+        if fault == 'message':
+            put(23, 60, 'X')
+        if fault == 'screen':
+            put(1, 2, 'BI99A')
+        if fault == 'lost-heading':
+            put(1, 9, ' ' * 12)
+        if fault == 'stray-text':
+            put(20, 40, 'DEBUG')
+    rows = [''.join(row) for row in grid]
+    if fault == 'short-row':
+        rows[5] = rows[5][:-1]
+    last = 'ENDED' if ended or fault == 'ended-early' else 'READY'
+    lines = ['SCREEN', *(f'|{row}|' for row in rows), f'CURSOR {cursor[0]} {cursor[1]}', last]
+    for line in lines * (2 if fault == 'extra-screen' else 1):
+        print(line, flush=True)
+        time.sleep(0.4 if fault == 'slow-lines' else 0)
+
+
+def main():
+    case = next(case for case in judge.load_stage() if case['id'] == sys.argv[1])
+    fault, log = sys.argv[2], Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    fields, layouts = judge.load_fields(), judge.load_layouts()
+    steps, store, seen = iter(case['steps']), {}, []
+    sys.stdout.reconfigure(newline='\n')
+    step = next(steps)
+    for line in sys.stdin:
+        word, _, rest = line.rstrip('\n').partition(' ')
+        seen.append(f'{word} {Path(rest).name}' if word in ('OPEN', 'DUMP') else f'{word} {rest}')
+        if word == 'OPEN':
+            store = judge.read_store(Path(rest))
+            seen += [f'SEED {code} {row}' for code, rows in store.items() for row in rows]
+            if fault == 'seed-loss':
+                store['CHG'].pop()
+                (Path(rest) / 'chg.txt').write_text(''.join(row + '\n' for row in store['CHG']), 'ascii')
+            print('OK', flush=True)
+        elif word == 'DUMP':
+            for code, lines in store.items():
+                text = ''.join(row + '\n' for row in sorted(lines))
+                text += 'X' * 200_000 if fault == 'huge-dump' else ''
+                (Path(rest) / f'{code.lower()}.txt').write_bytes(text.encode('ascii'))
+            print('OK', end='' if fault == 'no-line-feed' else '\n', flush=True)
+            if fault == 'no-line-feed':
+                return
+        elif word == 'TYPE':
+            spot = tuple(map(int, rest.split(' ')[1:3]))
+            closed = spot in [judge.place(fields, name)[:2] for name in step.get('locked', [])]
+            print('LOCKED' if (closed and fault != 'unlocked') or fault == 'locked' else 'OK', flush=True)
+        elif word == 'START':
+            show({'screen': 'BI00A', 'message': '', 'cursor': 'MENU-SEL'}, fields, layouts, store, '')
+        elif word == 'KEY':
+            if fault == 'crash':
+                return
+            if fault == 'hang':
+                time.sleep(60)
+            want = step['expect']
+            for change in want.get('changes', []):
+                if fault != 'lost-change':
+                    store[change['file']].remove(change['before'])
+                    store[change['file']].append(change['after'])
+            if fault == 'silent-write' and rest.endswith(' F10'):
+                store['ROM'][2] = store['ROM'][2][:-1] + '9'
+            show(want, fields, layouts, store, fault)
+            step = next(steps, step)
+        if log:
+            log.write_text('\n'.join(seen), 'ascii')
+    if fault == 'last-words':
+        print('BYE', flush=True)
+    if fault == 'lingers':
+        time.sleep(60)
+    if fault == 'bad-exit':
+        sys.exit(3)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,21 @@
+{
+  "attempt": 1,
+  "frozen_commit": "185fe9613391c0376f4e8987e995ebcd809fab2e",
+  "pack_list_sha256": "748abe5b89ff3df3a38bca606e8d477327076c7f7c3783d929c6da97a11eb898",
+  "prompt_sha256": "d3d7f07cb88cbfaafc415ddd349820200549927896ccbdce89a97e4753fdc955",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "tool": "Claude Code 2.1.340",
+  "access": "file tools in the pack folder only; no shell, web or compiler",
+  "start": "2026-12-23T18:16:15Z",
+  "end": "2026-12-23T18:23:55Z",
+  "tokens": {
+    "input": 12,
+    "cache_write": 219155,
+    "cache_read": 541159,
+    "output": 63392
+  },
+  "transcript_sha256": "f028a6ffd8e596207376ad4edc7927b13eb8981c38d851513bb901d6dcd8efd4",
+  "output_list_sha256": "70f935e80077dab44c56df9a3658dcec3afd52b378c11ba924d005a5f3673f95",
+  "transcript_check": "54 tool calls, none outside the pack folder"
+}

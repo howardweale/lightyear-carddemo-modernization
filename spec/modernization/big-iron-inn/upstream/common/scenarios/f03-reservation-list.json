@@ -1,0 +1,300 @@
+{
+  "schema-version": 1,
+  "function": "F03",
+  "title": "Reservation List",
+  "scenarios": [
+    {
+      "id": "AS-030",
+      "summary": "A guest number and a date together are rejected.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "3"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI03A",
+          "input": {
+            "RL-GUESTNO": "000004",
+            "RL-ARRIVAL": "2027-04-15"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": "BI301E Enter a guest number or an arrival date, but not both."
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-031",
+      "summary": "The guest with 13 reservations lists page 1 with more to follow.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "3"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI03A",
+          "input": {
+            "RL-GUESTNO": "000004"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": "BI304I Page 1 shown. Enter S beside a line to see the reservation.",
+            "fields": {
+              "RL-GNAME": "Pellward, Augustin",
+              "RL-NAME.1": "Pellward, Augustin",
+              "RL-STAT.1": "Checked out",
+              "RL-RESNO.1": "0000001",
+              "RL-RESNO.2": "0000003",
+              "RL-RESNO.3": "0000005",
+              "RL-RESNO.4": "0000010",
+              "RL-RESNO.5": "0000014",
+              "RL-RESNO.6": "0000020",
+              "RL-RESNO.7": "0000007",
+              "RL-RESNO.8": "0000025",
+              "RL-RESNO.9": "0000023",
+              "RL-RESNO.10": "0000026",
+              "RL-RESNO.11": "0000028",
+              "RL-RESNO.12": "0000029",
+              "RL-MORE": "More: F8"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-032",
+      "summary": "Paging past either end shows the page warnings.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "3"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI03A",
+          "input": {
+            "RL-GUESTNO": "000004"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": "BI304I Page 1 shown. Enter S beside a line to see the reservation.",
+            "fields": {
+              "RL-RESNO.1": "0000001",
+              "RL-RESNO.2": "0000003",
+              "RL-RESNO.3": "0000005",
+              "RL-RESNO.4": "0000010",
+              "RL-RESNO.5": "0000014",
+              "RL-RESNO.6": "0000020",
+              "RL-RESNO.7": "0000007",
+              "RL-RESNO.8": "0000025",
+              "RL-RESNO.9": "0000023",
+              "RL-RESNO.10": "0000026",
+              "RL-RESNO.11": "0000028",
+              "RL-RESNO.12": "0000029",
+              "RL-MORE": "More: F8"
+            }
+          }
+        },
+        {
+          "screen": "BI03A",
+          "key": "F8",
+          "expect": {
+            "screen": "BI03A",
+            "message": "BI304I Page 2 shown. Enter S beside a line to see the reservation.",
+            "fields": {
+              "RL-RESNO.1": "0000030",
+              "RL-RESNO.2": "",
+              "RL-MORE": "More: F7"
+            }
+          }
+        },
+        {
+          "screen": "BI03A",
+          "key": "F8",
+          "expect": {
+            "screen": "BI03A",
+            "message": "BI015W This is the last page.",
+            "fields": {
+              "RL-RESNO.1": "0000030",
+              "RL-RESNO.2": "",
+              "RL-MORE": "More: F7"
+            }
+          }
+        },
+        {
+          "screen": "BI03A",
+          "key": "F7",
+          "expect": {
+            "screen": "BI03A",
+            "message": "BI304I Page 1 shown. Enter S beside a line to see the reservation.",
+            "fields": {
+              "RL-RESNO.1": "0000001",
+              "RL-RESNO.2": "0000003",
+              "RL-RESNO.3": "0000005",
+              "RL-RESNO.4": "0000010",
+              "RL-RESNO.5": "0000014",
+              "RL-RESNO.6": "0000020",
+              "RL-RESNO.7": "0000007",
+              "RL-RESNO.8": "0000025",
+              "RL-RESNO.9": "0000023",
+              "RL-RESNO.10": "0000026",
+              "RL-RESNO.11": "0000028",
+              "RL-RESNO.12": "0000029",
+              "RL-MORE": "More: F8"
+            }
+          }
+        },
+        {
+          "screen": "BI03A",
+          "key": "F7",
+          "expect": {
+            "screen": "BI03A",
+            "message": "BI014W This is the first page.",
+            "fields": {
+              "RL-RESNO.1": "0000001",
+              "RL-RESNO.2": "0000003",
+              "RL-RESNO.3": "0000005",
+              "RL-RESNO.4": "0000010",
+              "RL-RESNO.5": "0000014",
+              "RL-RESNO.6": "0000020",
+              "RL-RESNO.7": "0000007",
+              "RL-RESNO.8": "0000025",
+              "RL-RESNO.9": "0000023",
+              "RL-RESNO.10": "0000026",
+              "RL-RESNO.11": "0000028",
+              "RL-RESNO.12": "0000029",
+              "RL-MORE": "More: F8"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-033",
+      "summary": "Booked arrivals of 2027-04-15 are the three group C bookings.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "3"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI03A",
+          "input": {
+            "RL-ARRIVAL": "2027-04-15",
+            "RL-STATUS": "B"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": "BI304I Page 1 shown. Enter S beside a line to see the reservation.",
+            "fields": {
+              "RL-RESNO.1": "0000019",
+              "RL-RESNO.2": "0000020",
+              "RL-RESNO.3": "0000021",
+              "RL-RESNO.4": "",
+              "RL-MORE": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-034",
+      "summary": "Selecting a line opens the reservation; F12 returns to the same page.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "3"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI03A",
+          "input": {
+            "RL-ARRIVAL": "2027-04-15",
+            "RL-STATUS": "B"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI03A",
+            "message": "BI304I Page 1 shown. Enter S beside a line to see the reservation.",
+            "fields": {
+              "RL-RESNO.1": "0000019",
+              "RL-RESNO.2": "0000020",
+              "RL-RESNO.3": "0000021",
+              "RL-RESNO.4": "",
+              "RL-MORE": ""
+            }
+          }
+        },
+        {
+          "screen": "BI03A",
+          "input": {
+            "RL-SEL.1": "S"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI02A",
+            "message": "BI216I Reservation shown.",
+            "fields": {
+              "RS-ACTION": "I",
+              "RS-RESNO": "0000019",
+              "RS-GNAME": "Kowalczyk, Agata",
+              "RS-STATUS": "Booked"
+            }
+          }
+        },
+        {
+          "screen": "BI02A",
+          "key": "F12",
+          "expect": {
+            "screen": "BI03A",
+            "fields": {
+              "RL-RESNO.1": "0000019",
+              "RL-RESNO.2": "0000020",
+              "RL-RESNO.3": "0000021",
+              "RL-RESNO.4": "",
+              "RL-MORE": ""
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,205 @@
+{
+  "schema-version": 1,
+  "function": "F06",
+  "title": "Guest Maintenance",
+  "scenarios": [
+    {
+      "id": "AS-060",
+      "summary": "A missing last name and a malformed email are rejected.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "6"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI06A",
+          "input": {
+            "GM-ACTION": "A",
+            "GM-FIRST": "Sorcha",
+            "GM-ADDR1": "52 Tallow Street",
+            "GM-CITY": "Eastmere",
+            "GM-POSTAL": "EM3 6HJ",
+            "GM-COUNTRY": "GB",
+            "GM-EMAIL": "sorcha.b@mailbox.example",
+            "GM-LOYALTY": "N"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": "BI009E This field must not be empty.",
+            "cursor": "GM-LAST"
+          }
+        },
+        {
+          "screen": "BI06A",
+          "input": {
+            "GM-LAST": "Brennick",
+            "GM-EMAIL": "a@b"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": "BI606E Email must look like name@domain.tld, without spaces.",
+            "cursor": "GM-EMAIL"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-061",
+      "summary": "A valid new guest receives number 000016.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "6"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI06A",
+          "input": {
+            "GM-ACTION": "A",
+            "GM-LAST": "Brennick",
+            "GM-FIRST": "Sorcha",
+            "GM-ADDR1": "52 Tallow Street",
+            "GM-CITY": "Eastmere",
+            "GM-POSTAL": "EM3 6HJ",
+            "GM-COUNTRY": "GB",
+            "GM-EMAIL": "sorcha.b@mailbox.example",
+            "GM-LOYALTY": "N"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": "BI017I Entries checked. Press F10 to save them or F12 to change them."
+          }
+        },
+        {
+          "screen": "BI06A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI06A",
+            "message": "BI609I Guest 000016 is added.",
+            "fields": {
+              "GM-GUESTNO": "000016"
+            },
+            "changes": [
+              {
+                "file": "CTL",
+                "before": "202704150000031000016 00000000",
+                "after": "202704150000031000017 00000000"
+              },
+              {
+                "file": "GST",
+                "before": null,
+                "after": "000016Brennick                 Sorcha              52 Tallow Street                                            Eastmere            EM3 6HJ   GB                sorcha.b@mailbox.example                N"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-062",
+      "summary": "Guests with open reservations or stay history cannot be deleted.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "6"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI06A",
+          "input": {
+            "GM-ACTION": "D",
+            "GM-GUESTNO": "000003"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": "BI613E The guest has open reservations and cannot be deleted."
+          }
+        },
+        {
+          "screen": "BI06A",
+          "input": {
+            "GM-ACTION": "D",
+            "GM-GUESTNO": "000007"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": "BI614E The guest has stay history and cannot be deleted."
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-063",
+      "summary": "Guest 000015 without reservations is deleted.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "6"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI06A",
+          "input": {
+            "GM-ACTION": "D",
+            "GM-GUESTNO": "000015"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI06A",
+            "message": "BI018W Press F10 to delete this record or F12 to keep it.",
+            "fields": {
+              "GM-LAST": "Fairbairn",
+              "GM-OPEN": "0",
+              "GM-TOTAL": "0"
+            }
+          }
+        },
+        {
+          "screen": "BI06A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI06A",
+            "message": "BI612I Guest 000015 is deleted.",
+            "changes": [
+              {
+                "file": "GST",
+                "before": "000015Fairbairn                Lachlan             6 Gannet Way                                                Kinross Bay         4870      AU+61 7 5555 0193 lachlan.f@reef.example                  N",
+                "after": null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

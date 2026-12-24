@@ -1,0 +1,4 @@
+FAMFamily room                   34+00129.00
+STDStandard double room          12+00089.50
+STESuite                         13+00189.00
+TWNTwin room                     22+00094.00

@@ -1,0 +1,383 @@
+{
+  "schema-version": 1,
+  "function": "F04",
+  "title": "Check-In",
+  "scenarios": [
+    {
+      "id": "AS-040",
+      "summary": "A group D booking cannot check in before its arrival date.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "4"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI04A",
+          "input": {
+            "CI-RESNO": "0000022"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI402E Check-in is possible only on the arrival date, 2027-04-16."
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-041",
+      "summary": "The group C STD booking is offered room 103.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "4"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI04A",
+          "input": {
+            "CI-RESNO": "0000019"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI409I Check the reservation and room, then press F10 to check in.",
+            "cursor": "CI-ROOM",
+            "fields": {
+              "CI-GNAME": "Kowalczyk, Agata",
+              "CI-TYPE": "STD",
+              "CI-STATUS": "Booked",
+              "CI-ROOM": "103",
+              "CI-FREE": "103 105 201"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-042",
+      "summary": "Dirty, out-of-service and occupied rooms are refused.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "4"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI04A",
+          "input": {
+            "CI-RESNO": "0000019"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI409I Check the reservation and room, then press F10 to check in.",
+            "fields": {
+              "CI-ROOM": "103"
+            }
+          }
+        },
+        {
+          "screen": "BI04A",
+          "input": {
+            "CI-ROOM": "102"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI407E Room 102 has not been cleaned yet.",
+            "cursor": "CI-ROOM"
+          }
+        },
+        {
+          "screen": "BI04A",
+          "input": {
+            "CI-ROOM": "203"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI405E Room 203 is out of service.",
+            "cursor": "CI-ROOM"
+          }
+        },
+        {
+          "screen": "BI04A",
+          "input": {
+            "CI-ROOM": "101"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI406E Room 101 is occupied.",
+            "cursor": "CI-ROOM"
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-043",
+      "summary": "F10 checks the guest in to room 103.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "4"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI04A",
+          "input": {
+            "CI-RESNO": "0000019"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI409I Check the reservation and room, then press F10 to check in.",
+            "fields": {
+              "CI-ROOM": "103"
+            }
+          }
+        },
+        {
+          "screen": "BI04A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI410I The guest is checked in to room 103.",
+            "fields": {
+              "CI-STATUS": "Checked in"
+            },
+            "changes": [
+              {
+                "file": "ROM",
+                "before": "103STD1SC0000000",
+                "after": "103STD1SC0000019"
+              },
+              {
+                "file": "RSV",
+                "before": "0000019000014STD20270415202704172B000+00089.5000+0000000.000000000020270412001N",
+                "after": "0000019000014STD20270415202704172I103+00089.5000+0000000.000000000020270412001N"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-044",
+      "summary": "Two sessions check two guests in to room 103; the second gets room 105.",
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "2"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI02A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI02A",
+          "input": {
+            "RS-ACTION": "N",
+            "RS-GUESTNO": "000007",
+            "RS-TYPE": "STD",
+            "RS-ARRIVAL": "2027-04-15",
+            "RS-DEPART": "2027-04-16",
+            "RS-GUESTS": "1"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI02A",
+            "message": "BI207I Booking checked. Press F10 to confirm it or F12 to change the entries."
+          }
+        },
+        {
+          "screen": "BI02A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI02A",
+            "message": "BI208I Reservation 0000031 is booked; estimated stay total 100.24.",
+            "changes": [
+              {
+                "file": "CTL",
+                "before": "202704150000031000016 00000000",
+                "after": "202704150000032000016 00000000"
+              },
+              {
+                "file": "RSV",
+                "before": null,
+                "after": "0000031000007STD20270415202704161B000+00089.5000+0000000.000000000020270415001N"
+              }
+            ]
+          }
+        },
+        {
+          "screen": "BI02A",
+          "key": "F3",
+          "expect": {
+            "screen": "BI00A"
+          }
+        },
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "4"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": ""
+          }
+        },
+        {
+          "session": "B",
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "4"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI04A",
+          "input": {
+            "CI-RESNO": "0000019"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI409I Check the reservation and room, then press F10 to check in.",
+            "fields": {
+              "CI-ROOM": "103"
+            }
+          }
+        },
+        {
+          "session": "B",
+          "screen": "BI04A",
+          "input": {
+            "CI-RESNO": "0000031"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI409I Check the reservation and room, then press F10 to check in.",
+            "fields": {
+              "CI-ROOM": "103"
+            }
+          }
+        },
+        {
+          "screen": "BI04A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI410I The guest is checked in to room 103.",
+            "changes": [
+              {
+                "file": "ROM",
+                "before": "103STD1SC0000000",
+                "after": "103STD1SC0000019"
+              },
+              {
+                "file": "RSV",
+                "before": "0000019000014STD20270415202704172B000+00089.5000+0000000.000000000020270412001N",
+                "after": "0000019000014STD20270415202704172I103+00089.5000+0000000.000000000020270412001N"
+              }
+            ]
+          }
+        },
+        {
+          "session": "B",
+          "screen": "BI04A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI406E Room 103 is occupied.",
+            "fields": {
+              "CI-ROOM": "105",
+              "CI-FREE": "105 201"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "AS-045",
+      "summary": "While the night audit runs, check-in is refused.",
+      "given": [
+        {
+          "file": "CTL",
+          "before": "202704150000031000016 00000000",
+          "after": "202704150000031000016R10000000"
+        }
+      ],
+      "steps": [
+        {
+          "screen": "BI00A",
+          "input": {
+            "MENU-SEL": "4"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": ""
+          }
+        },
+        {
+          "screen": "BI04A",
+          "input": {
+            "CI-RESNO": "0000019"
+          },
+          "key": "ENTER",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI409I Check the reservation and room, then press F10 to check in.",
+            "fields": {
+              "CI-ROOM": "103"
+            }
+          }
+        },
+        {
+          "screen": "BI04A",
+          "key": "F10",
+          "expect": {
+            "screen": "BI04A",
+            "message": "BI004E The night audit is running; updates are on hold until it ends."
+          }
+        }
+      ]
+    }
+  ]
+}

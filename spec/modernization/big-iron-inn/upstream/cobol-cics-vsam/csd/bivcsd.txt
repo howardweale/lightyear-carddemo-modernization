@@ -1,0 +1,235 @@
+*---------------------------------------------------------------------
+* BIVCSD: DFHCSDUP INPUT FOR CICS GROUP BIVGRP, BIG IRON INN VARIANT V.
+* Replace {{hlq}} with the site high-level qualifier, run DFHCSDUP,
+* then install the group with CEDA INSTALL GROUP(BIVGRP) after the
+* initial load BIVJB01 and the BLDINDEX step.
+* This part holds the seven files, the four alternate index paths,
+* the shared programs, the audit queues and their transaction; the
+* online functions add their programs, mapsets and transactions.
+* The region needs the DD BIVAUDL for the extrapartition queue BVAL.
+* Before a rerun, remove the old copy with DELETE GROUP(BIVGRP).
+*---------------------------------------------------------------------
+*
+* Base clusters: every file is recoverable. The clusters carry
+* LOG(UNDO) in the catalog, which CICS honors over the RECOVERY
+* attribute; RECOVERY(BACKOUTONLY) states the same intent here.
+* BIVJCLOS and BIVJOPEN switch update access off and on around the
+* updating batch jobs with CEMT SET FILE.
+* Service flags follow the functions: reservations are cancelled,
+* never deleted; folio lines are never changed or deleted; charge
+* codes and the control record have no add or delete function.
+DEFINE FILE(BICTL) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn control record)
+       DSNAME({{hlq}}.BIV.CTL.KSDS)
+       ADD(NO) BROWSE(NO) DELETE(NO) READ(YES) UPDATE(YES)
+       RECORDFORMAT(F) STRINGS(2) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+DEFINE FILE(BIRTY) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn room types)
+       DSNAME({{hlq}}.BIV.RTY.KSDS)
+       ADD(YES) BROWSE(YES) DELETE(YES) READ(YES) UPDATE(YES)
+       RECORDFORMAT(F) STRINGS(4) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+DEFINE FILE(BIROM) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn rooms)
+       DSNAME({{hlq}}.BIV.ROM.KSDS)
+       ADD(YES) BROWSE(YES) DELETE(YES) READ(YES) UPDATE(YES)
+       RECORDFORMAT(F) STRINGS(4) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+DEFINE FILE(BIGST) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn guests)
+       DSNAME({{hlq}}.BIV.GST.KSDS)
+       ADD(YES) BROWSE(YES) DELETE(YES) READ(YES) UPDATE(YES)
+       RECORDFORMAT(F) STRINGS(4) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+DEFINE FILE(BIRSV) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn reservations)
+       DSNAME({{hlq}}.BIV.RSV.KSDS)
+       ADD(YES) BROWSE(YES) DELETE(NO) READ(YES) UPDATE(YES)
+       RECORDFORMAT(F) STRINGS(4) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+DEFINE FILE(BIFOL) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn folio lines)
+       DSNAME({{hlq}}.BIV.FOL.KSDS)
+       ADD(YES) BROWSE(YES) DELETE(NO) READ(YES) UPDATE(NO)
+       RECORDFORMAT(F) STRINGS(4) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+DEFINE FILE(BICHG) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn charge codes)
+       DSNAME({{hlq}}.BIV.CHG.KSDS)
+       ADD(NO) BROWSE(YES) DELETE(NO) READ(YES) UPDATE(NO)
+       RECORDFORMAT(F) STRINGS(2) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+*
+* Alternate index paths: read and browse only. Programs update
+* through the base file, and UPGRADE keeps each index current.
+DEFINE FILE(BIROMP1) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn rooms by type and number)
+       DSNAME({{hlq}}.BIV.ROM.PATH1)
+       ADD(NO) BROWSE(YES) DELETE(NO) READ(YES) UPDATE(NO)
+       RECORDFORMAT(F) STRINGS(4) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+DEFINE FILE(BIRSVP1) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn reservations by guest and arrival)
+       DSNAME({{hlq}}.BIV.RSV.PATH1)
+       ADD(NO) BROWSE(YES) DELETE(NO) READ(YES) UPDATE(NO)
+       RECORDFORMAT(F) STRINGS(4) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+DEFINE FILE(BIRSVP2) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn reservations by arrival)
+       DSNAME({{hlq}}.BIV.RSV.PATH2)
+       ADD(NO) BROWSE(YES) DELETE(NO) READ(YES) UPDATE(NO)
+       RECORDFORMAT(F) STRINGS(4) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+DEFINE FILE(BIRSVP3) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn reservations by type and arrival)
+       DSNAME({{hlq}}.BIV.RSV.PATH3)
+       ADD(NO) BROWSE(YES) DELETE(NO) READ(YES) UPDATE(NO)
+       RECORDFORMAT(F) STRINGS(4) RECOVERY(BACKOUTONLY)
+       OPENTIME(FIRSTREF) STATUS(ENABLED) LSRPOOLNUM(1)
+*
+* Shared programs: routines R01 and R02, error handler, audit writer.
+DEFINE PROGRAM(BIVR01) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn stay pricing routine R01)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE PROGRAM(BIVR02) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn edit services routine R02)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE PROGRAM(BIVE00) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn error handler)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE PROGRAM(BIVS00) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn audit writer)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+*
+* Audit queues: an online update writes BVAU inside its unit of
+* work, and logical recovery drops the record when it rolls back.
+* Trigger level 1 starts transaction BVAU without a terminal.
+DEFINE TDQUEUE(BVAU) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn audit records of committed updates)
+       TYPE(INTRA) ATIFACILITY(NOTERMINAL)
+       RECOVSTATUS(LOGICAL) TRIGGERLEVEL(1) TRANSID(BVAU)
+DEFINE TDQUEUE(BVAL) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn technical audit log)
+       TYPE(EXTRA) TYPEFILE(OUTPUT) DDNAME(BIVAUDL)
+       RECORDFORMAT(FIXED) BLOCKFORMAT(BLOCKED)
+       RECORDSIZE(80) BLOCKSIZE(8000) DISPOSITION(MOD)
+*
+* Audit transaction, started by the trigger of queue BVAU.
+DEFINE TRANSACTION(BVAU) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn audit writer)
+       PROGRAM(BIVS00) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F00 main menu: program BIVO00, mapset BIVM00, transaction BV00.
+* Sessions start with BV00. BIVO00 reads BICTL, checks the base files
+* with INQUIRE FILE, so it is translated with the SP option, and
+* passes control to the program of the selected function.
+DEFINE PROGRAM(BIVO00) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F00 main menu)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIVM00) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F00 screen BI00A)
+DEFINE TRANSACTION(BV00) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F00 main menu)
+       PROGRAM(BIVO00) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F01 room availability: program BIVO01, mapset BIVM01, transaction
+* BV01. BIVO01 browses BIRTY, BIROMP1 and BIRSVP3, calls BIVR01
+* dynamically and passes control to BIVO02 for the type selected.
+DEFINE PROGRAM(BIVO01) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F01 room availability)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIVM01) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F01 screen BI01A)
+DEFINE TRANSACTION(BV01) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F01 room availability)
+       PROGRAM(BIVO01) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F02 reservation: program BIVO02, mapset BIVM02, transaction BV02.
+* BIVO02 calls BIVR01 dynamically, updates BICTL, BIRSV and BIFOL
+* under READ UPDATE and writes its audit records to BVAU.
+DEFINE PROGRAM(BIVO02) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F02 reservation)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIVM02) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F02 screen BI02A)
+DEFINE TRANSACTION(BV02) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F02 reservation)
+       PROGRAM(BIVO02) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F03 reservation list: program BIVO03, mapset BIVM03, transaction
+* BV03. BIVO03 browses the paths BIRSVP1 and BIRSVP2, reads BIGST
+* per line, keeps page edge keys in TS queue BIVQ plus terminal and
+* passes control to BIVO02 for the reservation selected.
+DEFINE PROGRAM(BIVO03) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F03 reservation list)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIVM03) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F03 screen BI03A)
+DEFINE TRANSACTION(BV03) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F03 reservation list)
+       PROGRAM(BIVO03) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F04 check-in: program BIVO04, mapset BIVM04, transaction BV04.
+* BIVO04 browses BIROMP1 for the clean free rooms, updates BIRSV and
+* BIROM under READ UPDATE and writes its audit records to BVAU.
+DEFINE PROGRAM(BIVO04) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F04 check-in)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIVM04) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F04 screen BI04A)
+DEFINE TRANSACTION(BV04) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F04 check-in)
+       PROGRAM(BIVO04) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F05 folio and check-out: program BIVO05, mapset BIVM05, transaction
+* BV05. BIVO05 browses BIFOL with the generic reservation key, calls
+* BIVR01 for the nights still to post, writes BIFOL lines, updates
+* BIRSV and BIROM under READ UPDATE and writes its audit to BVAU.
+DEFINE PROGRAM(BIVO05) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F05 folio and check-out)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIVM05) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F05 screen BI05A)
+DEFINE TRANSACTION(BV05) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F05 folio and check-out)
+       PROGRAM(BIVO05) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F06 guest maintenance: program BIVO06, mapset BIVM06, transaction
+* BV06. BIVO06 reads and updates BIGST, counts the reservations of a
+* guest through path BIRSVP1, takes new guest numbers from BICTL
+* under READ UPDATE and writes its audit records to BVAU.
+DEFINE PROGRAM(BIVO06) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F06 guest maintenance)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIVM06) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F06 screen BI06A)
+DEFINE TRANSACTION(BV06) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F06 guest maintenance)
+       PROGRAM(BIVO06) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F07 rooms and room types: program BIVO07, mapset BIVM07 with the
+* screens BI07A and BI07B, transaction BV07. BIVO07 updates BIROM and
+* BIRTY, counts rooms through path BIROMP1 and reservations through
+* path BIRSVP3, and writes its audit records to BVAU.
+DEFINE PROGRAM(BIVO07) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F07 rooms and room types)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIVM07) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F07 screens BI07A and BI07B)
+DEFINE TRANSACTION(BV07) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F07 rooms and room types)
+       PROGRAM(BIVO07) TWASIZE(0) TASKDATALOC(ANY)
+*
+* F08 housekeeping sweep: program BIVO08, mapset BIVM08, transaction
+* BV08. BIVO08 browses BIROM by room number, one floor at a time,
+* rewrites the rooms of the floor under READ UPDATE, writes its audit
+* records to BVAU and takes a SYNCPOINT after each floor.
+DEFINE PROGRAM(BIVO08) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F08 housekeeping sweep)
+       LANGUAGE(COBOL) DATALOCATION(ANY) EXECKEY(USER)
+DEFINE MAPSET(BIVM08) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F08 screen BI08A)
+DEFINE TRANSACTION(BV08) GROUP(BIVGRP)
+       DESCRIPTION(Big Iron Inn F08 housekeeping sweep)
+       PROGRAM(BIVO08) TWASIZE(0) TASKDATALOC(ANY)

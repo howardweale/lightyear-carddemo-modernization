@@ -1,0 +1,3 @@
+# Preserve frozen Windows and Unix source bytes on hosted Linux.
+Candidate.java -text whitespace=cr-at-eol
+change.py -text whitespace=cr-at-eol

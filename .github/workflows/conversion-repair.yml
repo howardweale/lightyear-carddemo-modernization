@@ -1,0 +1,46 @@
+name: Diagnose and regress the inquiry converter
+on:
+  push:
+    branches: [orca/conversion-repair-01]
+    paths: ['factory/conversion-repair/**', '.github/workflows/conversion-repair.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    if: github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: factory/conversion-reuse
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            factory/conversion-reuse
+            factory/conversion-repair
+      - name: Check base and reconstruct the pinned converter in temporary storage
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "8c8225f7f907db4d154f495c941c37f25b2fb7c2"
+          git diff --quiet HEAD^ HEAD -- .
+          echo 'c97f2061b42f965d7cae127d752f94f436a3d97e004b0d8ae3b2cd52c75089c1  pack.py' | sha256sum -c -
+          echo '933cb38bb6fcf31f69cea3ceac333f9e06af20ddede005117f7f67be4156943d  convert.py' | sha256sum -c -
+          cp convert.py "$RUNNER_TEMP/convert.py"
+          (cd "$RUNNER_TEMP" && patch --batch --forward --fuzz=0 --output=repaired.py convert.py) < ../conversion-repair/repair.patch
+          test "$(sha256sum "$RUNNER_TEMP/repaired.py" | cut -d' ' -f1)" = "$(cat ../conversion-repair/repaired.sha256)"
+      - name: Fetch the original two public packs and isolated environments
+        run: |
+          set -euo pipefail
+          python3 -I -B pack.py development "$RUNNER_TEMP/development"
+          python3 -I -B pack.py transfer "$RUNNER_TEMP/transfer"
+          docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
+          docker pull --quiet python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+      - name: Probe the original OPEN crash and independently check both regenerated inquiries
+        run: python3 -I -B ../conversion-repair/regress.py

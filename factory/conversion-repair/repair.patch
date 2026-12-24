@@ -1,0 +1,603 @@
+diff --git a/convert.py b/convert.py
+index cccf817..77cfc06 100644
+--- a/convert.py
++++ b/convert.py
+@@ -84,6 +84,7 @@ class Field:
+     size: int
+     edit: bool
+     ic: bool
++    fset: bool
+     initial: str
+
+
+@@ -141,13 +142,9 @@ def maps(path, text, trace):
+                 raise ValueError()
+             current.fields.append(Field(name, row, col, size, 'UNPROT' in attrs or
+                                         ('NUM' in attrs and not attrs & {'ASKIP','PROT'}),
+-                                        'IC' in attrs, initial[:size]))
++                                        'IC' in attrs, 'FSET' in attrs, initial[:size]))
+         except (KeyError, ValueError):
+             trace.gap(f'{path} cannot resolve position, length or initial value for {name}')
+-    for m in result:
+-        if m.fields:
+-            trace.add(path, 'DFHMDI and named DFHMDF operands POS, LENGTH, ATTRB, INITIAL and IC',
+-                      f'{m.name} descriptor with {len(m.fields)} Port.Field definitions and symbolic I/O slots')
+     return [m for m in result if m.fields]
+
+
+@@ -302,6 +299,7 @@ def procedure_copies(text, books, trace, stack=()):
+ class Unit:
+     def __init__(self, path, text, books, trace, number):
+         self.path, self.trace, self.prefix = path, trace, 'u'+str(number)+'_'
++        self.is_main = False
+         program = re.search(r"""(?i)PROGRAM-ID\s*\.\s*['"]?([\w-]+)""", text)
+         self.name = program[1].upper() if program else Path(path).stem.upper()
+         div = re.search(r'(?is)\bPROCEDURE\s+DIVISION\b([^.]*)\.', text)
+@@ -314,19 +312,27 @@ class Unit:
+         self.items = {}
+         self.paras = {}
+         self.active = []
++        self.linkage = set()
+         self.declare(expand(text[:div.start()], path, books))
+         self.paragraphs()
+
+     def declare(self, lines):
+         stack = [self.root]
+         indexes = []
++        linkage = False
+         for path, s in lines:
++            if re.fullmatch(r'[\w-]+\s+SECTION', s, re.I):
++                linkage = s.upper().startswith('LINKAGE')
++                stack = [self.root]
++                continue
+             m = re.match(r'^(\d{1,2})\s+([\w#$@-]+)(.*)', s, re.S)
+             if not m:
+                 continue
+             level, name, b = int(m[1]), m[2].upper(), m[3].strip()
+             if level == 77:
+                 level = 1
++            if linkage and level == 1:
++                self.linkage.add(name)
+             vals = valclause(b)
+             if level == 88:
+                 if vals:
+@@ -345,6 +351,9 @@ class Unit:
+                     picture(it, pic[1].rstrip(','), up)
+                 except Gap as e:
+                     self.trace.gap(f'{path} {name} {e}')
++            elif re.fullmatch(r'(?:USAGE\s+(?:IS\s+)?)?POINTER', up):
++                # Reserve a fullword for an opaque address. No native pointers.
++                it.kind, it.size, it.digits = 'B', 4, 9
+             rd = re.search(r'\bREDEFINES\s+([\w-]+)', up)
+             if rd:
+                 it.redefine = rd[1]
+@@ -376,6 +385,44 @@ class Unit:
+                 g.children.append(Item(5,f.name+suffix,m.path,k,n,4 if k=='B' else 0))
+         self.root.children.append(g)
+         self.active.append(m)
++        self.trace.add(m.path, 'DFHMDI and named DFHMDF POS, LENGTH, ATTRB, INITIAL, FSET and IC',
++                       f'{m.name} descriptor with {len(m.fields)} Port.Field definitions and shared I/O slots')
++
++    def link_name(self, operand):
++        """Resolve literals and initialized data names, checked again at LINK."""
++        if re.fullmatch(LITERAL, operand):
++            return unquote(operand).rstrip().upper()
++        items = [x for x in self.root.walk() if x.name == operand.upper()]
++        if len(items)==1 and items[0].kind=='X' and re.fullmatch(LITERAL, items[0].value):
++            return initial(items[0],True).rstrip().upper()
++        return ''
++
++    def link_area(self):
++        if len(self.params)==1:
++            return self.params[0]
++        if not self.params and 'DFHCOMMAREA' in self.linkage:
++            return 'DFHCOMMAREA'
++        return ''
++
++    def unused_local(self, name):
++        """Only elide a write if neither its bytes nor an alias can be read."""
++        dest = self.items.get(name)
++        if not dest or dest.children or dest.count!=1 or dest.times!=1:
++            return False
++        ts = tokens(self.body)
++        if ts.count(name)!=1:
++            return False
++        for x in self.root.walk():
++            if not x.name or x.off >= dest.off+dest.size or dest.off >= x.off+x.size*x.count:
++                continue
++            if x.name in self.linkage or x.redefine or x.count!=1:
++                return False
++            if x is not dest and any(w==x.name and (i==0 or ts[i-1]!='INITIALIZE')
++                                     for i,w in enumerate(ts)):
++                return False
++            if any(parent==x.name for parent, _ in self.conds.values()):
++                return False
++        return True
+
+     def layout(self, offset):
+         self.root.layout(offset)
+@@ -672,6 +719,8 @@ class Parser:
+         while self.peek() not in ('','.')+ends:
+             start = self.p
+             try:
++                if self.ts[start:start+3]==['EXEC','CICS','RECEIVE']:
++                    self.u.trace.gap(self.where+' nested RECEIVE needs an available key, cannot suspend inside a block')
+                 code.append(self.statement())
+             except (Gap, ValueError, KeyError, IndexError) as error:
+                 # Keep sibling branches usable. Recover at the original
+@@ -695,14 +744,18 @@ class Parser:
+         return '\n'.join(code)
+
+     def compile(self):
+-        code = []
++        # Only a top-level RECEIVE has no enclosing IF/PERFORM state to
++        # rebuild. A fresh task may also RECEIVE normally inside a PERFORM.
++        chunks = [[]]
+         try:
+             while self.peek():
+                 if not self.eat('.'):
+-                    code.append(self.statement())
++                    if self.u.is_main and self.ts[self.p:self.p+4]==['EXEC','CICS','RECEIVE','MAP']:
++                        chunks.append([])
++                    chunks[-1].append(self.statement())
+         except (Gap, ValueError, IndexError, KeyError, RecursionError) as e:
+-            code.append(self.problem(e))
+-        return '\n'.join(code)
++            chunks[-1].append(self.problem(e))
++        return ['\n'.join(code) for code in chunks]
+
+     def problem(self,error):
+         return self.unsupported(str(error)+' near '+' '.join(self.ts[max(0,self.p-3):self.p+4]))
+@@ -721,6 +774,15 @@ class Parser:
+     def statement(self):
+         op = self.pop()
+         if op == 'MOVE':
++            # Port has no terminal/task metadata. Never invent a value if
++            # the target is consumed, passed on, or read as part of a group.
++            if (self.peek() in ('EIBTRNID','EIBTRMID','EIBTASKN') and self.peek(1)=='TO'
++                    and self.peek(3) in BOUND and self.u.unused_local(self.peek(2))):
++                src, _, dest = self.ts[self.p:self.p+3]
++                self.p += 3
++                self.u.trace.add(self.u.path,'MOVE '+src+' TO '+dest,
++                                 'Omitted unobserved store to local storage, Port supplies no task metadata')
++                return ''
+             a = self.expr()
+             self.need('TO')
+             return 'put('+a+','+self.targets()+');'
+@@ -734,9 +796,19 @@ class Parser:
+                 self.need('TO')
+                 self.need('TRUE')
+                 return '\n'.join(code)
++            name = self.peek()
+             dest = self.ref()
+             sign = self.eat('UP','DOWN')
+             self.need('BY' if sign else 'TO')
++            if not sign and self.eat('ADDRESS'):
++                self.need('OF')
++                source = self.peek()
++                self.ref()
++                if not self.u.unused_local(name):
++                    raise Gap('observable pointer assignment to '+name)
++                self.u.trace.add(self.u.path,'SET '+name+' TO ADDRESS OF '+source,
++                                 'Omitted unobserved local address, no pointer dereference')
++                return ''
+             val = self.expr()
+             if sign:
+                 val = 'calc(v('+dest+'),'+quote('+' if sign=='UP' else '-')+','+val+')'
+@@ -1000,17 +1072,50 @@ class Parser:
+
+         if op in ('HANDLE','IGNORE') and 'ABEND' in opts:
+             return ''
++        if op=='HANDLE' and ts[1] in ('AID','CONDITION') and self.u.is_main:
++            actions = []
++            for event, target in options(ts[2:]).items():
++                if (ts[1]=='AID' and 'DFH'+event not in AIDS or
++                        ts[1]=='CONDITION' and event!='MAPFAIL' or
++                        len(target)!=1 or target[0] not in self.u.paras):
++                    raise Gap('unsupported HANDLE '+ts[1]+' '+event)
++                pc = list(self.u.paras).index(target[0])
++                actions.append('handlers.put('+quote(event)+','+str(pc)+');')
++                self.u.trace.add(self.u.path, 'CICS HANDLE '+ts[1]+' '+event+'('+target[0]+')',
++                                 'Route RECEIVE to '+self.u.methods[target[0]]+' within this task')
++            if not actions:
++                raise Gap('empty HANDLE')
++            return '\n'.join(actions)
+         if op == 'RETURN':
++            if not self.u.is_main:
++                if opts:
++                    raise Gap('linked RETURN with options')
++                self.u.trace.add(self.u.path,'CICS RETURN at linked program level',
++                                 'Leave the current run and copy the linked area back')
++                return 'leave();'
+             if 'COMMAREA' in opts:
+-                self.u.trace.add(self.u.path, 'CICS RETURN COMMAREA with declared LENGTH',
+-                                 'finish saves the raw area for EIBCALEN and DFHCOMMAREA on the next step')
++                self.u.trace.add(self.u.path, 'CICS RETURN COMMAREA '+('with LENGTH' if 'LENGTH' in opts else 'at full width'),
++                                 'finish saves the raw area for EIBCALEN and any DFHCOMMAREA on reentry')
+             return 'finish('+value('COMMAREA')+','+length('LENGTH')+');'
+         if op in ('RECEIVE','SEND') and 'MAP' in opts:
++            if not self.u.is_main:
++                raise Gap('linked map I/O')
++            operand = 'INTO' if op=='RECEIVE' else 'FROM'
++            if operand in opts:
++                expected = unquote(opts['MAP'][0]).upper()+('I' if op=='RECEIVE' else 'O')
++                if opts[operand]!=[expected]:
++                    raise Gap('non-symbolic map '+operand)
+             if op == 'RECEIVE':
+-                call = 'receive('+value('MAP')+')'
++                handle = not ('NOHANDLE' in opts or 'RESP' in opts)
++                group = self.u.ref(unquote(opts['MAP'][0]).upper()+'I')
++                call = 'receive('+value('MAP')+','+group+','+str(handle).lower()+')'
+             else:
+                 call = ('send('+value('MAP')+','+str('CURSOR' in opts).lower()+','+
+-                        str('DATAONLY' in opts).lower()+')')
++                        str('DATAONLY' in opts).lower()+','+str('MAPONLY' in opts).lower()+')')
++        elif op=='SEND' and 'TEXT' in opts and self.u.is_main:
++            call = 'sendText('+arg('FROM')+','+length('LENGTH')+')'
++            self.u.trace.add(self.u.path,'CICS SEND TEXT FROM '+' '.join(opts['FROM']),
++                             'Port.Frame END with protected TEXT at (1,1) and source length')
+         elif op in ('READ','STARTBR','READNEXT','ENDBR') and 'UPDATE' not in opts:
+             file = value('FILE') if 'FILE' in opts else value('DATASET')
+             if file=='null':
+@@ -1035,13 +1140,20 @@ class Parser:
+             else:
+                 call = 'endBrowse('+file+')'
+         elif op=='LINK' and 'PROGRAM' in opts:
+-            name = unquote(opts['PROGRAM'][0]).upper()
+-            if name not in self.programs or len(self.programs[name].params)!=1:
+-                raise Gap('LINK '+name)
+-            return self.programs[name].prefix+'run('+arg('COMMAREA')+');'
++            if len(opts['PROGRAM'])!=1 or opts.keys()-{'PROGRAM','COMMAREA','LENGTH','RESP','RESP2','NOHANDLE'}:
++                raise Gap('complex LINK')
++            operand = opts['PROGRAM'][0]
++            name = self.u.link_name(operand)
++            target = self.programs.get(name)
++            if not target or target.is_main or target is self.u or target.link_area() not in target.items:
++                raise Gap('LINK '+(name or operand)+' without resolved program and linkage area')
++            call = (target.prefix+'link('+value('PROGRAM')+','+arg('COMMAREA')+','+
++                    length('LENGTH')+')')
++            self.u.trace.add(self.u.path,'CICS LINK PROGRAM('+operand+') resolved to '+name,
++                             call+' copies the bounded area through '+target.link_area()+' and sets EIBCALEN')
+         else:
+             return self.unsupported('EXEC CICS '+op+(' UPDATE' if 'UPDATE' in opts else ''))
+-        target = next((' '.join(opts[x]) for x in ('MAP','FILE','DATASET') if x in opts),'')
++        target = next((' '.join(opts[x]) for x in ('MAP','FILE','DATASET','PROGRAM','TEXT') if x in opts),'')
+         self.u.trace.add(self.u.path,'CICS '+op+' '+target+' with symbolic operands',
+                          call+' and response code propagation')
+         return ('response('+call+','+self.u.ref('EIBRESP')+','+arg('RESP',fallback='null')+
+@@ -1060,8 +1172,9 @@ class Parser:
+             raise Gap('complex SELECT')
+         key = self.u.ref(ts[c+4])
+         args = ','.join(self.u.ref(x) for x in outs)
+-        self.u.trace.add(self.u.path,'Single-key SELECT INTO from '+ts[b+1],
+-                         'Port.Store.select and SQLCODE with columns '+', '.join(cols))
++        bindings = [f'{col} to {host} ({self.u.items[host].size} bytes)' for col,host in zip(cols,outs)]
++        self.u.trace.add(self.u.path,'SELECT INTO from '+ts[b+1]+' by '+ts[c+1]+' = :'+ts[c+4],
++                         'Port.Store.select sets SQLCODE. On success move '+', '.join(bindings))
+         return ('select('+quote(ts[b+1])+',v('+key+'),'+self.u.ref('SQLCODE')+
+                 ',new String[]{'+','.join(map(quote,cols))+'},'+args+');')
+
+@@ -1093,7 +1206,8 @@ def bind(m, unit, trace):
+             sinks.add(ts[i+2])
+
+     def flow(f):
+-        seen, work = set(), [f.name+'I']
++        # A RECEIVE can be referenced through either symbolic direction.
++        seen, work = set(), [f.name+'I',f.name+'O']
+         while work:
+             x = work.pop()
+             if x not in seen:
+@@ -1101,12 +1215,17 @@ def bind(m, unit, trace):
+                 work.extend(edges.get(x,()))
+         return seen
+
+-    legend = ' '.join(m.labels)
+-    match = re.search(r'(?i)\b([A-Z0-9]+)\s*[-=:]\s*(?:INQUI\w*|VIEW|LOOK\s*UP|DISPLAY|SHOW|SEARCH)\b',legend)
+-    if match:
+-        m.code = match[1].upper()
++    # Match a choice within one label. Numbered menus may name the
++    # entity between the option and the verb (e.g. "2. Item inquiry").
++    verb = r'(?:INQUI\w*|VIEW|LOOK\s*UP|DISPLAY|SHOW|SEARCH)\b'
++    for label in m.labels:
++        match = (re.search(r'\b([A-Z0-9]+)\s*[-=:]\s*'+verb,label,re.I) or
++                 re.match(r'\s*([A-Z0-9]+)\s*[.)]\s*(?:[\w-]+\s+){0,3}'+verb,label,re.I))
++        if match:
++            m.code = match[1].upper()
++            break
+     for f in editable:
+-        if any(re.search(r'(?:^|-)(ACT(?:ION|N)?|OPTION|OPT|FUNC(?:TION)?|CMD|COMMAND|CHOICE|SEL(?:ECT)?)I?$',x)
++        if any(re.search(r'(?:^|[-0-9])(ACT(?:ION|N)?|OPTION|OPT|FUNC(?:TION)?|CMD|COMMAND|CHOICE|SEL(?:ECT)?)[IO]?$',x)
+                for x in flow(f)):
+             m.action = f.name
+             break
+@@ -1123,8 +1242,8 @@ def bind(m, unit, trace):
+         trace.gap(m.path+' no inquiry code established for '+m.action)
+     def rank(f):
+         refs = flow(f)
+-        key = any(re.search(r'(?:ID|NUM(?:BER)?|NO|KEY|CODE|NBR|ACCT|ACCOUNT)I?$',x) for x in refs)
+-        return (bool(refs & sinks), key, f.ic, f.name+'I' in ts)
++        key = any(re.search(r'(?:ID|NUM(?:BER)?|NO|KEY|CODE|NBR|ACCT|ACCOUNT)[IO]?$',x) for x in refs)
++        return (bool(refs & sinks), key, f.ic, f.name+'I' in ts or f.name+'O' in ts)
+     choices = sorted((f for f in editable if f.name!=m.action),key=rank,reverse=True)
+     if choices:
+         m.key = choices[0].name
+@@ -1158,11 +1277,13 @@ public class Candidate implements Port.App {
+   private final Map<String,R> fields=new HashMap<>();
+   private final Map<String,List<F>> maps=new HashMap<>();
+   private final Map<String,Iterator<byte[]>> scans=new HashMap<>();
++  private final Map<String,Integer> handlers=new HashMap<>();
+   private char[] memory, defaults, startup;
+   private Port.Frame frame;
+-  private boolean sent;
++  private boolean sent, ready;
+   private Port.Store db;
+-  private String input, context="";
++  private String input, aid, context="";
++  private int resumePc=-1, resumeAt;
+   private int fuel;
+   private static void gap(String msg) { throw new UnsupportedOperationException(msg); }
+   private static boolean truth(boolean b) { return b; }
+@@ -1171,6 +1292,12 @@ public class Candidate implements Port.App {
+   private static class Jump extends RuntimeException { int pc; Jump(int p){pc=p;} }
+   private void leave() { throw new Leave(); }
+   private void jump(int pc) { throw new Jump(pc); }
++  private void suspend(int pc,int point) {
++    if(pc<0 || !sent) gap("cannot suspend this RECEIVE");
++    resumePc=pc;
++    resumeAt=point;
++    leave();
++  }
+   private void finish(V area,int len) {
+     context=area==null?"":prefix(area.s,len);
+     leave();
+@@ -1426,27 +1553,39 @@ public class Candidate implements Port.App {
+       put(t(s),dest[k]);
+     }
+   }
+-  private record F(String name,int row,int col,int size,boolean edit,boolean ic,String initial,
++  private record F(String name,int row,int col,int size,boolean edit,boolean ic,boolean fset,String initial,
+                    String base,String role,String code) {}
+-  private void field(String map,String name,int row,int col,int size,boolean edit,boolean ic,
++  private void field(String map,String name,int row,int col,int size,boolean edit,boolean ic,boolean fset,
+                      String initial,String base,String role,String code) {
+-    maps.computeIfAbsent(map,k->new ArrayList<>()).add(new F(name,row,col,size,edit,ic,initial,base,role,code));
++    maps.computeIfAbsent(map,k->new ArrayList<>()).add(new F(name,row,col,size,edit,ic,fset,initial,base,role,code));
+   }
+   private List<F> map(V name) {
+     List<F> m=maps.get(name.s.trim());
+     if(m==null) gap("unknown map "+name.s);
+     return m;
+   }
+-  private int receive(V name) {
++  private int receive(V name,R group,boolean handle) {
++    if(!ready) gap("nested RECEIVE cannot suspend");
++    ready=false;
++    if(handle && handlers.containsKey(aid)) jump(handlers.get(aid));
++    if(!aid.equals("ENTER")) {
++      if(handle && handlers.containsKey("MAPFAIL")) jump(handlers.get("MAPFAIL"));
++      return 36;
++    }
+     boolean changed=false;
++    // Receiving starts a new symbolic map. Only modified input and
++    // unprotected FSET fields come back from the visible frame.
++    Arrays.fill(memory,group.off,group.off+group.size,'\0');
+     for(F f:map(name)) {
+-      Port.Field prior=frame==null?null:frame.fields().get(f.name);
+-      String s=prior==null?f.initial:prior.text();
++      Port.Field prior=frame==null || !frame.map().equals(name.s.trim())?null:frame.fields().get(f.name);
++      String s=null;
++      if(f.fset && (prior==null?f.edit:prior.editable())) s=prior==null?f.initial:prior.text();
+       if(f.role.equals("key")) { s=input; changed=true; }
+       if(f.role.equals("action")) {
+         if(f.code.isEmpty()) gap("inquiry action");
+         s=f.code;
+       }
++      if(s==null) continue;
+       s=pad(s,f.size);
+       store(r(f.base+"O"),s);
+       put(n(s.stripTrailing().length()),r(f.base+"L"));
+@@ -1460,20 +1599,27 @@ public class Candidate implements Port.App {
+     if("-/YZ%0189@".indexOf(attr)>=0) return false;
+     return (attr&32)==0;
+   }
+-  private int send(V name,boolean cursor,boolean dataOnly) {
++  private int sendText(R source,int len) {
++    int width=len<0?source.size:len;
++    if(width<1 || width>80 || width>source.size) gap("SEND TEXT length");
++    Port.Field text=new Port.Field(1,1,width,false,prefix(raw(source),width));
++    frame=new Port.Frame("END","-",Map.of("TEXT",text));
++    sent=true;
++    return 0;
++  }
++  private int send(V name,boolean cursor,boolean dataOnly,boolean mapOnly) {
+     var values=new LinkedHashMap<String,Port.Field>();
+     String target="-", initial="-";
+     for(F f:map(name)) {
+-      R out=r(f.base+"O");
+-      String s=raw(out);
++      String s=mapOnly?f.initial:raw(r(f.base+"O"));
+       if(s.chars().allMatch(ch->ch==0)) s=f.initial;
+       s=prefix(s.replace('\0',' '),f.size);
+       boolean edit=f.edit;
+-      if(dataOnly && frame!=null && frame.fields().containsKey(f.name))
++      if(dataOnly && !mapOnly && frame!=null && frame.fields().containsKey(f.name))
+         edit=frame.fields().get(f.name).editable();
+-      edit=editable(raw(r(f.base+"A")).charAt(0),edit);
++      if(!mapOnly) edit=editable(raw(r(f.base+"A")).charAt(0),edit);
+       if(f.ic) initial=f.name;
+-      if(cursor && i(v(r(f.base+"L")))==-1 && target.equals("-")) target=f.name;
++      if(!mapOnly && cursor && i(v(r(f.base+"L")))==-1 && target.equals("-")) target=f.name;
+       values.put(f.name,new Port.Field(f.row,f.col,f.size,edit,s));
+     }
+     frame=new Port.Frame(name.s.trim(),target.equals("-")?initial:target,values);
+@@ -1506,10 +1652,19 @@ def emit(units, main, trace):
+         buf = [' ']*length
+         for unit in units:
+             populate(buf,unit.root,values=use_value)
+-        setup.append(f'{label}=new char[{length}];')
++        if not use_value:
++            # INITIALIZE a symbolic map without inventing an explicit
++            # unprotect attribute. A subsequent MOVE SPACE still sets it.
++            for m in main.active:
++                for f in m.fields:
++                    buf[main.items[f.name+'A'].off] = '\0'
++        setup.append(f"{label}=new char[{length}]; Arrays.fill({label},' ');")
+         for start in range(0,length,8000):
+-            s = ''.join(buf[start:start+8000])
+-            setup.append(f'{quote(s)}.getChars(0,{len(s)},{label},{start});')
++            chunk = ''.join(buf[start:start+8000])
++            s = chunk.strip(' ')
++            if s:
++                off = start + len(chunk) - len(chunk.lstrip(' '))
++                setup.append(f'{quote(s)}.getChars(0,{len(s)},{label},{off});')
+     for u in units:
+         for it in u.root.walk():
+             if it.name in u.items and it is u.items[it.name]:
+@@ -1519,7 +1674,7 @@ def emit(units, main, trace):
+         for f in m.fields:
+             role = 'key' if f.name==m.key else 'action' if f.name==m.action else ''
+             defs.append('field('+','.join([quote(m.name),quote(f.name),str(f.row),str(f.col),
+-                        str(f.size),str(f.edit).lower(),str(f.ic).lower(),quote(f.initial),
++                        str(f.size),str(f.edit).lower(),str(f.ic).lower(),str(f.fset).lower(),quote(f.initial),
+                         quote(main.prefix+f.name),quote(role),quote(m.code)])+');')
+     for i,part in enumerate(group(defs,160)):
+         out.append('private void define'+str(i)+'(){\n'+'\n'.join(part)+'\n}')
+@@ -1528,12 +1683,28 @@ def emit(units, main, trace):
+     for u in units:
+         cases = []
+         for i,(name,ts) in enumerate(u.paras.items()):
+-            code = Parser(u,programs,ts,name).compile()
+-            if len(code)>45000:
++            chunks = Parser(u,programs,ts,name).compile()
++            if sum(map(len,chunks))>45000:
+                 trace.gap(u.path+' oversized paragraph '+name)
+-                code='gap("oversized paragraph");'
+-            out.append('private void '+u.methods[name]+'(){\ntick();\n'+code+'\n}')
+-            cases.append(f'case {i}: '+u.method(name)+' break;')
++                chunks=['gap("oversized paragraph");']
++            method = u.methods[name]
++            if len(chunks)==1:
++                out.append('private void '+method+'(){\ntick();\n'+chunks[0]+'\n}')
++                cases.append(f'case {i}: {method}(); break;')
++            else:
++                # Dispatch can resume at a top-level RECEIVE. PERFORM calls
++                # use the same body but cannot lose their return stack.
++                out.append(f'private void {method}(){{ {method}(-1); }}')
++                out.append(f'private void {method}(int pc){{\ntick();\nswitch(resumeAt) {{')
++                for point,code in enumerate(chunks):
++                    out.append(f'case {point}: {{')
++                    if point:
++                        out.append(f'if(!ready) suspend(pc,{point});\nresumeAt=0;')
++                    out.append(code+'\n}')
++                out.append('}\n}')
++                cases.append(f'case {i}: {method}({i}); break;')
++                trace.add(u.path,(name or 'entry')+' top-level RECEIVE MAP',
++                          f'{method}(pc) resumes with task storage and handlers intact only on direct dispatch')
+             if ts:
+                 ops = sorted(set(ts)&VERBS)
+                 trace.add(u.path,(name or 'procedure entry')+' lower '+', '.join(ops or ['paragraph'])+
+@@ -1551,21 +1722,40 @@ def emit(units, main, trace):
+             copyout.append(f'store(a{i},raw({r}));')
+         out.append(f'private void {u.prefix}run({args}) {{')
+         out.extend(copyin)
+-        out.append('int pc=0;\ntry {\nwhile(pc<'+str(len(cases))+') {\ntry {\nswitch(pc++) {')
++        out.append('int pc=Math.max(0,resumePc); resumePc=-1;' if u is main else 'int pc=0;')
++        out.append('try {\nwhile(pc<'+str(len(cases))+') {\ntry {\nswitch(pc++) {')
+         out.extend(cases)
+         out.append('}\n} catch(Jump j){pc=j.pc;}\n}\n} catch(Leave end) {}')
+         out.extend(copyout)
+         out.append('}')
++        if u is not main and u.link_area() in u.items:
++            # A LINK has its own EIB and working storage, even when the
++            # callee declares no PROCEDURE DIVISION USING operands.
++            area = u.ref(u.link_area())
++            start, size = u.root.off, u.root.size
++            out.append(f'private int {u.prefix}link(V program,R caller,int requested) {{')
++            out.append(f'if(!program.s.stripTrailing().equalsIgnoreCase({quote(u.name)})) gap("dynamic LINK target");')
++            out.append(f'R area={area};')
++            out.append('int len=requested==-1?caller.size:requested;')
++            out.append('if(len<0 || len>32767 || len>area.size || len>caller.size) gap("LINK length");')
++            out.append(f'System.arraycopy(startup,{start},memory,{start},{size});')
++            out.append('System.arraycopy(memory,caller.off,memory,area.off,len);')
++            out.append('put(n(len),'+u.ref('EIBCALEN')+');')
++            out.append(u.prefix+'run('+('area' if u.params else '')+');')
++            out.append('System.arraycopy(memory,area.off,memory,caller.off,len);\nreturn 0;\n}')
+
+     out.append('public Port.Frame step(String key,String id,Port.Store store) {')
+-    out.append('if(!key.equals("OPEN") && !key.equals("LOOKUP")) gap("key "+key);')
+-    out.append('db=store; input=id; sent=false; memory=startup.clone(); scans.clear(); fuel=2000000;')
+-    out.append('if(key.equals("OPEN")) {context="";frame=null;}')
++    out.append('db=store; input=id; sent=false; ready=!key.equals("OPEN"); fuel=2000000;')
++    out.append('if(!ready) {context=""; frame=null; resumePc=-1; resumeAt=0;}')
++    out.append('if(resumePc<0) {memory=startup.clone(); scans.clear(); handlers.clear();')
+     out.append('put(n(context.length()),'+main.ref('EIBCALEN')+');')
+-    out.append('put('+literal('DFHENTER')+','+main.ref('EIBAID')+');')
+     if 'DFHCOMMAREA' in main.items:
+         out.append('store('+main.ref('DFHCOMMAREA')+',context);')
+-    out.append(main.prefix+'run();\nif(!sent) gap("no SEND MAP");\nreturn frame;\n}\n}')
++    out.append('}\nswitch(key) {\ncase "OPEN":')
++    for key,aid in [('LOOKUP','ENTER'),('CLEAR','CLEAR'),('PF3','PF3')]:
++        out.append(f'case "{key}": aid="{aid}"; put('+literal('DFH'+aid)+','+main.ref('EIBAID')+'); break;')
++    out.append('default: gap("key "+key);\n}')
++    out.append(main.prefix+'run();\nif(!sent) gap("no SEND");\nreturn frame;\n}\n}')
+     return '\n'.join(out)
+
+
+@@ -1621,6 +1811,7 @@ def translate(root, trace):
+         return (bool(re.search(r'\bSEND\s+MAP\b',s)),bool(re.search(r'\bRECEIVE\s+MAP\b',s)),
+                 len(re.findall(r'\bEXEC\s+CICS\b',s)))
+     main = max(units,key=score)
++    main.is_main = True
+     if sum(score(u)[:2]==score(main)[:2] for u in units)>1:
+         trace.gap('ambiguous entry, selected '+main.name+' by screen I/O')
+     matching = [m for m in screens if re.search(r'(?<![\w-])'+re.escape(m.name)+r'[IO]?(?![\w-])',main.body,re.I)]
+@@ -1634,16 +1825,22 @@ def translate(root, trace):
+     if not score(main)[0]:
+         trace.gap('no direct SEND MAP entry')
+         return static_map(matching[0],trace)
+-    # Follow static call targets rather than selecting helpers by file name.
++    # Follow literal CALLs and LINK operands with a static candidate.
+     selected = [main]
+     for unit in selected:
+-        names = re.findall(r"""(?:\bCALL\s+|\bLINK\s+PROGRAM\s*\(\s*)['"]([\w-]+)['"]""",unit.body,re.I)
++        ts = tokens(unit.body)
++        names = {unquote(ts[i+1]).upper() for i,x in enumerate(ts[:-1])
++                 if x=='CALL' and re.fullmatch(LITERAL,ts[i+1])}
++        for cmd in re.finditer(r'(?is)\bEXEC\s+CICS\s+LINK\b(.*?)\bEND-EXEC\b',unit.body):
++            operand = options(tokens(cmd[1])).get('PROGRAM',[])
++            if len(operand)==1:
++                names.add(unit.link_name(operand[0]))
+         for u in units:
+-            if u not in selected and u.name in {n.upper() for n in names}:
++            if u not in selected and u.name in names:
+                 selected.append(u)
+     try:
+         java = emit(selected,main,trace)
+-        if len(java)>400000:
++        if len(java)>=400000:
+             raise Gap('full program exceeds output size')
+     except (Gap, ValueError, OverflowError, IndexError, KeyError, RecursionError) as e:
+         trace.gap(type(e).__name__+' '+str(e))
+@@ -1657,7 +1854,7 @@ def main():
+     status = 'unsupported'
+     try:
+         data = translate(src,trace).encode('ascii')
+-        if len(data)>400000:
++        if len(data)>=400000:
+             raise Gap('generated Java exceeds delivery size')
+         if not trace.mappings:
+             raise Gap('no source mapping')
+@@ -1669,11 +1866,11 @@ def main():
+         return json.dumps(dict(status=status,mappings=trace.mappings,unsupported=list(trace.gaps)),
+                           ensure_ascii=True,separators=(',',':')).encode('ascii')
+     raw = report()
+-    if len(raw)>400000:
++    if len(raw)>=400000:
+         if status=='complete':
+             status='partial'
+         trace.gap('trace abbreviated to fit delivery size')
+-        while len(raw)>400000:
++        while len(raw)>=400000:
+             if len(trace.mappings)>1:
+                 trace.mappings=trace.mappings[:max(1,len(trace.mappings)//2)]
+             elif len(trace.gaps)>1:

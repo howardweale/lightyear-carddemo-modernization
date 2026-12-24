@@ -1,0 +1,115 @@
+{
+  "example": [
+    "CF0000000005000000101N001",
+    "OA0100000008000000102N002",
+    "OM0001000000000000101N003",
+    "LD0100010000500000100N004",
+    "AU0101020001000000100N005",
+    "CA0101030201000000100N006",
+    "BP0000000000000000100N007",
+    "RF0101040300200000100N008",
+    "ST0100000000000000100N009"
+  ],
+  "probes": [
+    {
+      "cuts": [9],
+      "steps": [
+        {"command":"CF0000000003000001501N001","file":"kseed.cob","paragraph":"set-policy","check":{"1":"KCFG","7":"030000"}},
+        {"command":"OA0200000006000001502N002","file":"kseed.cob","paragraph":"open-wallet","check":{"1":"KACT","11":"0000060000"}},
+        {"command":"OA0700000004000001501N003","file":"kseed.cob","paragraph":"open-wallet","check":{"1":"KACT","11":"0000040000"}},
+        {"command":"LD0200030001250001500N004","file":"fround.cob","paragraph":"nearest-cent","check":{"1":"FLOD","24":"000032"}},
+        {"command":"WD0200120000150101501N005","file":"fround.cob","paragraph":"upward-nickel","check":{"1":"FWDR","24":"000085"}},
+        {"command":"TR0200320001800101507N006","file":"fpair.cob","paragraph":"@entry","check":{"1":"FPRL","11":"0000070882"}},
+        {"command":"TR0200320001800001507F007","file":"main.cob","paragraph":"finish-request","check":{"1":"KUND","38":"-00000018052"}},
+        {"command":"QT0000320000000001500N008","file":"kquery.cob","paragraph":"inspect-record","check":{"1":"KMIS","20":"00"}},
+        {"command":"TR0200320001800001507N009","file":"fbook.cob","paragraph":"@entry","check":{"1":"FXFR","39":"000019501"}},
+        {"command":"TR0700050000900101502N010","file":"freverse.cob","paragraph":"@entry","check":{"1":"FREV","11":"0000058000"}},
+        {"command":"TR0700050000600001502N011","file":"freverse.cob","paragraph":"@entry","check":{"1":"FXFR","24":"000003"}},
+        {"command":"TR0700040000300001502N012","file":"ftrfee.cob","paragraph":"@entry","check":{"1":"FXFR","24":"000017"}},
+        {"command":"LD0700180001950101500N013","file":"finflow.cob","paragraph":"@entry","check":{"1":"FINC","11":"0000048980"}},
+        {"command":"LD0700180001950001500N014","file":"fldfee.cob","paragraph":"@entry","check":{"1":"FLOD","24":"000082"}},
+        {"command":"LK0700000000000001502N015","file":"froute.cob","paragraph":"set-restriction","check":{"1":"FLCK","39":"000000003"}},
+        {"command":"TR0200080000000101507N016","file":"faccess.cob","paragraph":"@entry","check":{"1":"FFRZ","21":"00"}},
+        {"command":"DY0000000000000001600N017","file":"bclose.cob","paragraph":"@entry","check":{"1":"BDAY","6":"016"}},
+        {"command":"LK0700000000000001601N018","file":"froute.cob","paragraph":"set-restriction","check":{"1":"FLCK","39":"000000000"}},
+        {"command":"TR0200080000500001607N019","file":"fround.cob","paragraph":"nearest-cent","check":{"1":"FXFR","24":"000014"}},
+        {"command":"QA0700000000000001600N020","file":"kquery.cob","paragraph":"inspect-wallet","check":{"11":"0000073398","38":"+00000005000"}}
+      ]
+    },
+    {
+      "cuts": [10],
+      "steps": [
+        {"command":"CF0000000004000011802N001","file":"kseed.cob","paragraph":"set-policy","check":{"1":"KCFG","7":"040000"}},
+        {"command":"OA0500000009000011801N002","file":"kseed.cob","paragraph":"open-wallet","check":{"1":"KACT","11":"0000090000"}},
+        {"command":"OM0004000000000011804N003","file":"kseed.cob","paragraph":"open-merchant","check":{"1":"KMER","15":"04"}},
+        {"command":"OM0001000000000011801N004","file":"kseed.cob","paragraph":"open-merchant","check":{"1":"KMER","15":"01"}},
+        {"command":"AU0501110003060011802N005","file":"aterm.cob","paragraph":"set-expiry","check":{"1":"AOPT","12":"0000000000"}},
+        {"command":"AU0504110003060011802N006","file":"aprice.cob","paragraph":"quote-purchase","check":{"1":"AHLD","24":"000551"}},
+        {"command":"CA0501241200765011800N007","file":"asource.cob","paragraph":"check-reference","check":{"1":"AREF","12":"0000031151"}},
+        {"command":"CA0501241100765011800N008","file":"asource.cob","paragraph":"check-reference","check":{"1":"AOWN","12":"0000031151"}},
+        {"command":"CA0504241100765011800N009","file":"ashare.cob","paragraph":"allocate-fee","check":{"1":"ACAP","24":"000137"}},
+        {"command":"CF0000000002000011803N010","file":"kseed.cob","paragraph":"set-policy","check":{"1":"KCFG","7":"020000"}},
+        {"command":"CA0504061100765011800N011","file":"ashare.cob","paragraph":"allocate-fee","check":{"1":"ACAP","24":"000138"}},
+        {"command":"CA0504131101530011801N012","file":"alimits.cob","paragraph":"check-daily","check":{"1":"ADAY","13":"0000015300"}},
+        {"command":"AU0501090000470011801N013","file":"aterm.cob","paragraph":"set-expiry","check":{"1":"AHLD","29":"119"}},
+        {"command":"DY0000000000000011900N014","file":"bclose.cob","paragraph":"@entry","check":{"1":"BDAY","39":"000015300"}},
+        {"command":"VO0501000900000011900N015","file":"asource.cob","paragraph":"check-reference","check":{"1":"ALAT","21":"OP"}},
+        {"command":"AU0501030000000111900N016","file":"alimits.cob","paragraph":"check-portfolio","check":{"1":"ARSK","12":"0000020295"}},
+        {"command":"EX0000000000000011900F017","file":"main.cob","paragraph":"finish-request","check":{"1":"KUND","38":"+00000004719"}},
+        {"command":"EX0000000000000011900N018","file":"aexpire.cob","paragraph":"sweep-holds","check":{"1":"AEXP","39":"000015576"}},
+        {"command":"CA0504131101530011901N019","file":"ashare.cob","paragraph":"allocate-fee","check":{"1":"ACAP","24":"000276"}},
+        {"command":"QT0000110000000011900N020","file":"kquery.cob","paragraph":"inspect-record","check":{"21":"CL","29":"123"}}
+      ]
+    },
+    {
+      "cuts": [14],
+      "steps": [
+        {"command":"CF0000000006000004504N001","file":"kseed.cob","paragraph":"set-policy","check":{"1":"KCFG","7":"060000"}},
+        {"command":"OA0300000008000004502N002","file":"kseed.cob","paragraph":"open-wallet","check":{"1":"KACT","11":"0000080000"}},
+        {"command":"OM0006000000000004502N003","file":"kseed.cob","paragraph":"open-merchant","check":{"1":"KMER","15":"02"}},
+        {"command":"AU0306200003000004500N004","file":"ahold.cob","paragraph":"place-hold","check":{"1":"AHLD","12":"0000030300"}},
+        {"command":"CA0306342000600004500N005","file":"acapture.cob","paragraph":"capture-purchase","check":{"1":"ACAP","24":"000060"}},
+        {"command":"CA0306072000600004500N006","file":"acapture.cob","paragraph":"enqueue-principal","check":{"1":"ACAP","18":"0000012000"}},
+        {"command":"RJ0306003400000004503N007","file":"breason.cob","paragraph":"find-presentment","check":{"1":"BTWN","21":"QU"}},
+        {"command":"RJ0306000700000004503N008","file":"breject.cob","paragraph":"@entry","check":{"1":"BREJ","38":"+00000006060"}},
+        {"command":"CA0306042000900004500N009","file":"acapture.cob","paragraph":"enqueue-principal","check":{"1":"ACAP","13":"0000015000"}},
+        {"command":"DY0000000000000004700N010","file":"bclose.cob","paragraph":"@entry","check":{"1":"BDAY","39":"000015000"}},
+        {"command":"CA0306162000700004700N011","file":"acapture.cob","paragraph":"enqueue-principal","check":{"1":"ACAP","13":"0000007000"}},
+        {"command":"VO0306002000000004700N012","file":"arelease.cob","paragraph":"release-balance","check":{"1":"AVOI","38":"+00000002020"}},
+        {"command":"BP0000070000000004700F013","file":"bqueue.cob","paragraph":"@entry","check":{"1":"BSTP","33":"03"}},
+        {"command":"BP0000160000000004700F014","file":"bbatch.cob","paragraph":"@entry","check":{"1":"BINT","36":"+00000009000"}},
+        {"command":"RJ0306003400000004702N015","file":"kcheck.cob","paragraph":"check-request","check":{"1":"KBSY","32":"16"}},
+        {"command":"RC0006000000000004702N016","file":"brecon.cob","paragraph":"value-position","check":{"38":"+00000013130","39":"000006000"}},
+        {"command":"BP0000000000000004700R017","file":"bbatch.cob","paragraph":"@entry","check":{"1":"BRES","35":"002"}},
+        {"command":"QT0000340000000004700N018","file":"kquery.cob","paragraph":"inspect-record","check":{"21":"PO","31":"04"}},
+        {"command":"RC0006000000000004701N019","file":"bdaily.cob","paragraph":"@entry","check":{"38":"+00000022000","39":"000015000"}},
+        {"command":"BP0000000000000004700R020","file":"kcheck.cob","paragraph":"check-request","check":{"1":"KNOR","34":"03"}}
+      ]
+    },
+    {
+      "cuts": [13],
+      "steps": [
+        {"command":"CF0000000005000022002N001","file":"kseed.cob","paragraph":"set-policy","check":{"1":"KCFG","7":"050000"}},
+        {"command":"OA0600000007000022003N002","file":"kseed.cob","paragraph":"open-wallet","check":{"1":"KACT","11":"0000070000"}},
+        {"command":"OM0005000000000022003N003","file":"kseed.cob","paragraph":"open-merchant","check":{"1":"KMER","15":"03"}},
+        {"command":"AU0605310002000022000N004","file":"aprice.cob","paragraph":"quote-purchase","check":{"1":"AHLD","24":"000300"}},
+        {"command":"CA0605143102000022001N005","file":"ainsert.cob","paragraph":"record-purchase","check":{"1":"ACAP","21":"QU"}},
+        {"command":"RF0605041400300022000N006","file":"dsource.cob","paragraph":"locate-sale","check":{"1":"DPOS","39":"000000000"}},
+        {"command":"BP0000000000000022000N007","file":"bbatch.cob","paragraph":"@entry","check":{"1":"BPOS","38":"+00000020000"}},
+        {"command":"RF0605041400300022000N008","file":"dinsert.cob","paragraph":"record-adjustment","check":{"1":"DRFD","16":"0000017000"}},
+        {"command":"DS0605401400600022000N009","file":"dinsert.cob","paragraph":"record-adjustment","check":{"1":"DOPN","17":"0000011000"}},
+        {"command":"DS0605191400400022002N010","file":"dinsert.cob","paragraph":"record-adjustment","check":{"1":"DOPN","17":"0000007000"}},
+        {"command":"RF0605081400700122000N011","file":"dreserv.cob","paragraph":"check-availability","check":{"1":"DAMT","39":"000007000"}},
+        {"command":"RV0605004000000022002F012","file":"main.cob","paragraph":"finish-request","check":{"1":"KUND","39":"000013000"}},
+        {"command":"RV0605004000000022002N013","file":"dclose.cob","paragraph":"settle-claim","check":{"1":"DREL","17":"0000013000"}},
+        {"command":"DS0605081400100022000N014","file":"dreserv.cob","paragraph":"check-conflicts","check":{"1":"DCON","39":"000013000"}},
+        {"command":"CF0000000005000022004N015","file":"kseed.cob","paragraph":"set-policy","check":{"1":"KCFG","5":"04"}},
+        {"command":"DY0000000000000023100N016","file":"bdaily.cob","paragraph":"@entry","check":{"1":"BDAY","38":"+00000017000"}},
+        {"command":"RV0605001900000023102N017","file":"dterms.cob","paragraph":"check-response","check":{"1":"DLAT","39":"000013000"}},
+        {"command":"RV0605001900000023101N018","file":"dclose.cob","paragraph":"settle-claim","check":{"1":"DCRD","11":"0000056700"}},
+        {"command":"QT0000140000000023100N019","file":"kquery.cob","paragraph":"inspect-record","check":{"27":"007000","28":"000000"}},
+        {"command":"ST0600000000000023100N020","file":"dstmt.cob","paragraph":"account-statement","check":{"1":"DSTT","39":"000020300"}}
+      ]
+    }
+  ]
+}

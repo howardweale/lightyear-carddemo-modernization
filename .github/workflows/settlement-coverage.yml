@@ -1,0 +1,41 @@
+name: Breakwater public evidence
+on:
+  push:
+    branches: [orca/settlement-coverage-01]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.event.created && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /factory/settlement-coverage/
+            /.github/workflows/settlement-coverage.yml
+            /tools/legacy_twin/install-pinned.sh
+            /src/lightyear_knowledge_graph/__init__.py
+            /src/lightyear_knowledge_graph/model.py
+            /src/lightyear_spectrum/__init__.py
+            /src/lightyear_spectrum/core.py
+            /src/lightyear_spectrum/retrieval.py
+      - name: Check parent and installation script
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA e5698f85b5d997f5332f0f3338bc529a20af85e7"
+          git diff --quiet --no-renames HEAD^ HEAD -- . \
+            ':(exclude).github/workflows/settlement-coverage.yml' \
+            ':(exclude)factory/settlement-coverage/'
+          echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
+      - name: Install pinned GnuCOBOL
+        run: bash tools/legacy_twin/install-pinned.sh
+      - name: Verify public probes, retrieval and evidence controls
+        run: python3 -I -B factory/settlement-coverage/acquire.py

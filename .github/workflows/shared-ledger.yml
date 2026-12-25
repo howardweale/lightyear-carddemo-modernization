@@ -1,0 +1,47 @@
+name: Crosscurrent public evidence
+on:
+  push:
+    branches: [orca/shared-ledger-01]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.event.created && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /factory/shared-ledger/
+            /.github/workflows/shared-ledger.yml
+            /tools/legacy_twin/install-pinned.sh
+            /src/lightyear_knowledge_graph/__init__.py
+            /src/lightyear_knowledge_graph/model.py
+            /src/lightyear_spectrum/__init__.py
+            /src/lightyear_spectrum/core.py
+            /src/lightyear_spectrum/retrieval.py
+      - name: Verify the sole parent and the permitted additions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA e5698f85b5d997f5332f0f3338bc529a20af85e7"
+          git diff --quiet --no-renames HEAD^ HEAD -- . \
+            ':(exclude).github/workflows/shared-ledger.yml' \
+            ':(exclude)factory/shared-ledger/'
+          git diff --quiet --no-renames --diff-filter=a HEAD^ HEAD --
+          echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
+      - name: Install pinned GnuCOBOL and the PostgreSQL client
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/legacy_twin/install-pinned.sh
+          test -x /usr/lib/postgresql/16/bin/initdb
+          sudo apt-get install -y --no-install-recommends python3-psycopg2
+      - name: Exercise the payout flow and verify the public evidence
+        run: /usr/bin/python3 -I -B factory/shared-ledger/acquire.py

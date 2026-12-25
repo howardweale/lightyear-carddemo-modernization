@@ -1,0 +1,122 @@
+[
+    {
+        "id":  "K01",
+        "arm":  "D",
+        "wave":  2,
+        "expected_bytes":  36543,
+        "java":  "800606faf37dc64a397ce84b384bae6d9f7fb658df4759fd35d5b42225ce9b27",
+        "report":  "a49c920ffa29264c1136ebab9b150b9831ab8a883dd711894cd6fb62922af00a",
+        "receipt":  "84e9b38c620c53db86d12881db9581c802ca90c44329ddc16a557f5d1ef0df09",
+        "review_clear":  true
+    },
+    {
+        "id":  "K02",
+        "arm":  "C",
+        "wave":  3,
+        "expected_bytes":  43420,
+        "java":  "56bbe70129878e5b422a0e70187cfe94e39dafec595aaf9499e8660db14736e6",
+        "report":  "a49c920ffa29264c1136ebab9b150b9831ab8a883dd711894cd6fb62922af00a",
+        "receipt":  "c7f0a57a2435be87ef31546e8702ee06fcecbbf704cc9a667d780620504948f1",
+        "review_clear":  true
+    },
+    {
+        "id":  "K03",
+        "arm":  "C",
+        "wave":  1,
+        "expected_bytes":  43420,
+        "java":  "c69ccaf2af23da4abad0f741a91525c3f0a459a7283dff284062366d917c843a",
+        "report":  "a49c920ffa29264c1136ebab9b150b9831ab8a883dd711894cd6fb62922af00a",
+        "receipt":  "c7f0a57a2435be87ef31546e8702ee06fcecbbf704cc9a667d780620504948f1",
+        "review_clear":  true
+    },
+    {
+        "id":  "K04",
+        "arm":  "A",
+        "wave":  3,
+        "expected_bytes":  14382,
+        "java":  "9752a45952980b3e07a0374d918f31fd2fa25602e19c910047de0b72a7c5d545",
+        "report":  "20c014886c44d165c7a7b14184d0d936fd8567b950503fce84f4ab3865ecadf5",
+        "receipt":  "c4c27dbc11f4def3c131d85518995d79a664f00940a9fdbed988e03c3e0ff9de",
+        "review_clear":  true
+    },
+    {
+        "id":  "K05",
+        "arm":  "B",
+        "wave":  1,
+        "expected_bytes":  16124,
+        "java":  "d65d11e6e5f0987a369725a8f1311affc4982d573f690eb757494577c4c01bd2",
+        "report":  "20c014886c44d165c7a7b14184d0d936fd8567b950503fce84f4ab3865ecadf5",
+        "receipt":  "8ae506a85f227edf3ccd36c0ec3248d1ec6f56d6b73e6a8329d58b23f3d359db",
+        "review_clear":  true
+    },
+    {
+        "id":  "K06",
+        "arm":  "A",
+        "wave":  2,
+        "expected_bytes":  14382,
+        "java":  "a29f23068a62892a9016485d8949792c5f4782d6d0a564c7ad14471202f0c323",
+        "report":  "16ec2ba89b3ed3b018177ad415825471b7d7ccdbcb5eba849b0ff2e7b12f2590",
+        "receipt":  "fffd9aaee21ce0d94c64be1992f3d598877a4cc373802867837e10a33f443f3d",
+        "review_clear":  true
+    },
+    {
+        "id":  "K07",
+        "arm":  "B",
+        "wave":  3,
+        "expected_bytes":  16124,
+        "java":  "cf15af9e4af81abf3324eeafcf618f65c74f5080806faf0e967ac020f9c5aa92",
+        "report":  "4caf3f7c5459077ae353996f08a3e79ee6820869a9b854619c548b7e77c52a21",
+        "receipt":  "8ae506a85f227edf3ccd36c0ec3248d1ec6f56d6b73e6a8329d58b23f3d359db",
+        "review_clear":  true
+    },
+    {
+        "id":  "K08",
+        "arm":  "D",
+        "wave":  1,
+        "expected_bytes":  36543,
+        "java":  "ac1cd099960d4855c9ba961db423939ba4d38580c60b81c8219f70d09b5fa1fb",
+        "report":  "20c014886c44d165c7a7b14184d0d936fd8567b950503fce84f4ab3865ecadf5",
+        "receipt":  "84e9b38c620c53db86d12881db9581c802ca90c44329ddc16a557f5d1ef0df09",
+        "review_clear":  true
+    },
+    {
+        "id":  "K09",
+        "arm":  "B",
+        "wave":  2,
+        "expected_bytes":  16124,
+        "java":  "8024210a627f22a5dd763884c96da2e994d7b2ae25c7ba0072960902cae62c15",
+        "report":  "8ad03b2f224831f80a7deb7d47cfdbda06891c5a0c2a11db74320b08d9ad9fea",
+        "receipt":  "8ae506a85f227edf3ccd36c0ec3248d1ec6f56d6b73e6a8329d58b23f3d359db",
+        "review_clear":  true
+    },
+    {
+        "id":  "K10",
+        "arm":  "C",
+        "wave":  2,
+        "expected_bytes":  43420,
+        "java":  "71957ce02211f20ae7db8c722f6e5f091baa360e38a058fa66b36d38d058bcf7",
+        "report":  "20c014886c44d165c7a7b14184d0d936fd8567b950503fce84f4ab3865ecadf5",
+        "receipt":  "c7f0a57a2435be87ef31546e8702ee06fcecbbf704cc9a667d780620504948f1",
+        "review_clear":  true
+    },
+    {
+        "id":  "K11",
+        "arm":  "A",
+        "wave":  1,
+        "expected_bytes":  14382,
+        "java":  "acc229890249449a21d80beac3e1d0dc1764cf8723ffe04fb469e1cccc980e44",
+        "report":  "ced13e9a748951c5d5565a40e7e7566ca156c6bf7c49cb1f48d36e618a31bdd0",
+        "receipt":  "c4c27dbc11f4def3c131d85518995d79a664f00940a9fdbed988e03c3e0ff9de",
+        "review_clear":  true
+    },
+    {
+        "id":  "K12",
+        "arm":  "D",
+        "wave":  3,
+        "expected_bytes":  36543,
+        "java":  "e5a87acdb5aebdbaf20b88cee76ea89fe7b46ce24921e2f839a5dd90773dd7dc",
+        "report":  "fb504485a1d740491dbe3f45a6e1687b94d7eb0111f2df4fb1594b2e96815e11",
+        "receipt":  "9349f0188ab943c3e85a9786889e6f4db2c805f3fef36e7ea7d867c703bd7758",
+        "review_clear":  true
+    }
+]

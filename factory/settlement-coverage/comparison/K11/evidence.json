@@ -1,0 +1,39 @@
+{
+  "examined": {
+    "PBAND": ["bw-band"],
+    "PCAP": ["bw-limit"],
+    "PRATE": ["bw-rate"],
+    "SETTLE": [],
+    "SSTAGE": ["bw-status"],
+    "SEMPTY": ["bw-status"],
+    "SLINK": ["bw-status"],
+    "SHELD": ["bw-status"],
+    "SCLOSED": ["bw-status"],
+    "SRCPT": ["bw-status"],
+    "SPAIR": ["bw-status"],
+    "SMARK": ["bw-status"],
+    "SROUTE": ["bw-status"],
+    "SQUERY": ["bw-status"],
+    "SPOST": ["bw-status"],
+    "STERMS": ["bw-status"],
+    "SBASEFEE": ["bw-cost"],
+    "SADJUST": ["bw-cost", "bw-total"],
+    "SFUNDS": ["bw-status"],
+    "SBOOK": [
+      "bw-cash", "bw-income", "bw-held", "bw-face", "bw-fee", "bw-ref",
+      "bw-book", "bw-seq", "bw-version", "bw-stage", "bw-status", "bw-writer"
+    ],
+    "SRESUME": ["bw-status"],
+    "SANSWER": ["bw-status", "bw-receipt", "bw-writer"],
+    "SCREDIT": ["bw-receipt", "bw-paid", "bw-credit", "bw-status", "bw-writer"],
+    "SCLOSE": ["bw-status"],
+    "SREFUND": ["bw-cash", "bw-income"],
+    "SFINAL": [
+      "bw-seq", "bw-held", "bw-proof", "bw-closed",
+      "bw-stage", "bw-result", "bw-status", "bw-writer"
+    ],
+    "SSAVE": ["bw-status", "bw-mark", "bw-cursor", "bw-writer"]
+  },
+  "inferred": [],
+  "risks": []
+}

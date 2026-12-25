@@ -1,14 +1,15 @@
-name: Breakwater public evidence
+name: Breakwater settlement comparison
 on:
   push:
     branches: [orca/settlement-coverage-01]
+    paths: ['factory/settlement-coverage/**', '.github/workflows/settlement-coverage.yml']
 permissions:
   contents: read
 jobs:
-  evidence:
-    if: github.event.created && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+  comparison:
+    if: github.event.before == '072b45b92c19f519be52893f64838f6f1379458e' && github.event.after == github.sha && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -30,12 +31,18 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA e5698f85b5d997f5332f0f3338bc529a20af85e7"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 072b45b92c19f519be52893f64838f6f1379458e"
           git diff --quiet --no-renames HEAD^ HEAD -- . \
             ':(exclude).github/workflows/settlement-coverage.yml' \
-            ':(exclude)factory/settlement-coverage/'
+            ':(exclude)factory/settlement-coverage/pins.json' \
+            ':(exclude)factory/settlement-coverage/comparison/'
           echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
-      - name: Install pinned GnuCOBOL
-        run: bash tools/legacy_twin/install-pinned.sh
-      - name: Verify public probes, retrieval and evidence controls
-        run: python3 -I -B factory/settlement-coverage/acquire.py
+      - name: Install pinned GnuCOBOL and PostgreSQL client
+        run: |
+          bash tools/legacy_twin/install-pinned.sh
+          test -x /usr/lib/postgresql/16/bin/initdb
+          sudo apt-get install -y --no-install-recommends python3-psycopg2
+      - name: Acquire the pinned Java 21 environment
+        run: docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
+      - name: Replay deliveries, compare decisions and interrupt disposable JVMs
+        run: /usr/bin/python3 -I -B factory/settlement-coverage/comparison/compare.py

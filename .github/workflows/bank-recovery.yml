@@ -1,4 +1,4 @@
-name: Meridian public recovery checks
+name: Meridian recovery comparison
 on:
   push:
     branches: [orca/bank-recovery-01]
@@ -6,10 +6,10 @@ on:
 permissions:
   contents: read
 jobs:
-  preflight:
-    if: github.event.created && github.run_attempt == 1
+  comparison:
+    if: github.event.before == '09f7184644ccec5fc585036586e9808184a5ca4c' && github.event.after == github.sha && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,7 +32,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA e5698f85b5d997f5332f0f3338bc529a20af85e7"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 09f7184644ccec5fc585036586e9808184a5ca4c"
+          git diff --quiet HEAD^ HEAD -- factory/bank-recovery/source factory/bank-recovery/portable factory/bank-recovery/preflight.py factory/bank-recovery/evidence.py src tools
           test -z "$(git diff --name-only HEAD^ HEAD | grep -Ev '^([.]github/workflows/bank-recovery[.]yml|factory/bank-recovery/.+)$' || true)"
           echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
       - name: Install GnuCOBOL and local database client
@@ -40,5 +41,7 @@ jobs:
           bash tools/legacy_twin/install-pinned.sh
           test -x /usr/lib/postgresql/16/bin/initdb
           sudo apt-get install -y --no-install-recommends python3-psycopg2
-      - name: Observe restored records and interrupt disposable writers
-        run: /usr/bin/python3 -I -B factory/bank-recovery/preflight.py
+      - name: Acquire pinned Java 21 environment
+        run: docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
+      - name: Compare the frozen translations and interrupt disposable writers
+        run: /usr/bin/python3 -I -B factory/bank-recovery/compare.py

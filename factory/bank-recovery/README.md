@@ -1,0 +1,17 @@
+# Meridian bank recovery
+
+An original synthetic payment system for a public, portable CI exercise. This first stage checks the reference application and public observations only. It does not contain Java candidates, final scenarios, benchmark results, production data or vendor binaries.
+
+A payment reserves principal and charges a fee at the sending bank. The receiving bank can record a credit or a definite refusal. A job then completes the debit or compensates it and advances a separate checkpoint. No common transaction spans these durable steps. Replays read the current snapshot, including any receipt that survived a lost acknowledgement.
+
+## What executes
+
+* GnuCOBOL compiles main, guard, post and resume using both shared copybooks. The C bridge implements the narrow BRPACK and BRTARIF display interfaces from the assembler and PL/I sources. It uses uppercase hexadecimal text for a four-byte packed amount. It does not exercise an IBM ABI or EBCDIC conversion.
+* The ledger uses PostgreSQL 16 with an actual row lock, version predicate and joint commit for the account and outbox. It implements the transaction boundary described in ledger.db2. The credit endpoint uses SQLite with a unique posting key and the portable CREDITFX routine. Neither SQL dialect is executed on its vendor engine.
+* The profile uses a two-level local directory and child record corresponding to mandate.dbd and the DL/I fragment. The six-byte key and eleven-byte checkpoint payload use replacement of a local file. The driver reads the job step names and operation parameters from restart.jcl and checks selected layout declarations. It does not execute JES, a JCL interpreter, VSAM or IMS. These native files are design fragments requiring platform integration.
+* The driver supplies one independent account per synthetic payment. It starts the original program afresh for each physical step. It kills only a forked disposable store writer, never the database server. Before means staged but uncommitted. After means committed but not acknowledged to the caller. The test does not cover power cuts, competing customer transactions, database failover, cross-site replication or a native bank scheduler.
+* The Prism graph uses extracted calls, copybooks and field references plus separately labeled integration mappings. Spectrum r1 admits reviewed public observations, settles dependencies and builds a confirmed index. The experiment exports a fixed packet of its exact public examples, each with an explicit source location. Its claims are scoped to portable execution. The existing live retrieval API permits only STEP15. The driver verifies rejection of a Meridian builder query and does not change that policy. No graph or contract access to future evaluation inputs.
+
+## Required evidence
+
+Accept only the approved branch creation head and first attempt, all input hashes, a clean reference build, duplicate observations of 15 public requests, 18 physical scenarios of seven steps each, 16 writer kills at four boundaries in two directions for both outcomes and terminal reconciliation. Four additional physical restore controls must preserve nonzero receipt or checkpoint suffixes when the presence flag says absent. Require 14 structural views, 15 confirmed observations, three admission controls, rejection of both wrong branch locations, enforcement of query scope and the completion record. Missing evidence is inconclusive. A successful preflight alone says nothing about the comparative performance of translation methods.

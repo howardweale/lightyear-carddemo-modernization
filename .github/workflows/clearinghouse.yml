@@ -1,4 +1,4 @@
-name: Clearinghouse development
+name: Clearinghouse final
 on:
   push:
     branches: [orca/clearinghouse-01]
@@ -6,8 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
-  development:
-    if: github.event.before == 'aa36265ea1b7ef7f762748f9d9f2a6ffb06e958a' && github.run_attempt == 1
+  final:
+    if: github.event.before == '51213b79fa465aadf642ad17275a761267ffa395' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -28,8 +28,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "aa36265ea1b7ef7f762748f9d9f2a6ffb06e958a"
-          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA aa36265ea1b7ef7f762748f9d9f2a6ffb06e958a"
+          test "$(git rev-parse HEAD^)" = "51213b79fa465aadf642ad17275a761267ffa395"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 51213b79fa465aadf642ad17275a761267ffa395"
           git diff --quiet HEAD^ HEAD -- src tools
           echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
       - name: Install the pinned GnuCOBOL toolchain
@@ -37,4 +37,4 @@ jobs:
       - name: Pull pinned Java runtime
         run: docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
       - name: Compare with original COBOL in fresh sessions
-        run: python3 -I -B factory/clearinghouse/judge.py development
+        run: python3 -I -B factory/clearinghouse/judge.py final

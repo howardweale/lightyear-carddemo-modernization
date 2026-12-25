@@ -17,9 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import base as b
 
 JAVA = "eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630"
-MODE = "development"
-GENERATOR = "ddcfffa93394708648e0d9706dcaf7e3bbf8d23dc4c8f1ae98b42124b9297329"
-SIZE, LOWER, UPPER, SERIAL = 10, 80, 120, (101, 300)
+MODE = "final"
+GENERATOR = "346fe2b45aece14d3ae8cffdda71c7e5b45dd7da47b5111596364ff566423152"
+SIZE, LOWER, UPPER, SERIAL = 80, 130, 180, (401, 999)
 COMPARISONS = [["first","A1"],["first","B1"],["first","C1"],["first","D1"],["first","A2"],["first","B2"],["first","C2"],["first","D2"],["first","A3"],["first","B3"],["first","C3"],["first","D3"]]
 OUTPUT_LOCK = threading.Lock()
 LIMIT = 2 ** 20

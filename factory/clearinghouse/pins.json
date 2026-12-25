@@ -9,7 +9,7 @@
   "factory/clearinghouse/source/bstamps.cob": "d4b469a48206436334c78b9b340449b96ae6c87fb32ef5660ab715881e275e45",
   "factory/clearinghouse/source/kcheck.cob": "79292af0f75866c2553cb29b8f9bbe40616c125c068182d99c21fbb666ba1940",
   "factory/clearinghouse/source/main.cob": "74bb33efb10319beabf702868ab1f25660546c07bdbef7a5f69c104fd1ce4336",
-  "factory/clearinghouse/judge.py": "1ca3d1e153ac278f301eb16c02eb625ef18560fad9c6a64169fe17d3cd33b7d9",
+  "factory/clearinghouse/judge.py": "ebd9cb5a9225984f8ae190795006ee9b86a0c2a6e90cbf09114da58729162d45",
   "factory/clearinghouse/source/alimits.cob": "08fcb19d2b83780313bc47b96f54ded9c3e7f1558c6d35158605818c0c900f9d",
   "factory/clearinghouse/source/bdaily.cob": "5ae06934174fd19a9485bfaf344b658f28c96216534c0646c07a6185cddbff2c",
   "factory/clearinghouse/source/ainsert.cob": "d20299bbea4563ed857b6eb18faf2981669d3745de5e8d9c35111a6d07fd9d39",
@@ -64,7 +64,7 @@
   "factory/clearinghouse/source/dalloc.cob": "d46634de563519b62336b2d3789278b77084ecfc6957c7338091f5031618703e",
   "factory/clearinghouse/source/ffunds.cob": "c95994fcfce36798b7899fb3c10b79b860d69ecce5f6eb91d8491db4b9372bf0",
   "factory/clearinghouse/.gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
-  ".github/workflows/clearinghouse.yml": "2098f9e0a179a7567875cf6f6330c7177dac18c06879346f450e7cf7eb4dcb56",
+  ".github/workflows/clearinghouse.yml": "17945f47f059b136f5ab3b679ad02105a73a848a59783ff5868dd23078e2e26f",
   "factory/clearinghouse/source/aexpose.cob": "9b9d188228b4c61176d0e25620c71657c424a0e2bed32f0ffd6678ce2d6bd77b",
   "factory/clearinghouse/source/asource.cob": "2b3a70a29f82d86a9716de5dbd9acf9171ee675e6f5ce93166dde7534a60ca8c",
   "factory/clearinghouse/source/dacct.cob": "2621a98f68002d3a9420b5a72ff1471dbe4e680ff0b2f5ff9813e3a516558166",
@@ -99,5 +99,6 @@
   "factory/clearinghouse/source/fwdfee.cob": "436e97dc406a5e4a3d996f50678c12c56aee108810a7ebe0c43133df130a8680",
   "factory/clearinghouse/source/kquery.cob": "10ddbc9c8f14baf3dc146c6bf493e44a8638754284c9614f8f1f09f698d2abb8",
   "factory/clearinghouse/source/acapture.cob": "e87631b61da268c597ca256ddc93aa25bf33a460ab7e02ed901c432fabaa0812",
-  "factory/clearinghouse/source/kseed.cob": "e91a2fd7ebfc87924c50c599a105d6f7e8c35fbeadb4d120e32e66fef173b86f"
+  "factory/clearinghouse/source/kseed.cob": "e91a2fd7ebfc87924c50c599a105d6f7e8c35fbeadb4d120e32e66fef173b86f",
+  "factory/clearinghouse/final.py": "346fe2b45aece14d3ae8cffdda71c7e5b45dd7da47b5111596364ff566423152"
 }

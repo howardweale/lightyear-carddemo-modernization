@@ -1,14 +1,14 @@
-name: Crosscurrent public evidence
+name: Crosscurrent payout comparison
 on:
   push:
     branches: [orca/shared-ledger-01]
 permissions:
   contents: read
 jobs:
-  evidence:
-    if: github.event.created && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+  comparison:
+    if: github.event.before == '3490abd5fe2e09b1017cf63b13a38d221aad7b9d' && github.event.after == github.sha && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -25,16 +25,17 @@ jobs:
             /src/lightyear_spectrum/__init__.py
             /src/lightyear_spectrum/core.py
             /src/lightyear_spectrum/retrieval.py
-      - name: Verify the sole parent and the permitted additions
+      - name: Verify the sole parent and the permitted comparison changes
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA e5698f85b5d997f5332f0f3338bc529a20af85e7"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 3490abd5fe2e09b1017cf63b13a38d221aad7b9d"
           git diff --quiet --no-renames HEAD^ HEAD -- . \
             ':(exclude).github/workflows/shared-ledger.yml' \
-            ':(exclude)factory/shared-ledger/'
-          git diff --quiet --no-renames --diff-filter=a HEAD^ HEAD --
+            ':(exclude)factory/shared-ledger/pins.json' \
+            ':(exclude)factory/shared-ledger/comparison/'
+          git diff --quiet --no-renames --diff-filter=a HEAD^ HEAD -- factory/shared-ledger/comparison/
           echo '2467b6de41d65e5e4b232619e266676f4346cd26e2fafeb018b1105b08160a2f  tools/legacy_twin/install-pinned.sh' | sha256sum -c -
       - name: Install pinned GnuCOBOL and the PostgreSQL client
         shell: bash
@@ -43,5 +44,7 @@ jobs:
           bash tools/legacy_twin/install-pinned.sh
           test -x /usr/lib/postgresql/16/bin/initdb
           sudo apt-get install -y --no-install-recommends python3-psycopg2
-      - name: Exercise the payout flow and verify the public evidence
-        run: /usr/bin/python3 -I -B factory/shared-ledger/acquire.py
+      - name: Acquire the pinned Java 21 environment
+        run: docker pull --quiet eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
+      - name: Verify references and coverage, compare decisions and interrupt disposable JVMs
+        run: /usr/bin/python3 -I -B factory/shared-ledger/comparison/compare.py

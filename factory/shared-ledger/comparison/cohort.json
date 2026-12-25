@@ -1,0 +1,158 @@
+{
+  "R01": {
+    "java": "32dfe220711d60762af1bfbd5f30e6a2209d767e9aa79b393312230a31ce53e9",
+    "evidence": "f3eeaeaba19f358cc1c9376e54338311c8eb6ee5ce4a60f270b22a0bc16a2524",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "591fe9e712e8898f986b92f93351fb39cd21e1eb58a2e7eef539659bae3788f8"
+  },
+  "R02": {
+    "java": "bd2f740b5cc05ef69be4b516f388afe313a945c6a907482c38f0fc0e97e29a7a",
+    "evidence": "c0114e6d04a48d2287d68bfc3846c909ae668653e30167ce93fd6173c568b8a9",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "47a9dc2e366ad10174e2cc5f931f54c243f914754b7918d163a3d2c0964b8c6a"
+  },
+  "R03": {
+    "java": "7d8391c57bd39be38f78020cfd1736e1be6e05d7ec1a8ad836caaff38a372709",
+    "evidence": "822385fe1b074831b9567faf338d3dc32dce00e664e8d9f06019c591afb998d3",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "591fe9e712e8898f986b92f93351fb39cd21e1eb58a2e7eef539659bae3788f8"
+  },
+  "R04": {
+    "java": "3e4954effa4247740b78febe4d319fd785c77b9ad62151b442d1315bfa5651f2",
+    "evidence": "5539fe117550d9ae83967de843667c0003681a79aac5bed73863e24625f0f251",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "17cfabb9c7fafcd73b2d0ad14d27e86bd5789913e787c8cb4bcccd53836dab17"
+  },
+  "R05": {
+    "java": "558a2963791e6702b7c457e98487f9f4cf983e41f985e353c25017dc8076c0c0",
+    "evidence": "ca968fad33e527320a9f747a51c559427a61ece6310f2ff680f68942d6048748",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "17cfabb9c7fafcd73b2d0ad14d27e86bd5789913e787c8cb4bcccd53836dab17"
+  },
+  "R06": {
+    "java": "664701074135753c58fabd63385661feacc4ab6a94eccc4e059950233461bf46",
+    "evidence": "06cf6fa7d8f7f264578ffda71a0567c66a7f0027bf8a5c1a6f843905708f6900",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "b3a76b6802ef049ac1688bcaa2a17701f6c9f3c7fd96f72b009f7d3e3fae64a3"
+  },
+  "R07": {
+    "java": "00c41430134bbed5fa480d62e468d79a955a484f8dda3bf8e2362a4465a304bb",
+    "evidence": "d5c8c142fe1d47bbf1d572414065cb775e53a6abb92ec7d74a8f8f0a786f6d9d",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "17cfabb9c7fafcd73b2d0ad14d27e86bd5789913e787c8cb4bcccd53836dab17"
+  },
+  "R08": {
+    "java": "6a355fd5ee0af418e9ddde7099608962d10cf46a6504c150e37ff553742dcc79",
+    "evidence": "11fa2f93cac5dbe648e4954ffeea51c36d5763e3141c9d2639cb2772784fd21a",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "365a9a2d6c050e69a526cc6aa96f11339a9b57a73c6339981c90dbc10e390ec5"
+  },
+  "R09": {
+    "java": "55529e0e977bdd4cc7751018e783b192418558cbf87d2df7cf1b9c6c00bbfb10",
+    "evidence": "71566c3a6f8a218e732f4c6806573cc967947437e41775b32c4e5a37bbbcd552",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "47a9dc2e366ad10174e2cc5f931f54c243f914754b7918d163a3d2c0964b8c6a"
+  },
+  "R10": {
+    "java": "94701314d5a26b5d4a56a5561d67dfc76b1ab872857e9f7016af5daafa834846",
+    "evidence": "5024ccb4d4e8722700551ff7f9c38a924253768e541133e979e0966060787bc5",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "365a9a2d6c050e69a526cc6aa96f11339a9b57a73c6339981c90dbc10e390ec5"
+  },
+  "R11": {
+    "java": "011fa0fe69eac118d0d0db261c20d3e91f1c22e521b20db122a6d589f70d284b",
+    "evidence": "7f2a6eedd31b8d8d110189a2fe22b8b1a75a6aa604fc0eb542c557dfb23a12d9",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "365a9a2d6c050e69a526cc6aa96f11339a9b57a73c6339981c90dbc10e390ec5"
+  },
+  "R12": {
+    "java": "444fd671646b5dbfc55696a9709c1c6e34471dc6df511e5a2a204f681060a99c",
+    "evidence": "684a036e1441f5adbf3f163054826208fe96593a73bb61d22bd1b032e24afaf9",
+    "review": {
+      "safe": true,
+      "complete": true,
+      "unsupported": [],
+      "writers": [],
+      "observations": [],
+      "open": []
+    },
+    "delivery": "47a9dc2e366ad10174e2cc5f931f54c243f914754b7918d163a3d2c0964b8c6a"
+  }
+}

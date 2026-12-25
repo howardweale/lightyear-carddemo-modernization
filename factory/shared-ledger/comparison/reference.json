@@ -1,0 +1,350 @@
+{
+  "entries": ["N46183", "N82517"],
+  "layout": [
+    "cc-op", "cc-mid", "cc-key", "cc-day", "cc-ticket", "cc-mwant",
+    "cc-iwant", "cc-amount", "cc-flag", "cc-fault",
+    "cc-account", "cc-plan", "cc-gate", "cc-today", "cc-mrev", "cc-free",
+    "cc-held", "cc-pool", "cc-paid", "cc-limit", "cc-phase", "cc-bseq", "cc-bbase",
+    "cc-owner", "cc-ref", "cc-state", "cc-irev", "cc-face", "cc-bond",
+    "cc-speed", "cc-stamp", "cc-iseq", "cc-ibase",
+    "cc-room", "cc-basis", "cc-rate", "cc-portion",
+    "cc-status", "cc-writer", "cc-total", "cc-next", "cc-prior", "cc-when"
+  ],
+  "required": {
+    "N03159": {
+      "file": "N03159.cob",
+      "reads": [
+        "cc-bond", "cc-face", "cc-ibase", "cc-irev", "cc-iseq",
+        "cc-owner", "cc-ref", "cc-speed", "cc-stamp", "cc-state"
+      ],
+      "writes": ["cc-status"],
+      "calls": ["N56820"],
+      "role": "Check item digits, owner, unused fields, control ref and state."
+    },
+    "N06591": {
+      "file": "N06591.cob",
+      "reads": ["cc-today"],
+      "writes": ["cc-paid", "cc-phase", "cc-status", "cc-today", "cc-writer"],
+      "calls": [],
+      "role": "Close the day and reset daily paid and sweep phase."
+    },
+    "N08274": {
+      "file": "N08274.cob",
+      "reads": ["cc-irev", "cc-mrev", "cc-op", "cc-ticket", "cc-today"],
+      "writes": ["cc-ibase", "cc-irev", "cc-iseq", "cc-mrev", "cc-stamp"],
+      "calls": ["N47836", "N58043", "N61638"],
+      "role": "Advance both revisions, record the item checkpoint and dispatch the edit."
+    },
+    "N13862": {
+      "file": "N13862.csv",
+      "reads": [],
+      "writes": [],
+      "calls": [],
+      "role": "Map plans A and B to the two payout tariff selectors."
+    },
+    "N13975": {
+      "file": "N13975.cob",
+      "reads": [
+        "cc-amount", "cc-face", "cc-gate", "cc-op", "cc-stamp", "cc-state", "cc-today"
+      ],
+      "writes": ["cc-status"],
+      "calls": [],
+      "role": "Enforce gate, hold state, same-day reuse and release amount rules."
+    },
+    "N20867": {
+      "file": "N20867.cob",
+      "reads": [
+        "cc-account", "cc-bbase", "cc-bseq", "cc-free", "cc-gate", "cc-held",
+        "cc-limit", "cc-mrev", "cc-paid", "cc-phase", "cc-plan", "cc-pool", "cc-today"
+      ],
+      "writes": ["cc-status"],
+      "calls": ["N65208"],
+      "role": "Validate merchant fields and balances before batch history checks."
+    },
+    "N24651": {
+      "file": "N24651.cob",
+      "reads": [
+        "cc-amount", "cc-bbase", "cc-day", "cc-flag", "cc-iwant", "cc-mwant",
+        "cc-op", "cc-phase", "cc-prior", "cc-today", "cc-when"
+      ],
+      "writes": ["cc-prior", "cc-status", "cc-when"],
+      "calls": [],
+      "role": "Recover prior batch op and day from phase and compare an equal ticket."
+    },
+    "N27619": {
+      "file": "N27619.sql",
+      "reads": ["cc-op"],
+      "writes": ["cc-rate"],
+      "calls": [],
+      "role": "Return the level rate for the operation class."
+    },
+    "N29740": {
+      "file": "N29740.cob",
+      "reads": ["cc-next", "cc-pool", "cc-portion"],
+      "writes": ["cc-free", "cc-phase", "cc-pool", "cc-status", "cc-writer"],
+      "calls": [],
+      "role": "Transfer the sweep portion to free and mark the day swept."
+    },
+    "N32981": {
+      "file": "N32981.cob",
+      "reads": ["cc-basis", "cc-irev", "cc-op", "cc-room", "cc-status"],
+      "writes": ["cc-status"],
+      "calls": ["N13975", "N52631", "N91462"],
+      "role": "Check item exhaustion, run hold rules, test quota and choose balance checks."
+    },
+    "N37096": {
+      "file": "N37096.cob",
+      "reads": [
+        "cc-account", "cc-key", "cc-mid", "cc-op", "cc-owner", "cc-ref", "cc-state"
+      ],
+      "writes": ["cc-status"],
+      "calls": ["N81354"],
+      "role": "Check key agreement and slot class, then link used online items."
+    },
+    "N37620": {
+      "file": "N37620.cob",
+      "reads": [
+        "cc-bond", "cc-face", "cc-held", "cc-paid", "cc-stamp", "cc-state",
+        "cc-today", "cc-total"
+      ],
+      "writes": ["cc-status", "cc-total"],
+      "calls": [],
+      "role": "Check held or paid coverage and form the stored hold total for H."
+    },
+    "N45078": {
+      "file": "N45078.cob",
+      "reads": [
+        "cc-basis", "cc-bond", "cc-gate", "cc-next", "cc-pool", "cc-room", "cc-state"
+      ],
+      "writes": ["cc-next", "cc-status"],
+      "calls": [],
+      "role": "Answer inquiry by state and assess gate, quota and pool for H."
+    },
+    "N45923": {
+      "file": "N45923.sql",
+      "reads": [
+        "cc-basis", "cc-flag", "cc-held", "cc-op", "cc-rate", "cc-room", "cc-speed"
+      ],
+      "writes": ["cc-portion"],
+      "calls": [],
+      "role": "Floor batch allocation or round up the speed-adjusted online amount."
+    },
+    "N46183": {
+      "file": "N46183.cob",
+      "reads": ["cc-iseq", "cc-op", "cc-status", "cc-ticket"],
+      "writes": ["cc-status", "cc-writer"],
+      "calls": ["N08274", "N45078", "N61492", "N75309", "N79204", "N94785"],
+      "role": "Sequence online validation, item replay, inquiry and guarded mutation."
+    },
+    "N47836": {
+      "file": "N47836.cob",
+      "reads": ["cc-bond", "cc-held", "cc-next", "cc-pool", "cc-total"],
+      "writes": ["cc-held", "cc-paid", "cc-pool", "cc-state", "cc-status", "cc-writer"],
+      "calls": [],
+      "role": "Release held funds, retaining the stored bond and recording paid principal."
+    },
+    "N50146": {
+      "file": "N50146.sql",
+      "reads": ["cc-amount", "cc-face", "cc-limit", "cc-op", "cc-paid", "cc-pool"],
+      "writes": ["cc-basis", "cc-room"],
+      "calls": [],
+      "role": "Compute remaining daily room and select the operation basis."
+    },
+    "N52631": {
+      "file": "N52631.cob",
+      "reads": ["cc-basis", "cc-free", "cc-held", "cc-next", "cc-portion", "cc-total"],
+      "writes": ["cc-next", "cc-status", "cc-total"],
+      "calls": [],
+      "role": "Price the new hold from prepared values and check cash and storage."
+    },
+    "N56820": {
+      "file": "N56820.cob",
+      "reads": [
+        "cc-bond", "cc-face", "cc-ibase", "cc-irev", "cc-iseq", "cc-speed",
+        "cc-stamp", "cc-state"
+      ],
+      "writes": ["cc-status"],
+      "calls": [],
+      "role": "Check used item values, sequence bounds, speed and state parity."
+    },
+    "N58043": {
+      "file": "N58043.cob",
+      "reads": ["cc-held", "cc-next", "cc-total"],
+      "writes": ["cc-free", "cc-held", "cc-state", "cc-status", "cc-writer"],
+      "calls": [],
+      "role": "Return the full stored hold to free and mark the reversal."
+    },
+    "N61492": {
+      "file": "N61492.cob",
+      "reads": [
+        "cc-amount", "cc-day", "cc-face", "cc-flag", "cc-ibase", "cc-irev",
+        "cc-iwant", "cc-mwant", "cc-op", "cc-speed", "cc-stamp", "cc-state"
+      ],
+      "writes": ["cc-status"],
+      "calls": [],
+      "role": "Match equal item tickets against stored day, prior revisions and payload."
+    },
+    "N61638": {
+      "file": "N61638.cob",
+      "reads": ["cc-basis", "cc-flag", "cc-free", "cc-next", "cc-portion", "cc-total"],
+      "writes": [
+        "cc-bond", "cc-face", "cc-free", "cc-held", "cc-speed", "cc-state",
+        "cc-status", "cc-writer"
+      ],
+      "calls": [],
+      "role": "Fund a new hold and store principal, bond and speed."
+    },
+    "N65208": {
+      "file": "N65208.cob",
+      "reads": ["cc-bbase", "cc-bseq", "cc-mrev", "cc-paid", "cc-phase", "cc-today"],
+      "writes": ["cc-status"],
+      "calls": [],
+      "role": "Validate batch checkpoint history and the immediate post-close paid balance."
+    },
+    "N70429": {
+      "file": "N70429.cob",
+      "reads": [
+        "cc-day", "cc-fault", "cc-irev", "cc-iwant", "cc-mrev", "cc-mwant", "cc-today"
+      ],
+      "writes": ["cc-status"],
+      "calls": [],
+      "role": "Check fresh date, contention and both expected revisions in order."
+    },
+    "N74026": {
+      "file": "N74026.ctl",
+      "reads": ["cc-op", "cc-plan"],
+      "writes": [],
+      "calls": [],
+      "role": "Schedule payout preparation, bind tariff selectors and dispatch the operation."
+    },
+    "N75309": {
+      "file": "N75309.cob",
+      "reads": ["cc-amount", "cc-flag", "cc-op", "cc-status"],
+      "writes": ["cc-status"],
+      "calls": ["N70429"],
+      "role": "Validate fresh flags and amounts before date and concurrency checks."
+    },
+    "N79204": {
+      "file": "N79204.cob",
+      "reads": ["cc-fault", "cc-mrev", "cc-op", "cc-status"],
+      "writes": ["cc-status"],
+      "calls": ["N32981", "N80527"],
+      "role": "Check merchant exhaustion, branch by workflow and apply the final fault veto."
+    },
+    "N80527": {
+      "file": "N80527.cob",
+      "reads": [
+        "cc-free", "cc-next", "cc-op", "cc-phase", "cc-pool", "cc-portion", "cc-today"
+      ],
+      "writes": ["cc-next", "cc-status"],
+      "calls": [],
+      "role": "Check sweep phase, close date limit and sweep balance bounds."
+    },
+    "N81354": {
+      "file": "N81354.cob",
+      "reads": [
+        "cc-bbase", "cc-bseq", "cc-ibase", "cc-mrev", "cc-phase", "cc-stamp",
+        "cc-status", "cc-today"
+      ],
+      "writes": ["cc-status"],
+      "calls": ["N37620"],
+      "role": "Link item history to merchant and batch timing before balance checks."
+    },
+    "N82517": {
+      "file": "N82517.cob",
+      "reads": ["cc-bseq", "cc-op", "cc-status", "cc-ticket"],
+      "writes": ["cc-status", "cc-writer"],
+      "calls": ["N24651", "N75309", "N79204", "N94785", "N98326"],
+      "role": "Sequence batch validation, merchant replay, checks and guarded mutation."
+    },
+    "N89305": {
+      "file": "N89305.sql",
+      "reads": ["cc-basis", "cc-held", "cc-op", "cc-room"],
+      "writes": ["cc-rate"],
+      "calls": [],
+      "role": "Select the banded rate by held versus room or twice basis versus room."
+    },
+    "N91462": {
+      "file": "N91462.cob",
+      "reads": [
+        "cc-basis", "cc-bond", "cc-free", "cc-next", "cc-op", "cc-paid",
+        "cc-pool", "cc-total"
+      ],
+      "writes": ["cc-next", "cc-status"],
+      "calls": [],
+      "role": "Check release or reversal destinations and leave the final sum in cc-next."
+    },
+    "N94785": {
+      "file": "N94785.cob",
+      "reads": [
+        "cc-amount", "cc-day", "cc-fault", "cc-iwant", "cc-mid", "cc-mwant",
+        "cc-op", "cc-status", "cc-ticket"
+      ],
+      "writes": ["cc-status"],
+      "calls": ["N03159", "N20867", "N37096"],
+      "role": "Validate command form and op, then order merchant, item and key checks."
+    },
+    "N98326": {
+      "file": "N98326.cob",
+      "reads": ["cc-mrev", "cc-op", "cc-ticket"],
+      "writes": ["cc-bbase", "cc-bseq", "cc-mrev"],
+      "calls": ["N06591", "N29740"],
+      "role": "Record the batch checkpoint, advance merchant revision and select sweep or close."
+    }
+  },
+  "excluded": [
+    "N01578", "N05183", "N06128", "N06715", "N12361", "N18633", "N26057",
+    "N29821", "N36157", "N36890", "N42713", "N45623", "N48235", "N53620",
+    "N58941", "N67250", "N68169", "N71436", "N74691", "N79641", "N82013",
+    "N83524", "N83946", "N94352", "N95913", "N98134"
+  ],
+  "routes": [
+    {
+      "id": "planA",
+      "condition": "cc-plan A selects level",
+      "target": "N27619",
+      "evidence": ["N74026.ctl:3", "N13862.csv:1", "N74026.ctl:4"]
+    },
+    {
+      "id": "planB",
+      "condition": "cc-plan B selects banded",
+      "target": "N89305",
+      "evidence": ["N74026.ctl:3", "N13862.csv:2", "N74026.ctl:5"]
+    },
+    {
+      "id": "default",
+      "condition": "Missing plan row including C or unknown selector uses level",
+      "target": "N27619",
+      "evidence": ["N74026.ctl:3", "N13862.csv:1-2", "N74026.ctl:4"]
+    },
+    {
+      "id": "online",
+      "condition": "cc-op outside S and C, including R, P, V, I and unknown values",
+      "target": "N46183",
+      "evidence": ["N74026.ctl:7-8"]
+    },
+    {
+      "id": "batch",
+      "condition": "cc-op S or C",
+      "target": "N82517",
+      "evidence": ["N74026.ctl:7"]
+    }
+  ],
+  "writers": {
+    "R": [
+      "cc-bond", "cc-face", "cc-free", "cc-held", "cc-ibase", "cc-irev",
+      "cc-iseq", "cc-mrev", "cc-speed", "cc-stamp", "cc-state"
+    ],
+    "P": [
+      "cc-held", "cc-ibase", "cc-irev", "cc-iseq", "cc-mrev",
+      "cc-paid", "cc-pool", "cc-stamp", "cc-state"
+    ],
+    "V": [
+      "cc-free", "cc-held", "cc-ibase", "cc-irev", "cc-iseq",
+      "cc-mrev", "cc-stamp", "cc-state"
+    ],
+    "S": ["cc-bbase", "cc-bseq", "cc-free", "cc-mrev", "cc-phase", "cc-pool"],
+    "C": ["cc-bbase", "cc-bseq", "cc-mrev", "cc-paid", "cc-phase", "cc-today"],
+    "X": []
+  }
+}

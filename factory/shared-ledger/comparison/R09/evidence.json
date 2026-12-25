@@ -1,0 +1,704 @@
+{
+  "units": {
+    "N74026": {
+      "reads": ["cc-op","cc-plan"],
+      "writes": [],
+      "calls": [],
+      "links": [
+        {"source":[1,2],"java":[2,3],"rule":"Use the payout flow for every independent decision."},
+        {"source":[2,2],"java":[116,119],"rule":"Prepare the numeric operands before validation. Invalid operands cannot reach any auxiliary consumer."},
+        {"source":[2,2],"java":[131,137],"rule":"Run N50146 first for room and basis."},
+        {"source":[3,3],"java":[139,143],"rule":"Route by plan through N13862. Any unmapped plan including C takes level. V11 and V12 use this fallback on their respective prefixes."},
+        {"source":[4,4],"java":[140,140],"rule":"Bind explicit level to N27619."},
+        {"source":[4,4],"java":[142,142],"rule":"Bind fallback level to the same N27619 calculation."},
+        {"source":[5,5],"java":[141,141],"rule":"Bind banded to N89305."},
+        {"source":[6,6],"java":[145,151],"rule":"Run N45923 last using the selected rate."},
+        {"source":[7,8],"java":[106,106],"rule":"Only S and C use the batch entry N82517. Other operations enter N46183."},
+        {"source":[7,8],"java":[119,123],"rule":"Both entries share validation before batch or online ticket handling. Only online inquiry returns here."},
+        {"source":[7,8],"java":[125,127],"rule":"After write checks dispatch to the batch or online writer according to the same selection."}
+      ]
+    },
+    "N50146": {
+      "reads": ["cc-amount","cc-face","cc-limit","cc-op","cc-paid","cc-pool"],
+      "writes": ["cc-basis","cc-room"],
+      "calls": [],
+      "links": [
+        {"source":[9,11],"java":[131,132],"rule":"Return room followed by basis to preparation."},
+        {"source":[14,15],"java":[131,131],"rule":"Clamp limit minus paid at zero. V04 and V09 reflect reduced room after earlier releases."},
+        {"source":[16,17],"java":[132,133],"rule":"R uses the requested amount as basis."},
+        {"source":[18,18],"java":[134,134],"rule":"P, V and I use stored face, including the mismatched confirmation at V02."},
+        {"source":[19,20],"java":[135,136],"rule":"S and C use pool. All unrecognized operations have zero basis."}
+      ]
+    },
+    "N13862": {
+      "reads": [],
+      "writes": [],
+      "calls": [],
+      "links": [
+        {"source":[1,1],"java":[140,140],"rule":"A maps to level, observed at V01."},
+        {"source":[2,2],"java":[141,141],"rule":"B maps to banded, observed at V06 and V16."}
+      ]
+    },
+    "N27619": {
+      "reads": ["cc-op"],
+      "writes": ["cc-rate"],
+      "calls": [],
+      "links": [
+        {"source":[7,8],"java":[139,143],"rule":"Level supplies the rate for explicit A and the default branch."},
+        {"source":[11,11],"java":[155,155],"rule":"Rate is 2000 for S or C and 250 otherwise. V11, V12 and V13 show both rates at their stated prefixes."}
+      ]
+    },
+    "N89305": {
+      "reads": ["cc-basis","cc-held","cc-op","cc-room"],
+      "writes": ["cc-rate"],
+      "calls": [],
+      "links": [
+        {"source":[7,8],"java":[139,141],"rule":"Banded supplies the rate for B."},
+        {"source":[11,13],"java":[159,159],"rule":"S or C uses 1000 above room in held funds, else 3000. V16 and V17 show the latter and V19 and V20 the former after a hold."},
+        {"source":[14,16],"java":[160,160],"rule":"Online rate is 375 if twice basis exceeds room, else 125. V06 and V18 are above, V07 is at equality."}
+      ]
+    },
+    "N45923": {
+      "reads": ["cc-basis","cc-flag","cc-held","cc-op","cc-rate","cc-room","cc-speed"],
+      "writes": ["cc-portion"],
+      "calls": [],
+      "links": [
+        {"source":[10,11],"java":[145,151],"rule":"Both branches return portion with a widened product."},
+        {"source":[14,15],"java":[145,146],"rule":"S and C truncate basis times rate divided by 10000 as in V12, V13, V16, V17, V19 and V20 at their stated prefixes."},
+        {"source":[18,19],"java":[148,148],"rule":"Use the command flag for R and stored speed for other online operations."},
+        {"source":[19,22],"java":[149,149],"rule":"E adds 125 when held exceeds room, else 75. Other services add zero. V06 and V07 show the two E cases."},
+        {"source":[16,24],"java":[149,150],"rule":"Round the online product upward by adding 9999 before division by 10000. V08 through V10 show recalculation without replacing the stored bond."}
+      ]
+    },
+    "N46183": {
+      "reads": ["cc-iseq","cc-op","cc-status","cc-ticket"],
+      "writes": ["cc-status","cc-writer"],
+      "calls": ["N08274","N45078","N61492","N75309","N79204","N94785"],
+      "links": [
+        {"source":[7,9],"java":[119,122],"rule":"Online defaults to X. Validate before tickets and stop at the first terminal status."},
+        {"source":[7,7],"java":[109,110],"rule":"An X reply includes both unedited images after status and writer."},
+        {"source":[9,14],"java":[257,257],"rule":"Inquiry requires ticket zero or returns TICK, bypassing item ticket ordering."},
+        {"source":[15,16],"java":[258,258],"rule":"Other online operations reject zero and R also rejects 99999 with TICK."},
+        {"source":[17,18],"java":[259,259],"rule":"Return PAST below the item sequence."},
+        {"source":[19,21],"java":[260,261],"rule":"Equal sequence invokes item replay before current checks. A larger sequence continues."},
+        {"source":[23,25],"java":[121,122],"rule":"Only a clear status admits argument and current-image checks."},
+        {"source":[26,28],"java":[122,123],"rule":"Valid inquiry keeps X and bypasses write checks, including write interruption at V04."},
+        {"source":[29,33],"java":[125,127],"rule":"Other online operations require successful write checks before the item writer. On any error keep X."}
+      ]
+    },
+    "N82517": {
+      "reads": ["cc-bseq","cc-op","cc-status","cc-ticket"],
+      "writes": ["cc-status","cc-writer"],
+      "calls": ["N24651","N75309","N79204","N94785","N98326"],
+      "links": [
+        {"source":[7,9],"java":[119,122],"rule":"Batch defaults to X and requires validation before checking batch tickets."},
+        {"source":[7,7],"java":[109,110],"rule":"With X return status and both images unchanged."},
+        {"source":[10,12],"java":[275,275],"rule":"TICK for zero or the last possible ticket on S."},
+        {"source":[13,14],"java":[276,276],"rule":"PAST for a ticket below the batch sequence."},
+        {"source":[15,17],"java":[277,278],"rule":"Equal ticket invokes batch replay. A larger ticket continues."},
+        {"source":[19,21],"java":[121,122],"rule":"Validate arguments and current values only after ticket checks pass."},
+        {"source":[22,24],"java":[125,126],"rule":"Apply common write checks, preserving X on failure."},
+        {"source":[25,27],"java":[127,127],"rule":"Only a successful batch reaches its merchant writer."}
+      ]
+    },
+    "N94785": {
+      "reads": ["cc-amount","cc-day","cc-fault","cc-iwant","cc-mid","cc-mwant","cc-op","cc-status","cc-ticket"],
+      "writes": ["cc-status"],
+      "calls": ["N03159","N20867","N37096"],
+      "links": [
+        {"source":[7,11],"java":[32,39],"rule":"A nondigit in an unsigned decimal field yields a negative marker without editing the input."},
+        {"source":[7,11],"java":[164,166],"rule":"Malformed day, ticket, either expected revision or amount returns FORM."},
+        {"source":[12,14],"java":[167,167],"rule":"FORM also covers zero merchant ID or fault outside 0, 1 and 2."},
+        {"source":[15,17],"java":[168,168],"rule":"Only R, P, V, I, S and C are allowed. Otherwise return OPER."},
+        {"source":[18,20],"java":[170,170],"rule":"After command acceptance validate the merchant."},
+        {"source":[21,23],"java":[171,171],"rule":"A valid merchant permits item validation."},
+        {"source":[24,26],"java":[172,173],"rule":"Only after both images pass, check keys and their relationship."}
+      ]
+    },
+    "N20867": {
+      "reads": ["cc-account","cc-bbase","cc-bseq","cc-free","cc-gate","cc-held","cc-limit","cc-mrev","cc-paid","cc-phase","cc-plan","cc-pool","cc-today"],
+      "writes": ["cc-status"],
+      "calls": ["N65208"],
+      "links": [
+        {"source":[7,12],"java":[32,39],"rule":"Treat each merchant numeric field as unsigned decimal and mark any nondigit."},
+        {"source":[7,12],"java":[177,178],"rule":"MIMG on malformed today, revision, balances, limit, batch sequence or base."},
+        {"source":[13,16],"java":[179,179],"rule":"MIMG on account 000 or day zero."},
+        {"source":[17,18],"java":[180,180],"rule":"MIMG unless plan is A, B or C."},
+        {"source":[19,22],"java":[181,182],"rule":"MIMG outside gates O, D, F or phases 0, 1."},
+        {"source":[23,24],"java":[183,183],"rule":"MIMG if paid exceeds limit."},
+        {"source":[25,26],"java":[184,184],"rule":"Revision zero requires zero held and paid or MIMG."},
+        {"source":[27,28],"java":[185,185],"rule":"On success continue with merchant batch history."}
+      ]
+    },
+    "N65208": {
+      "reads": ["cc-bbase","cc-bseq","cc-mrev","cc-paid","cc-phase","cc-today"],
+      "writes": ["cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,11],"java":[189,191],"rule":"No batch sequence requires phase and base both zero or MIMG. This case ends the history check."},
+        {"source":[12,13],"java":[192,192],"rule":"With batch history, a base at or above the merchant revision returns MIMG."},
+        {"source":[14,17],"java":[193,193],"rule":"Swept history rejects final ticket 99999 with MIMG and skips close checks."},
+        {"source":[18,19],"java":[194,194],"rule":"Closed history requires day and ticket at least two and base at least one or MIMG."},
+        {"source":[20,21],"java":[195,196],"rule":"Immediately after a close, nonzero paid is MIMG. Otherwise history passes."}
+      ]
+    },
+    "N03159": {
+      "reads": ["cc-bond","cc-face","cc-ibase","cc-irev","cc-iseq","cc-owner","cc-ref","cc-speed","cc-stamp","cc-state"],
+      "writes": ["cc-status"],
+      "calls": ["N56820"],
+      "links": [
+        {"source":[7,10],"java":[32,39],"rule":"Read each item numeric without modifying malformed bytes."},
+        {"source":[7,10],"java":[200,202],"rule":"IIMG if revision, face, bond, stamp, sequence or base contains a nondigit."},
+        {"source":[11,14],"java":[203,203],"rule":"Zero owner returns IIMG."},
+        {"source":[15,20],"java":[204,208],"rule":"U accepts only zero fields after state including speed, else IIMG. The control reference may be unused."},
+        {"source":[21,22],"java":[209,209],"rule":"A used control reference returns IIMG."},
+        {"source":[23,26],"java":[210,211],"rule":"Validate used H, P and V records further. Unknown states return IIMG."}
+      ]
+    },
+    "N56820": {
+      "reads": ["cc-bond","cc-face","cc-ibase","cc-irev","cc-iseq","cc-speed","cc-stamp","cc-state"],
+      "writes": ["cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,8],"java":[215,215],"rule":"IIMG for zero revision, face, bond or stamp."},
+        {"source":[9,12],"java":[216,216],"rule":"IIMG if bond exceeds face, sequence trails revision or base precedes revision minus one."},
+        {"source":[13,14],"java":[217,217],"rule":"IIMG unless stored speed is N or E."},
+        {"source":[15,16],"java":[218,218],"rule":"Expedited face above 5000000 or off the five-unit grid returns IIMG."},
+        {"source":[17,20],"java":[219,220],"rule":"A hold needs an odd revision and a ticket below 99999 or IIMG."},
+        {"source":[21,22],"java":[221,224],"rule":"P and V require even revision or IIMG."}
+      ]
+    },
+    "N37096": {
+      "reads": ["cc-account","cc-key","cc-mid","cc-op","cc-owner","cc-ref","cc-state"],
+      "writes": ["cc-status"],
+      "calls": ["N81354"],
+      "links": [
+        {"source":[7,9],"java":[228,228],"rule":"KEYS if mid or owner differs from account or key differs from reference."},
+        {"source":[10,13],"java":[229,229],"rule":"S and C accept only key 0000, else SLOT. End link checks on this branch."},
+        {"source":[14,15],"java":[230,230],"rule":"Online key 0000 returns SLOT."},
+        {"source":[16,17],"java":[231,232],"rule":"Only used online items need cross-record history checks."}
+      ]
+    },
+    "N81354": {
+      "reads": ["cc-bbase","cc-bseq","cc-ibase","cc-mrev","cc-phase","cc-stamp","cc-status","cc-today"],
+      "writes": ["cc-status"],
+      "calls": ["N37620"],
+      "links": [
+        {"source":[7,9],"java":[236,236],"rule":"LINK when item base is at least merchant revision or stamp is in the future."},
+        {"source":[10,11],"java":[237,237],"rule":"LINK when a batch and item share a pre-write revision."},
+        {"source":[12,15],"java":[238,239],"rule":"Without batch history or with a newer item, stamp must equal today or LINK."},
+        {"source":[16,17],"java":[240,242],"rule":"An item older than a close must predate today or LINK. Older items after a sweep may be from today."},
+        {"source":[19,21],"java":[243,243],"rule":"Only a valid history reaches balance checks."}
+      ]
+    },
+    "N37620": {
+      "reads": ["cc-bond","cc-face","cc-held","cc-paid","cc-stamp","cc-state","cc-today","cc-total"],
+      "writes": ["cc-status","cc-total"],
+      "calls": [],
+      "links": [
+        {"source":[7,12],"java":[247,249],"rule":"For H retain face plus stored bond as total. Return LINK if held cannot cover it."},
+        {"source":[13,17],"java":[250,253],"rule":"LINK if a same-day paid face exceeds paid. Prior-day payments and reversals pass."}
+      ]
+    },
+    "N61492": {
+      "reads": ["cc-amount","cc-day","cc-face","cc-flag","cc-ibase","cc-irev","cc-iwant","cc-mwant","cc-op","cc-speed","cc-stamp","cc-state"],
+      "writes": ["cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[265,267],"rule":"CLSH unless the retry names the stored stamp, merchant base and preceding item revision."},
+        {"source":[10,11],"java":[268,268],"rule":"H echoes R only for matching face and speed."},
+        {"source":[11,11],"java":[268,268],"rule":"V14 shows ECHO for its original request after the sweep and day close in its prefix."},
+        {"source":[12,13],"java":[269,269],"rule":"P echoes P for matching face and absent flag."},
+        {"source":[14,15],"java":[270,270],"rule":"V echoes V for zero amount and absent flag."},
+        {"source":[16,17],"java":[271,271],"rule":"Other equal-ticket commands clash with the item write and return CLSH."}
+      ]
+    },
+    "N24651": {
+      "reads": ["cc-amount","cc-bbase","cc-day","cc-flag","cc-iwant","cc-mwant","cc-op","cc-phase","cc-prior","cc-today","cc-when"],
+      "writes": ["cc-prior","cc-status","cc-when"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[282,283],"rule":"Phase 1 identifies a sweep on the current day."},
+        {"source":[10,13],"java":[282,283],"rule":"Phase 0 identifies a close on the preceding day."},
+        {"source":[14,17],"java":[284,285],"rule":"ECHO requires matching operation, day and batch base, zero item revision and amount, and absent flag."},
+        {"source":[17,17],"java":[285,285],"rule":"V19 shows ECHO after the intervening online write in its prefix."},
+        {"source":[18,19],"java":[286,286],"rule":"A different command on that ticket returns CLSH."},
+        {"source":[19,19],"java":[286,286],"rule":"V20 shows CLSH for the close on that sweep ticket."}
+      ]
+    },
+    "N75309": {
+      "reads": ["cc-amount","cc-flag","cc-op","cc-status"],
+      "writes": ["cc-status"],
+      "calls": ["N70429"],
+      "links": [
+        {"source":[7,9],"java":[290,290],"rule":"R requires N or E, else FLAG."},
+        {"source":[10,11],"java":[291,291],"rule":"All other operations require flag 0, else FLAG."},
+        {"source":[12,16],"java":[292,295],"rule":"AMNT on zero R or P amount. E also requires a multiple of five at most 5000000."},
+        {"source":[17,18],"java":[296,298],"rule":"AMNT if a different operation has nonzero amount."},
+        {"source":[20,22],"java":[299,299],"rule":"Only valid arguments reach date, contention and revision checks."}
+      ]
+    },
+    "N70429": {
+      "reads": ["cc-day","cc-fault","cc-irev","cc-iwant","cc-mrev","cc-mwant","cc-today"],
+      "writes": ["cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[303,303],"rule":"A different day returns DATE first."},
+        {"source":[10,11],"java":[304,304],"rule":"Read fault 1 returns BUSY before checking revisions."},
+        {"source":[12,13],"java":[305,305],"rule":"Merchant revision mismatch returns MVER."},
+        {"source":[14,16],"java":[306,307],"rule":"Item revision mismatch returns IVER, otherwise continue."}
+      ]
+    },
+    "N45078": {
+      "reads": ["cc-basis","cc-bond","cc-gate","cc-next","cc-pool","cc-room","cc-state"],
+      "writes": ["cc-next","cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[311,311],"rule":"Unused item returns IDLE."},
+        {"source":[10,11],"java":[312,312],"rule":"Paid item returns SENT."},
+        {"source":[11,11],"java":[312,312],"rule":"V04 shows SENT on its prefix despite a write interruption flag."},
+        {"source":[12,13],"java":[313,313],"rule":"Reversed item returns VOID."},
+        {"source":[14,17],"java":[314,315],"rule":"For H compute pool plus stored bond. Frozen gate, basis above room or pool overflow gives TIED."},
+        {"source":[17,17],"java":[315,315],"rule":"V09 shows TIED after a different item consumes room in its prefix."},
+        {"source":[18,19],"java":[316,316],"rule":"Other holds return HELD."}
+      ]
+    },
+    "N79204": {
+      "reads": ["cc-fault","cc-mrev","cc-op","cc-status"],
+      "writes": ["cc-status"],
+      "calls": ["N32981","N80527"],
+      "links": [
+        {"source":[7,9],"java":[320,320],"rule":"Merchant revision 99999 prevents every write with MEND."},
+        {"source":[10,11],"java":[321,321],"rule":"At 99998 only R and S return MEND."},
+        {"source":[12,15],"java":[322,322],"rule":"S and C use batch checks. Other writes use item checks."},
+        {"source":[17,19],"java":[323,324],"rule":"Only an otherwise valid write with fault 2 returns FAIL. Preserve earlier errors."},
+        {"source":[18,18],"java":[323,323],"rule":"V16 shows FAIL with X and untouched images before the later V17 retry."}
+      ]
+    },
+    "N80527": {
+      "reads": ["cc-free","cc-next","cc-op","cc-phase","cc-pool","cc-portion","cc-today"],
+      "writes": ["cc-next","cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[328,328],"rule":"S in phase 1 returns DONE."},
+        {"source":[10,11],"java":[329,329],"rule":"C in phase 0 returns NEED before checking final day."},
+        {"source":[12,13],"java":[330,330],"rule":"C on day 9999 returns LAST."},
+        {"source":[14,18],"java":[331,334],"rule":"S computes free plus portion. OVER if this exceeds eight digits or portion exceeds pool."}
+      ]
+    },
+    "N32981": {
+      "reads": ["cc-basis","cc-irev","cc-op","cc-room","cc-status"],
+      "writes": ["cc-status"],
+      "calls": ["N13975","N52631","N91462"],
+      "links": [
+        {"source":[7,8],"java":[339,339],"rule":"IEND at revision 999 for any item write and at 998 for R."},
+        {"source":[9,12],"java":[340,341],"rule":"Check gates, states and face next. Stop on failure."},
+        {"source":[13,15],"java":[342,342],"rule":"R or P above remaining room returns CAPX."},
+        {"source":[16,19],"java":[343,343],"rule":"R checks new hold arithmetic. P and V check settlement arithmetic."}
+      ]
+    },
+    "N13975": {
+      "reads": ["cc-amount","cc-face","cc-gate","cc-op","cc-stamp","cc-state","cc-today"],
+      "writes": ["cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[347,347],"rule":"R requires an open gate or GATE."},
+        {"source":[10,11],"java":[348,348],"rule":"P at a frozen gate returns GATE. V has no gate restriction."},
+        {"source":[12,13],"java":[349,349],"rule":"R against a hold returns LIVE."},
+        {"source":[14,15],"java":[350,350],"rule":"P and V require a hold or return LIVE."},
+        {"source":[16,17],"java":[351,351],"rule":"REST forbids reopening a paid or reversed item on its stamp day."},
+        {"source":[17,17],"java":[351,351],"rule":"V05 shows REST following the earlier same-day payment in its prefix."},
+        {"source":[18,19],"java":[352,352],"rule":"P with a different amount from face returns FACE."},
+        {"source":[19,19],"java":[352,352],"rule":"V02 shows FACE and leaves the held item intact for its subsequent confirmation."}
+      ]
+    },
+    "N52631": {
+      "reads": ["cc-basis","cc-free","cc-held","cc-next","cc-portion","cc-total"],
+      "writes": ["cc-next","cc-status","cc-total"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[357,358],"rule":"Total is basis plus portion. Insufficient free funds return CASH."},
+        {"source":[10,14],"java":[359,360],"rule":"Compute held plus total. OVER for more than eight digits or a basis or portion wider than seven digits."}
+      ]
+    },
+    "N91462": {
+      "reads": ["cc-basis","cc-bond","cc-free","cc-next","cc-op","cc-paid","cc-pool","cc-total"],
+      "writes": ["cc-next","cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,10],"java":[365,367],"rule":"P checks pool plus stored bond first. More than eight digits returns OVER."},
+        {"source":[11,15],"java":[368,369],"rule":"P then saves paid plus basis in next, again returning OVER on overflow."},
+        {"source":[17,21],"java":[370,373],"rule":"V adds the linked face and bond total to free and returns OVER on overflow."}
+      ]
+    },
+    "N08274": {
+      "reads": ["cc-irev","cc-mrev","cc-op","cc-ticket","cc-today"],
+      "writes": ["cc-ibase","cc-irev","cc-iseq","cc-mrev","cc-stamp"],
+      "calls": ["N47836","N58043","N61638"],
+      "links": [
+        {"source":[7,9],"java":[378,380],"rule":"Store the prior merchant revision, command ticket and current day on the item."},
+        {"source":[10,11],"java":[381,382],"rule":"Advance item and merchant revisions once."},
+        {"source":[12,14],"java":[383,384],"rule":"R dispatches to booking."},
+        {"source":[15,16],"java":[385,385],"rule":"P dispatches to release."},
+        {"source":[17,18],"java":[386,386],"rule":"V dispatches to reversal."}
+      ]
+    },
+    "N61638": {
+      "reads": ["cc-basis","cc-flag","cc-free","cc-next","cc-portion","cc-total"],
+      "writes": ["cc-bond","cc-face","cc-free","cc-held","cc-speed","cc-state","cc-status","cc-writer"],
+      "calls": [],
+      "links": [
+        {"source":[7,8],"java":[392,393],"rule":"Deduct total from free and install the checked held balance."},
+        {"source":[9,12],"java":[394,397],"rule":"Change state to H, store basis as face, portion as bond and flag as speed."},
+        {"source":[13,14],"java":[398,398],"rule":"Return BOOK with writer R."},
+        {"source":[14,14],"java":[392,398],"rule":"V01, V06, V07, V11 and V18 each show BOOK and the paired balance and item changes on their stated prefixes."}
+      ]
+    },
+    "N47836": {
+      "reads": ["cc-bond","cc-held","cc-next","cc-pool","cc-total"],
+      "writes": ["cc-held","cc-paid","cc-pool","cc-state","cc-status","cc-writer"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[402,404],"rule":"Remove the linked total from held, add the stored bond to pool and install checked paid."},
+        {"source":[10,12],"java":[405,406],"rule":"Set item state P and return PAID with writer P."},
+        {"source":[12,12],"java":[402,406],"rule":"V03 shows a corrected release, V08 retains the original bond despite recalculation and V15 shows payment after day close, each on its own prefix."}
+      ]
+    },
+    "N58043": {
+      "reads": ["cc-held","cc-next","cc-total"],
+      "writes": ["cc-free","cc-held","cc-state","cc-status","cc-writer"],
+      "calls": [],
+      "links": [
+        {"source":[7,8],"java":[410,411],"rule":"Remove the linked total from held and install the checked refund to free."},
+        {"source":[9,11],"java":[412,413],"rule":"Set state V and return BACK with writer V."},
+        {"source":[11,11],"java":[410,413],"rule":"V10 shows the stored principal and bond returned despite the prior TIED inquiry."}
+      ]
+    },
+    "N98326": {
+      "reads": ["cc-mrev","cc-op","cc-ticket"],
+      "writes": ["cc-bbase","cc-bseq","cc-mrev"],
+      "calls": ["N06591","N29740"],
+      "links": [
+        {"source":[7,9],"java":[417,419],"rule":"Save the prior revision as batch base and ticket as sequence, then increment merchant revision."},
+        {"source":[10,11],"java":[420,420],"rule":"S selects the sweep writer."},
+        {"source":[12,14],"java":[421,421],"rule":"The remaining batch command C selects day close."}
+      ]
+    },
+    "N29740": {
+      "reads": ["cc-next","cc-pool","cc-portion"],
+      "writes": ["cc-free","cc-phase","cc-pool","cc-status","cc-writer"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[425,427],"rule":"Subtract portion from pool, install checked free and mark phase 1."},
+        {"source":[10,11],"java":[428,428],"rule":"Return SWPT with writer B and preserve the control item."},
+        {"source":[11,11],"java":[425,428],"rule":"V12 shows a default-rate sweep. V17 shows a successful sweep on retry after V16."}
+      ]
+    },
+    "N06591": {
+      "reads": ["cc-today"],
+      "writes": ["cc-paid","cc-phase","cc-status","cc-today","cc-writer"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[432,434],"rule":"Advance the business day, reset paid and set phase 0."},
+        {"source":[10,11],"java":[435,435],"rule":"Return NEXT with writer B and preserve the control item."},
+        {"source":[11,11],"java":[432,435],"rule":"V13 shows day close following its sweep while a hold remains outstanding."}
+      ]
+    },
+    "N83524": {
+      "reads": ["cc-op","cc-plan"],
+      "writes": [],
+      "calls": [],
+      "links": [
+        {"source":[1,2],"java":[2,3],"rule":"Excluded schedule. This root declares DISPUTE and starts with N06128. The public decision always selects PAYOUT."},
+        {"source":[3,5],"java":[139,143],"rule":"Excluded DISPUTE plan table N36157, default basic, basic binding N95913 and graded binding N48235. Payout selects level or banded."},
+        {"source":[6,6],"java":[145,150],"rule":"DISPUTE ends preparation with N79641, outside the payout portion calculation."},
+        {"source":[7,7],"java":[120,120],"rule":"DISPUTE sends S and C to N53620. Payout sends both through the batch ticket path."},
+        {"source":[8,8],"java":[168,168],"rule":"DISPUTE online N98134 is unreachable. Payout excludes its B, X and Q operations."}
+      ]
+    },
+    "N06128": {
+      "reads": ["cc-amount","cc-face","cc-limit","cc-op","cc-paid","cc-pool"],
+      "writes": ["cc-basis","cc-room"],
+      "calls": [],
+      "links": [
+        {"source":[9,11],"java":[131,132],"rule":"DISPUTE returns room and basis through a separate first function outside payout."},
+        {"source":[14,18],"java":[131,131],"rule":"Excluded DISPUTE room is further capped by pool headroom for B, Q and S and zero otherwise. Payout uses remaining daily limit."},
+        {"source":[19,23],"java":[132,137],"rule":"Excluded DISPUTE basis caps a positive B or Q amount at face, defaults zero amount to face and otherwise yields zero. Payout has its own operation selection."}
+      ]
+    },
+    "N36157": {
+      "reads": [],
+      "writes": [],
+      "calls": [],
+      "links": [
+        {"source":[1,1],"java":[140,140],"rule":"The A to basic row belongs only to DISPUTE. Payout selects level."},
+        {"source":[2,2],"java":[141,141],"rule":"The B to graded row belongs only to DISPUTE. Payout selects banded."}
+      ]
+    },
+    "N95913": {
+      "reads": ["cc-basis","cc-held","cc-op","cc-room"],
+      "writes": ["cc-rate"],
+      "calls": [],
+      "links": [
+        {"source":[7,8],"java":[140,140],"rule":"The basic rate return is outside the payout level binding."},
+        {"source":[11,12],"java":[139,143],"rule":"DISPUTE basic zero rate outside B and Q is excluded by payout rate dispatch."},
+        {"source":[13,15],"java":[155,155],"rule":"DISPUTE basic uses 125 when twice held plus twice basis exceeds room and 100 otherwise. Neither rate is a payout level rate."}
+      ]
+    },
+    "N48235": {
+      "reads": ["cc-basis","cc-held","cc-op","cc-room"],
+      "writes": ["cc-rate"],
+      "calls": [],
+      "links": [
+        {"source":[7,8],"java":[141,141],"rule":"The graded rate return is outside the payout banded binding."},
+        {"source":[11,13],"java":[141,141],"rule":"DISPUTE graded returns zero outside B and Q or 110 when four times held reaches three times room. Payout B plan selects banded."},
+        {"source":[14,17],"java":[159,160],"rule":"Excluded graded basis tiers are 45 at 100000, 65 at 25000, else 85. Payout uses its batch and online thresholds."}
+      ]
+    },
+    "N79641": {
+      "reads": ["cc-basis","cc-flag","cc-held","cc-op","cc-rate","cc-room","cc-speed"],
+      "writes": ["cc-portion"],
+      "calls": [],
+      "links": [
+        {"source":[10,11],"java":[145,150],"rule":"The DISPUTE portion return belongs to its separate final function."},
+        {"source":[14,15],"java":[145,150],"rule":"DISPUTE alone zeros portion outside B and Q or on zero basis. Payout selects batch or online arithmetic."},
+        {"source":[16,17],"java":[150,150],"rule":"DISPUTE applies a 750 floor to the rounded charge and a 5000 cap after additions. These bounds are outside payout."},
+        {"source":[18,21],"java":[148,149],"rule":"Excluded DISPUTE additions are 400 for F, 300 for M and 250 when held plus basis exceeds 90 percent of room. Payout uses E."}
+      ]
+    },
+    "N53620": {
+      "reads": ["cc-op","cc-status"],
+      "writes": ["cc-status","cc-writer"],
+      "calls": ["N01578","N12361","N18633"],
+      "links": [
+        {"source":[7,9],"java":[119,122],"rule":"Excluded DISPUTE batch defaults to X and gates dispatch on N18633. Payout uses its own validation and ticket checks."},
+        {"source":[10,12],"java":[420,420],"rule":"DISPUTE S calls N12361. Payout S uses the reserve sweep."},
+        {"source":[13,14],"java":[421,421],"rule":"DISPUTE C calls N01578. Payout C uses the merchant day close."},
+        {"source":[15,17],"java":[106,106],"rule":"Other operations cannot enter this DISPUTE batch OPER branch through payout."}
+      ]
+    },
+    "N98134": {
+      "reads": ["cc-op","cc-status"],
+      "writes": ["cc-status","cc-writer"],
+      "calls": ["N18633","N26057","N67250","N94352"],
+      "links": [
+        {"source":[7,9],"java":[119,122],"rule":"Excluded DISPUTE online defaults to X and validates via N18633. Payout uses its own initial checks."},
+        {"source":[10,14],"java":[168,168],"rule":"Payout rejects DISPUTE B and X before their respective N67250 and N26057 paths."},
+        {"source":[15,18],"java":[168,168],"rule":"Payout also excludes Q dispatch to N94352 and checks its own allowed operations for OPER."}
+      ]
+    },
+    "N18633": {
+      "reads": ["cc-amount","cc-basis","cc-bbase","cc-bond","cc-bseq","cc-day","cc-face","cc-free","cc-held","cc-ibase","cc-irev","cc-iseq","cc-iwant","cc-limit","cc-mrev","cc-mwant","cc-paid","cc-pool","cc-portion","cc-rate","cc-room","cc-stamp","cc-status","cc-ticket","cc-today"],
+      "writes": ["cc-status"],
+      "calls": ["N06715","N42713","N71436","N74691"],
+      "links": [
+        {"source":[7,11],"java":[164,166],"rule":"DISPUTE combines malformed command fields into a joint NUMB check. Payout starts with command FORM."},
+        {"source":[12,20],"java":[177,178],"rule":"The DISPUTE joint numeric check also includes the merchant fields. Payout separates MIMG."},
+        {"source":[21,26],"java":[200,202],"rule":"Its item fields are part of NUMB. Payout separates IIMG."},
+        {"source":[27,32],"java":[116,119],"rule":"DISPUTE includes all four auxiliaries in NUMB. Payout prepares its own numeric scratch."},
+        {"source":[33,38],"java":[170,172],"rule":"The DISPUTE clear-status calls to N74691 then N06715 are excluded from payout validation."},
+        {"source":[39,44],"java":[120,121],"rule":"DISPUTE continues on success to N71436 then N42713. Payout proceeds through its ticket and argument branches."}
+      ]
+    },
+    "N74691": {
+      "reads": ["cc-account","cc-bbase","cc-bseq","cc-ibase","cc-irev","cc-iseq","cc-iwant","cc-key","cc-mid","cc-mrev","cc-mwant","cc-owner","cc-ref","cc-ticket"],
+      "writes": ["cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,13],"java":[228,230],"rule":"DISPUTE checks blank or mismatched IDs and keys for KEYS. Payout uses image identity and control-slot rules."},
+        {"source":[14,15],"java":[257,258],"rule":"The unconditional DISPUTE zero-ticket TICK rule is excluded. Payout inquiry requires zero."},
+        {"source":[16,19],"java":[120,120],"rule":"DISPUTE REPL on either matching ticket and base is excluded by separate payout ticket paths."},
+        {"source":[20,21],"java":[120,120],"rule":"The DISPUTE OLDT comparison against both sequences does not cross the payout ticket split."},
+        {"source":[22,23],"java":[305,306],"rule":"DISPUTE combines either revision mismatch into VERS. Payout checks merchant and item separately."}
+      ]
+    },
+    "N06715": {
+      "reads": ["cc-bbase","cc-bond","cc-face","cc-gate","cc-held","cc-ibase","cc-limit","cc-mrev","cc-paid","cc-phase","cc-pool","cc-speed","cc-stamp","cc-state","cc-today"],
+      "writes": ["cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[179,179],"rule":"DISPUTE returns DATE on zero today or future stamp. Payout treats zero today as MIMG."},
+        {"source":[7,9],"java":[236,236],"rule":"Payout separately checks a future used-item stamp as LINK."},
+        {"source":[10,13],"java":[181,182],"rule":"DISPUTE GATE outside O or H and PHAS outside O or S are excluded from payout image validation."},
+        {"source":[14,17],"java":[209,211],"rule":"DISPUTE MODE outside F or N and STAT outside O, D or P apply only to its own item states."},
+        {"source":[18,21],"java":[183,184],"rule":"DISPUTE BOOK for paid over limit or pool, zero face or bond above held is outside payout merchant checks."},
+        {"source":[22,25],"java":[215,218],"rule":"DISPUTE BOND rejects any bond outside D, or in D a bond at most 750, above face plus 5000 or missing stamp. Payout uses its own used-item constraints."},
+        {"source":[26,27],"java":[235,237],"rule":"DISPUTE VERS for either base above revision is excluded from payout relationship checks."}
+      ]
+    },
+    "N71436": {
+      "reads": ["cc-day","cc-fault","cc-flag","cc-gate","cc-irev","cc-mrev","cc-op","cc-phase","cc-today"],
+      "writes": ["cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,11],"java":[303,303],"rule":"DISPUTE DATE expects tomorrow for C below the final day and today otherwise. Payout checks today for all current commands."},
+        {"source":[12,15],"java":[320,322],"rule":"DISPUTE FULL on final merchant revision except Q or final item revision except Q and C is excluded by payout write checks."},
+        {"source":[16,19],"java":[168,168],"rule":"B gate H gives GATE and B or X in phase S gives BUSY only in DISPUTE. Payout rejects those operations."},
+        {"source":[20,23],"java":[290,291],"rule":"DISPUTE FLAG allows 0 or M and restricts M to B or Q. Payout has its own service flags."},
+        {"source":[24,25],"java":[304,304],"rule":"DISPUTE FAIL on any nonzero fault is excluded. Payout first checks read contention."},
+        {"source":[24,25],"java":[323,323],"rule":"Payout defers write interruption to successful write checks."}
+      ]
+    },
+    "N42713": {
+      "reads": ["cc-basis","cc-limit","cc-next","cc-op","cc-paid","cc-pool","cc-portion","cc-rate","cc-room","cc-state","cc-status"],
+      "writes": ["cc-next","cc-prior","cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,14],"java":[131,131],"rule":"DISPUTE B, Q or S caps limit minus paid at pool headroom and returns ROOM for a mismatch. Payout computes room directly."},
+        {"source":[15,19],"java":[131,131],"rule":"DISPUTE ROOM for nonzero room on other operations is excluded."},
+        {"source":[20,24],"java":[132,137],"rule":"DISPUTE checks for COST on nonzero basis, rate or portion outside B and Q after room passes. Payout prepares values for its own operations."},
+        {"source":[25,25],"java":[282,283],"rule":"DISPUTE saves state as prior. Payout derives the prior batch operation from phase."}
+      ]
+    },
+    "N67250": {
+      "reads": ["cc-amount","cc-irev","cc-state","cc-status"],
+      "writes": ["cc-status"],
+      "calls": ["N36890","N58941","N82013"],
+      "links": [
+        {"source":[7,13],"java":[168,168],"rule":"Payout excludes DISPUTE B before STAT for non-O, AMNT for zero or FULL for revision 998."},
+        {"source":[14,19],"java":[168,168],"rule":"The DISPUTE B quote call N36890 and conditional capacity call N82013 are unreachable."},
+        {"source":[20,22],"java":[383,386],"rule":"The successful DISPUTE B writer N58941 is outside the online payout writer set."}
+      ]
+    },
+    "N36890": {
+      "reads": ["cc-amount","cc-basis","cc-face","cc-portion","cc-rate","cc-total"],
+      "writes": ["cc-status","cc-total"],
+      "calls": ["N68169"],
+      "links": [
+        {"source":[7,13],"java":[168,168],"rule":"DISPUTE B and Q are excluded before AMNT above face or BASE for basis differing from face at zero amount or from a positive amount."},
+        {"source":[14,17],"java":[168,168],"rule":"DISPUTE RATE outside 45 through 125 or COST outside 750 through 5000 cannot run for payout."},
+        {"source":[18,24],"java":[357,360],"rule":"DISPUTE checks basis plus portion against seven digits for SIZE then calls N68169. Payout booking checks available funds and individual field widths."}
+      ]
+    },
+    "N68169": {
+      "reads": ["cc-next","cc-speed","cc-stamp","cc-state","cc-today"],
+      "writes": ["cc-next","cc-status","cc-when"],
+      "calls": [],
+      "links": [
+        {"source":[7,11],"java":[119,120],"rule":"DISPUTE aging starts at stamp for D or today otherwise. Neither payout entry calls this aging rule."},
+        {"source":[12,16],"java":[119,120],"rule":"The DISPUTE one-day F increment and three-day default are excluded from both payout entries."},
+        {"source":[17,21],"java":[303,303],"rule":"DISPUTE returns DATE past 9999 or stores the aging day. Current payout checks the command day directly."}
+      ]
+    },
+    "N82013": {
+      "reads": ["cc-free","cc-held","cc-mrev","cc-next","cc-room","cc-ticket","cc-today","cc-total","cc-when"],
+      "writes": ["cc-next","cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,12],"java":[168,168],"rule":"DISPUTE B is excluded before computing held plus total, testing free for CASH and comparing the sum to room for CAPS."},
+        {"source":[13,16],"java":[168,168],"rule":"Excluded B checks merchant revision plus two and ticket plus one, each plus days to maturity, for FULL and TICK beyond 99999."}
+      ]
+    },
+    "N58941": {
+      "reads": ["cc-free","cc-next","cc-total"],
+      "writes": ["cc-bond","cc-free","cc-held","cc-state","cc-writer"],
+      "calls": ["N45623"],
+      "links": [
+        {"source":[7,9],"java":[168,168],"rule":"DISPUTE B cannot debit free, install next as held or store the entire debit as bond through payout."},
+        {"source":[10,12],"java":[383,386],"rule":"DISPUTE state D, online writer B and the N45623 call are excluded from item dispatch."}
+      ]
+    },
+    "N26057": {
+      "reads": ["cc-amount","cc-bond","cc-free","cc-next","cc-state","cc-status","cc-today","cc-total","cc-when"],
+      "writes": ["cc-next","cc-status","cc-total"],
+      "calls": ["N68169","N83946"],
+      "links": [
+        {"source":[7,14],"java":[168,168],"rule":"Payout excludes DISPUTE X before STAT for non-D, AMNT for nonzero or the N68169 aging call."},
+        {"source":[15,20],"java":[168,168],"rule":"Excluded X on successful aging sets total to bond and next to free plus total, returning LATE at or after maturity."},
+        {"source":[21,25],"java":[383,386],"rule":"DISPUTE X overflow SIZE and its alternative writer N83946 are outside payout dispatch."}
+      ]
+    },
+    "N83946": {
+      "reads": ["cc-held","cc-next","cc-total"],
+      "writes": ["cc-bond","cc-free","cc-held","cc-state","cc-writer"],
+      "calls": ["N45623"],
+      "links": [
+        {"source":[7,9],"java":[168,168],"rule":"The excluded DISPUTE X writer subtracts total from held, replaces free and clears bond."},
+        {"source":[10,12],"java":[383,386],"rule":"DISPUTE X setting state O and writer R before N45623 is excluded from payout item dispatch."}
+      ]
+    },
+    "N94352": {
+      "reads": ["cc-amount","cc-bond","cc-flag","cc-free","cc-held","cc-next","cc-room","cc-stamp","cc-state","cc-status","cc-today","cc-total","cc-when"],
+      "writes": ["cc-next","cc-status","cc-total","cc-when"],
+      "calls": ["N36890","N68169"],
+      "links": [
+        {"source":[7,11],"java":[168,168],"rule":"Payout excludes DISPUTE Q before state O calls N36890 and on success computes held plus total."},
+        {"source":[12,17],"java":[168,168],"rule":"Excluded Q returns GAPS when total exceeds free or next exceeds room and QUOT otherwise."},
+        {"source":[18,19],"java":[168,168],"rule":"Excluded Q outside O returns ARGS on nonzero amount or flag."},
+        {"source":[20,24],"java":[168,168],"rule":"Excluded Q in D calls N68169 and on success stores bond as total and held minus bond as next."},
+        {"source":[25,30],"java":[168,168],"rule":"Its HELD before maturity and AGED thereafter apply only to DISPUTE Q."},
+        {"source":[31,34],"java":[168,168],"rule":"The Q fallback saving held in next and stamp in when and returning PAID is also excluded."}
+      ]
+    },
+    "N12361": {
+      "reads": ["cc-amount","cc-bond","cc-pool","cc-room","cc-state","cc-status","cc-today","cc-total","cc-when"],
+      "writes": ["cc-next","cc-status","cc-total"],
+      "calls": ["N05183","N68169"],
+      "links": [
+        {"source":[7,14],"java":[328,331],"rule":"DISPUTE S checks D for STAT, amount against bond for AMNT and calls N68169 otherwise. Payout S uses phase checks."},
+        {"source":[15,20],"java":[331,333],"rule":"Excluded DISPUTE S sets total to bond and next to pool plus total after aging, returning WAIT before maturity."},
+        {"source":[21,25],"java":[420,420],"rule":"DISPUTE S returns CAPS above room or calls N05183. Payout dispatches S to sweep."}
+      ]
+    },
+    "N05183": {
+      "reads": ["cc-held","cc-next","cc-paid","cc-total"],
+      "writes": ["cc-bond","cc-held","cc-paid","cc-phase","cc-pool","cc-state","cc-writer"],
+      "calls": ["N45623"],
+      "links": [
+        {"source":[7,10],"java":[425,426],"rule":"DISPUTE S reduces held, replaces pool, increases paid and clears bond. Payout S transfers the reserve portion to free."},
+        {"source":[11,14],"java":[427,428],"rule":"DISPUTE sets state P, phase and writer S and calls N45623. Payout sweep keeps the item intact with phase 1 and writer B."}
+      ]
+    },
+    "N01578": {
+      "reads": ["cc-amount","cc-day","cc-limit","cc-next","cc-paid","cc-pool"],
+      "writes": ["cc-next","cc-paid","cc-phase","cc-status","cc-today","cc-total","cc-when","cc-writer"],
+      "calls": ["N29821"],
+      "links": [
+        {"source":[7,8],"java":[296,297],"rule":"DISPUTE C owns a nonzero AMNT branch. Payout applies its shared zero-amount check to C."},
+        {"source":[9,14],"java":[421,421],"rule":"DISPUTE C saves paid and takes the lesser of pool headroom and limit. The payout close dispatch excludes this scratch calculation."},
+        {"source":[15,20],"java":[432,435],"rule":"DISPUTE copies day to when and today, clears paid, sets phase O and writer C then calls N29821. Payout advances today with phase 0 and writer B."}
+      ]
+    },
+    "N45623": {
+      "reads": ["cc-irev","cc-mrev","cc-ticket","cc-today"],
+      "writes": ["cc-ibase","cc-irev","cc-iseq","cc-stamp"],
+      "calls": ["N29821"],
+      "links": [
+        {"source":[7,10],"java":[378,381],"rule":"DISPUTE records ticket, base, stamp and incremented item revision in a separate writer. Payout performs these updates only in the item path."},
+        {"source":[11,11],"java":[382,386],"rule":"The DISPUTE continuation to N29821 is excluded. Payout item writes increment the merchant revision without batch metadata."}
+      ]
+    },
+    "N29821": {
+      "reads": ["cc-mrev","cc-ticket"],
+      "writes": ["cc-bbase","cc-bseq","cc-mrev","cc-status"],
+      "calls": [],
+      "links": [
+        {"source":[7,9],"java":[417,419],"rule":"DISPUTE records batch sequence and pre-increment base on its shared writer path. Payout reserves these updates for batch."},
+        {"source":[10,10],"java":[420,421],"rule":"The DISPUTE success DONE is excluded by payout dispatch to distinct sweep and close results."}
+      ]
+    }
+  },
+  "port": [
+    {"java":[7,7],"rule":"Lock once for the complete fresh merchant and item images."},
+    {"java":[8,8],"rule":"Decide once using command followed by those locked images."},
+    {"java":[9,11],"rule":"Use character five as writer. Skip staging for X and stage the complete reply once for every other writer."},
+    {"java":[12,13],"rule":"Commit exactly once even for refusals and inquiries. Return the same reply after successful commit."},
+    {"java":[6,14],"rule":"No catch, retry or cleanup call. Any failure from lock, decision, staging or commit escapes immediately and unchanged, including a lost commit acknowledgment."}
+  ],
+  "gaps": [
+    {
+      "id": "numeric-binding",
+      "missing": "The bigint signatures in N50146, N27619, N89305 and N45923 do not specify host conversion of nondigit numeric bytes.",
+      "condition": "A numeric preparation input contains a letter before image validation.",
+      "consequence": "The private auxiliary values or a possible host conversion error before validation cannot be determined from those signatures."
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "invalid-operands",
+      "missing": "There is no explicit pre-validation conversion rule for malformed cc-amount, cc-limit, cc-paid, cc-pool, cc-held or cc-face.",
+      "condition": "At least one such field fails the unsigned digit check.",
+      "consequence": "Preparation is skipped and the first applicable validation result is returned on unchanged images. None of these paths reads auxiliary data. A host abort during conversion would instead preempt that result."
+    }
+  ]
+}

@@ -6,10 +6,10 @@ from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 
 SOURCES = (
-    "lightyear_common/io.py",
     "lightyear_common/settlement.py",
     "lightyear_common/settlement_proof.py",
     "lightyear_judge/settlement.py",
+    "lightyear_judge/settlement_io.py",
 )
 
 

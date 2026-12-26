@@ -3,8 +3,6 @@ name: Judge and factory qualification
 on:
   pull_request:
     paths:
-      - 'src/lightyear_control_tower/lifecycle.py'
-      - 'src/lightyear_control_tower/oidc.py'
       - 'src/lightyear_execution/candidate_human_signer.py'
       - 'src/lightyear_execution/external_signing.py'
       - 'src/lightyear_execution/signing_designation.py'
@@ -27,8 +25,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/lightyear_control_tower/lifecycle.py'
-      - 'src/lightyear_control_tower/oidc.py'
       - 'src/lightyear_execution/candidate_human_signer.py'
       - 'src/lightyear_execution/external_signing.py'
       - 'src/lightyear_execution/signing_designation.py'

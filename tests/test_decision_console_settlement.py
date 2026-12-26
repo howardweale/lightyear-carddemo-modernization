@@ -288,9 +288,10 @@ class SettlementTests(unittest.TestCase):
         kit.write_bytes(build())
         self.assertEqual(kit.read_bytes(), build())
         with ZipFile(kit) as z:
-            members = sorted(["__main__.py", "lightyear_common/__init__.py", "lightyear_common/io.py",
+            members = sorted(["__main__.py", "lightyear_common/__init__.py",
                               "lightyear_common/settlement.py", "lightyear_common/settlement_proof.py",
-                              "lightyear_judge/__init__.py", "lightyear_judge/settlement.py"])
+                              "lightyear_judge/__init__.py", "lightyear_judge/settlement.py",
+                              "lightyear_judge/settlement_io.py"])
             self.assertEqual(sorted(members + ["SHA256SUMS"]), z.namelist())
             self.assertEqual(z.read("SHA256SUMS"), "".join(
                 f"{hashlib.sha256(z.read(k)).hexdigest()}  {k}\n" for k in members).encode("ascii"))
@@ -356,7 +357,7 @@ class SettlementTests(unittest.TestCase):
         for required in (False, True):
             args = paths + ["--receipt-sha256", "a"*64, "--receipt-sha256", "b"*64]
             with patch.object(sys, "argv", args), patch.object(sys, "stderr", io.StringIO()), \
-                    patch("lightyear_common.io.read_bounded") as read:
+                    patch("lightyear_judge.settlement_io.read_bounded") as read:
                 with self.assertRaises(SystemExit) as refusal:
                     main(require_pin=required)
                 self.assertEqual(2, refusal.exception.code)
@@ -522,6 +523,23 @@ class SettlementTests(unittest.TestCase):
             status, raw = self.call("settlement")
             self.assertTrue(status == 422 or (status == 200 and not json.loads(raw)["ready"]))
             self.assertNotIn("hidden", raw)
+
+    def test_acceptance_requires_the_trusted_settlement_validator_and_commit_check(self):
+        from lightyear_control_tower.decisions import DecisionConflict
+        _, complete = self.draft()
+        self.service.grant_roles("howard", ["qualification-approver"], reason="Fixture")
+        self.pin(complete)
+        self.service.review(self.token, "review")
+        action = self.payload(item_id="review", outcome="accepted", view=False)
+        with patch.object(self.service, "settlement_validator", None):
+            with self.assertRaisesRegex(DecisionConflict, "validator is not configured"):
+                self.service.decide(self.token, action)
+        with patch.object(self.service.settlement_validator, "prepare_acceptance",
+                          return_value=({"receipt": "incomplete"}, None)):
+            with self.assertRaisesRegex(DecisionConflict, "validation incomplete"):
+                self.service.decide(self.token, action)
+        with self.service.transaction() as db:
+            self.assertNotIn("tower_decision", [e["kind"] for e in self.service.events(db)])
 
     def test_acceptance_binds_one_policy_even_when_report_digest_does_not_change(self):
         from lightyear_control_tower import settlement

@@ -9,14 +9,32 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from tests import test_decision_console_http as fixture
-from lightyear_control_tower.decisions import DecisionUnauthorized
-from lightyear_control_tower.oidc import OIDC, challenge
+from lightyear_control_tower.decisions import DecisionService, DecisionUnauthorized, OIDC, challenge
 
 
 class AccessTests(unittest.TestCase):
     setUp = fixture.HttpTests.setUp
     make_request = fixture.HttpTests.make_request
     call = fixture.HttpTests.call
+
+    def test_headless_transaction_checks_journal_without_browser_policy(self):
+        # The beacon adapters own a journal and verification key only.
+        journal = DecisionService.__new__(DecisionService)
+        journal.database = self.root / "headless.sqlite3"
+        journal.lock = threading.RLock()
+        journal.public_key = self.service.public_key
+        with self.service.connect() as source, journal.connect() as db:
+            source.backup(db)
+        with journal.transaction() as db:
+            self.assertTrue(journal.events(db))
+        with self.assertRaisesRegex(DecisionUnauthorized, "Live operator policy required"):
+            with journal.operator_transaction():
+                self.fail("Operator access requires a live authority")
+        with journal.connect() as db:
+            db.execute("UPDATE events SET envelope = '{}' WHERE sequence = 1")
+        with self.assertRaisesRegex(ValueError, "journal integrity"):
+            with journal.transaction():
+                self.fail("Invalid journal was opened")
 
     def configure(self, directory=None):
         self.service.add_identity("reader", "Independent reader")
@@ -56,7 +74,7 @@ class AccessTests(unittest.TestCase):
         sessions = []
         for name in ("howard", "reader"):
             flow, fields = self.begin()
-            with patch("lightyear_control_tower.oidc.fetch", return_value={"id_token": "test"}) as fetch, \
+            with patch("lightyear_control_tower.decisions.fetch", return_value={"id_token": "test"}) as fetch, \
                     patch.object(self.service.oidc, "validate", return_value=(name, time.time()+300)):
                 status, body = self.call("sso-finish", data=flow)
                 self.assertEqual(200, status)
@@ -119,11 +137,11 @@ class AccessTests(unittest.TestCase):
     def test_wrong_browser_expiry_and_duplicate_assignment(self):
         self.configure()
         flow, _ = self.begin()
-        with patch("lightyear_control_tower.oidc.fetch") as fetch:
+        with patch("lightyear_control_tower.decisions.fetch") as fetch:
             self.assertEqual(403, self.call("sso-finish", data=dict(flow, binding="b"*64))[0])
             self.assertEqual(403, self.call("sso-finish", data=flow)[0])
             flow, _ = self.begin()
-            with patch("lightyear_control_tower.oidc.time.monotonic", return_value=10**14):
+            with patch("lightyear_control_tower.decisions.time.monotonic", return_value=10**14):
                 with self.assertRaises(DecisionUnauthorized):
                     self.service.oidc.finish(flow, self.base + "/")
             fetch.assert_not_called()
@@ -140,7 +158,7 @@ class AccessTests(unittest.TestCase):
                       nonce=nonce, exp=now+120, iat=now, roles=["campaign-authorizer"])
         claims.update(changes)
         token = jwt.encode(claims, key, algorithm="RS256", headers={"kid":"example"})
-        return patch("lightyear_control_tower.oidc.fetch",
+        return patch("lightyear_control_tower.decisions.fetch",
                      side_effect=[{"id_token":token}, {"keys":[jwk]}])
 
     def test_signature_and_journal(self):
@@ -262,7 +280,7 @@ class AccessTests(unittest.TestCase):
         now = int(time.time())
         claims = dict(sub="second", nonce="n", iat=now, exp=now+60, roles=["campaign-authorizer"])
         with patch("jwt.get_unverified_header", return_value=dict(alg="RS256", kid="one")), \
-                patch("lightyear_control_tower.oidc.fetch", return_value={"keys":[dict(kid="one", kty="RSA")]}), \
+                patch("lightyear_control_tower.decisions.fetch", return_value={"keys":[dict(kid="one", kty="RSA")]}), \
                 patch("jwt.PyJWK.from_dict"), patch("jwt.decode", return_value=claims) as decode:
             self.assertEqual(("reader", now+60), client.validate("token", "n"))
             self.assertEqual(["RS256"], decode.call_args.kwargs["algorithms"])

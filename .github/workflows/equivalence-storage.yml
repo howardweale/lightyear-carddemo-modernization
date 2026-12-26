@@ -2,8 +2,6 @@ name: Equivalence byte storage
 on:
   pull_request:
     paths:
-      - 'src/lightyear_control_tower/lifecycle.py'
-      - 'src/lightyear_control_tower/oidc.py'
       - 'spec/mainframe/public-source/**'
       - 'spec/mainframe/copybooks/**'
       - 'src/lightyear_mainframe/equivalence_automation.py'

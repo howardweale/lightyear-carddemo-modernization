@@ -85,6 +85,12 @@ Acceptance rechecks the report and blocks unresolved gaps or a missing equivalen
 verdict. Rejection remains possible. This is a scoped review only. Existing factory
 and release decisions remain separate.
 
+The Tower server installs the settlement validator when it creates `ConsoleAPI`.
+For an embedded console, initialize `ConsoleAPI(service)` before taking decisions.
+A bare journal can verify existing entries. It cannot approve a settlement.
+If the validator or its final policy check is missing, acceptance stops before any
+decision is recorded.
+
 The operator-controlled producer uses `lightyear_judge.settlement.verify` with separate trusted host
 adapters for old and new systems and an independent signer. Restore identical initial images, execute
 the same commands and read durable state via independent connections. Adapters must attest artifact

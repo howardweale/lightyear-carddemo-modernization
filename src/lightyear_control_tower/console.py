@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from .decisions import (
     DecisionService,
+    OIDC,
     DecisionConflict,
     DecisionUnauthorized,
     canonical,
@@ -24,7 +25,7 @@ from .decisions import (
 )
 from .identity import LocalIdentityProvider
 from .kinds import default_registry, scoped_registry, ROLES, APPROVING_ROLES
-from .requests import RequestInbox, identifier, read_json
+from .requests import RequestInbox, identifier, read_json, roster
 from .presentation import evidence_view, age
 from .proposals import proposal_actor
 from .verification import subject
@@ -93,7 +94,6 @@ class ConsoleService(DecisionService):
         self.identity_provider = identity_provider or LocalIdentityProvider()
         self.oidc = None
         if "oidc" in config:
-            from .oidc import OIDC
             self.oidc = OIDC(config["oidc"], config["operators"])
         super().__init__(
             Path(root),
@@ -108,6 +108,8 @@ class ConsoleService(DecisionService):
         self.validators = (
             {}
         )  # Kind validators are installed by trusted application code.
+        # Installed by the trusted settlement application, never by a request.
+        self.settlement_validator = None
         self.finalizers = {}
         from lightyear_business_rules.tower import inspect as inspect_business_rule
         self.validators["business-rule-disposition"] = lambda item, payload, events, session: inspect_business_rule(self, item)
@@ -162,7 +164,7 @@ class ConsoleService(DecisionService):
             raise DecisionUnauthorized("Auditor credentials are read only")
         if "customer-sponsor" in roles and person.get("identity_kind") != "customer":
             raise DecisionUnauthorized("Sponsor must be a customer identity")
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             return self.append(
                 db,
                 "roles_assigned",
@@ -187,7 +189,7 @@ class ConsoleService(DecisionService):
             raise ValueError("Unsupported identity kind")
         name = text_field(name, "Name", 200)
         token = secrets.token_urlsafe(48)
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             config = self._authority()
             if any(o["id"] == operator_id for o in config["operators"]):
                 raise ValueError("Identity already exists")
@@ -205,7 +207,6 @@ class ConsoleService(DecisionService):
             with pending.open("xb") as f:
                 f.write(canonical(config) + b"\n")
             os.replace(pending, self.authority_path)
-            from .lifecycle import roster
             self.access.people = roster(config)
             self.append(
                 db,
@@ -242,7 +243,7 @@ class ConsoleService(DecisionService):
 
     def _issue(self, person, method, deadline):
         token = secrets.token_urlsafe(32)
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             if deadline <= utcnow() or person.get("disabled", False):
                 raise DecisionUnauthorized("Operator unavailable")
             session = {
@@ -310,7 +311,7 @@ class ConsoleService(DecisionService):
         return session
 
     def _deny(self, session, operation):
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             self.append(
                 db,
                 "action_refused",
@@ -359,7 +360,7 @@ class ConsoleService(DecisionService):
     def item(self, token, item_id):
         self._read_access(token)
         item = self.inbox.item(item_id)
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             latest = self._latest(self.events(db), item)
         return {
             **item,
@@ -433,7 +434,7 @@ class ConsoleService(DecisionService):
         item = self.inbox.item(item_id)
         view = evidence_view(self.root, item)
         classification_ids = self.inbox.classification_ids(item)
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             latest = self._latest(self.events(db), item)
             session = self._live_write(db, token)
             self.append(
@@ -531,11 +532,14 @@ class ConsoleService(DecisionService):
         validation = None
         confirm = None
         if kind.name == "settlement-acceptance":
-            from .settlement import prepare_acceptance
             if session["actor"]["kind"] != "human":
                 raise DecisionUnauthorized("Human review required")
             if payload["outcome"] == "accepted":
-                validation, confirm = prepare_acceptance(self, item, prepared_events)
+                if self.settlement_validator is None:
+                    raise DecisionConflict("Required settlement validator is not configured")
+                validation, confirm = self.settlement_validator.prepare_acceptance(self, item, prepared_events)
+                if not validation or not callable(confirm):
+                    raise DecisionConflict("Settlement validation incomplete")
         elif kind.name in self.validators:
             validation = self.validators[kind.name](
                 item, payload, prepared_events, session
@@ -550,7 +554,7 @@ class ConsoleService(DecisionService):
             raise DecisionConflict("Required evidence validator is not configured")
         if self.inbox.item(item["id"])["bound"] != item["bound"]:
             raise DecisionConflict("Evidence changed, review again")
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             events = self.events(db)
             current_roles = self._roles(session["actor"]["id"], events)
             if not set(current_roles) & set(kind.roles) or {
@@ -704,7 +708,7 @@ class ConsoleService(DecisionService):
             if typed["workload"] != item.get("workload"):
                 raise DecisionConflict("Rule workload does not match the request")
         # Drafts are journal records only, never engine requests or approvals.
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             for e in self.events(db):
                 if (
                     e["kind"] == "tower_proposal"
@@ -742,7 +746,7 @@ class ConsoleService(DecisionService):
 
     def export_session(self, token):
         session = self._read_access(token)
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             events = self.events(db)
             return self.sign(
                 {

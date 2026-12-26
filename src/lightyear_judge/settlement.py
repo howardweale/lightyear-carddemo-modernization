@@ -126,7 +126,7 @@ def main(*, require_pin=False):
     import json
     from pathlib import Path
     from cryptography.exceptions import UnsupportedAlgorithm
-    from lightyear_common.io import read_bounded, strict_json
+    from .settlement_io import read_bounded, strict_json
 
     parser = argparse.ArgumentParser(description="Offline Prism settlement replay")
     for name in ("bundle", "bindings", "trusted_public_key", "witness_key"):

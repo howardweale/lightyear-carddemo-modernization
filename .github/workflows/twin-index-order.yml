@@ -1,7 +1,7 @@
 name: Twin indexed key experiment
 on:
   pull_request:
-    paths: ['tools/legacy_twin/index_order.py', 'src/lightyear_mainframe/posttran_invariants.py', 'tests/test_twin_index_order.py', '.github/workflows/twin-index-order.yml', 'src/lightyear_control_tower/lifecycle.py', 'src/lightyear_control_tower/oidc.py']
+    paths: ['tools/legacy_twin/index_order.py', 'src/lightyear_mainframe/posttran_invariants.py', 'tests/test_twin_index_order.py', '.github/workflows/twin-index-order.yml']
   push:
     branches: [main]
   workflow_dispatch:

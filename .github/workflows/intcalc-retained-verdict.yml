@@ -2,8 +2,6 @@ name: Retained INTCALC verdict
 on:
   pull_request:
     paths:
-      - 'src/lightyear_control_tower/lifecycle.py'
-      - 'src/lightyear_control_tower/oidc.py'
       - 'tools/build_intcalc_current_releasability.py'
       - 'tools/retained_intcalc.py'
       - 'tests/test_retained_intcalc.py'

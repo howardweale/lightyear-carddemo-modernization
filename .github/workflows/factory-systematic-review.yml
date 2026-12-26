@@ -2,6 +2,11 @@ name: Factory systematic review
 on:
   pull_request:
     paths:
+      - 'src/lightyear_common/settlement.py'
+      - 'src/lightyear_common/settlement_proof.py'
+      - 'src/lightyear_control_tower/lifecycle.py'
+      - 'src/lightyear_control_tower/oidc.py'
+      - 'src/lightyear_control_tower/settlement.py'
       - 'src/lightyear_mainframe/**'
       - 'src/lightyear_factory/scenario_policy.py'
       - 'tools/check_factory_review.py'

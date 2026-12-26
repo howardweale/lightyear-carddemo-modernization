@@ -2,6 +2,11 @@ name: POSTTRAN Phase2 preparation and authorized comparison
 on:
   pull_request:
     paths:
+      - 'src/lightyear_common/settlement.py'
+      - 'src/lightyear_common/settlement_proof.py'
+      - 'src/lightyear_control_tower/lifecycle.py'
+      - 'src/lightyear_control_tower/oidc.py'
+      - 'src/lightyear_control_tower/settlement.py'
       - 'tools/prepare_posttran_phase2.py'
       - 'tools/run_posttran_phase2.py'
       - 'tools/posttran_phase2_authorization.py'

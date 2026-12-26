@@ -42,6 +42,17 @@ def confined(root, relative, *, internal=False):
     return target
 
 
+def file_version(path):
+    """Detect replacement or in-place change across an out-of-lock validation.
+
+    A version is only a race guard. A fresh request still requires all content
+    hashes, signatures and authority checks, even if the version is unchanged.
+    """
+    info = path.stat(follow_symlinks=False)
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns,
+            info.st_ctime_ns, getattr(info, "st_file_attributes", 0))
+
+
 def read_bytes(path):
     with regular_reader(path) as stream:
         value = stream.read(MAX_BYTES + 1)

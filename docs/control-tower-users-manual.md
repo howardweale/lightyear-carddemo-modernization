@@ -7,7 +7,7 @@ Planned qualification on a synthetic workload. No production acceptance or signi
 The front page links to **Settlement evidence** (`settlement`) and **People and access** (`people`)
 on the scoped decision console. Start that console separately on its usual loopback port 8766.
 Each link opens a separate tab. Sign in with the identity for that workspace. No session moves between ports.
-The people view shows the signed-in user's roles and expiry. Human campaign authorizers can inspect
+The people view shows the current user's roles and expiry. Human campaign authorizers can inspect
 the scoped roster. User creation and role changes stay with the local administrator.
 
 ### Organization sign-in
@@ -38,13 +38,13 @@ Copy the exact issuer and HTTPS endpoints from trusted provider metadata. Use RS
 a single audience. Map each stable subject to one existing person. Email, display name and provider
 groups never assign roles. Restart after changes. When configured, SSO replaces credential login for
 that authority including noninteractive clients. Never remove it to work around a provider outage.
-Use a separate authorized scope for automation. No client secret belongs in this configuration.
+Use a separately provisioned scope for automation. No client secret belongs in this configuration.
 
 The scoped console reads `/auth/mode` and posts to `/api/tower/sso-start` and `/api/tower/sso-finish`.
 The front page uses the equivalent `/api/decisions/` endpoints. Finish within three minutes in
 the initiating tab. Sign out of Tower before changing users. This ends the Tower session only.
 Cancel or Escape discards a pending local sign-in. Select a normalization entry to record a review.
-Signing leaves the signed decision visible. To review it again, explicitly select its card.
+After signing, the decision remains visible. To review it again, explicitly select its card.
 To suspend access, set the operator's `disabled` flag offline and restart to discard old sessions.
 Without a directory feed, provider-only revocation can take until ID token expiry or one hour,
 whichever comes first. Tower caps concurrent sessions at eight per person and 128 per service.
@@ -54,7 +54,7 @@ add-identity path. Revoke access with the disabled flag before removing or reass
 For faster suspension, configure the optional private `directory` object with a distinct trusted
 `public_key_pem` and a `users` mapping from each local SSO identity to a unique directory ID.
 A trusted connector must atomically replace the authority's sibling `.directory.json` file
-(replacing the .json suffix) with a signed `tower-directory/1` envelope. Bind the authority key ID
+(replacing the .json suffix) with a `tower-directory/1` envelope bearing the connector’s signature. Bind the authority key ID
 in `authority`, OIDC issuer and client_id, integer Unix issued_at and a complete SCIM ListResponse
 in users. Require a new meta.version on each account change. The feed can only deny access.
 Missing, inactive, expired, older or unverifiable records block protected requests. Timestamps
@@ -102,7 +102,7 @@ record comparison only. It cannot prove live crash timing or qualify a customer 
    field needs an earlier committed writer or a specific initial field bound to the restored image.
    Check overlaps manually. A static order cannot establish a concurrent commit order.
 2. Register Spectrum's two predictions and the frozen inventory digest with a separate reviewer before
-   capture. Give the observer the signed registration digest. Verify that both public branches cover
+   capture. Give the observer the digest of the registration with its signature. Verify that both public branches cover
    online, dispute and sweep in a single chain. Inspect every prefix before approving its hash. A
    matching answer distinguishes only the registered rules. An inconclusive pair blocks readiness.
 3. Pin both decoder digests, the measured legacy binary, candidate, source revision, configuration,
@@ -125,11 +125,11 @@ record comparison only. It cannot prove live crash timing or qualify a customer 
    issued_at and expires_at in Unix seconds. Validity is at most 24 hours. Pin version, inventory,
    bindings, controls and sha256 in the authority's `settlement` object with public_key_pem for Prism,
    witness_key_pem for the observer and review_key_pem for the reviewer. Keep all three identities
-   separate from Tower. Place only the signed summary at `evidence/settlement-review.json`.
-   Every changed summary needs a new review and pin. Older draft reports cannot be accepted.
+   separate from Tower. Place only the countersigned summary at `evidence/settlement-review.json`.
+   Every changed summary needs a new review and pin. Older draft reports are ineligible.
 6. A downstream integration must call `lightyear_control_tower.settlement.require_release` immediately
    before handoff. Supply the trusted current head, current policy, decision proof, exact request,
-   signed report and actual candidate and configuration bytes. Abort on any error. This check has
+   countersigned report and actual candidate and configuration bytes. Abort on any error. This check has
    no deployment capability. Existing factory, campaign and production gates still apply.
 
 ### Custody and recovery
@@ -138,7 +138,7 @@ Use `lightyear_judge.settlement_archive.archive` in an isolated custodian enviro
 separate immutable copy of the private package. Keep the external package digest, trusted policy,
 verifier build, key history digest, trusted public keys and journal head independently. The second
 custodian uses `recover` to validate the historical copy and replay the comparison. A current release
-still requires fresh authorization. Use `export_events` for a signed local outbox without account
+still requires fresh authorization. Use `export_events` for a local outbox with a signature on every event without account
 values or operator identities. A collector must verify its signatures, sequence and continuity and
 acknowledge delivery externally. These functions do not configure immutable storage, directory
 synchronization, clock attestation, a deployment system or external monitoring.

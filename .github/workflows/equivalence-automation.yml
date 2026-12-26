@@ -2,6 +2,11 @@ name: Equivalence automation
 on:
   pull_request:
     paths:
+      - 'src/lightyear_common/settlement.py'
+      - 'src/lightyear_common/settlement_proof.py'
+      - 'src/lightyear_control_tower/lifecycle.py'
+      - 'src/lightyear_control_tower/oidc.py'
+      - 'src/lightyear_control_tower/settlement.py'
       - 'src/lightyear_mainframe/**'
       - 'tools/*equivalence*'
       - 'tests/test_equivalence_automation.py'

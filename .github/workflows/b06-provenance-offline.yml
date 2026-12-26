@@ -2,6 +2,11 @@ name: B06 portable provenance regressions
 on:
   pull_request:
     paths:
+      - 'src/lightyear_common/settlement.py'
+      - 'src/lightyear_common/settlement_proof.py'
+      - 'src/lightyear_control_tower/lifecycle.py'
+      - 'src/lightyear_control_tower/oidc.py'
+      - 'src/lightyear_control_tower/settlement.py'
       - 'src/lightyear_control_tower/posttran_receipt_export.py'
       - 'src/lightyear_execution/candidate_human_signer.py'
       - 'src/lightyear_execution/external_signing.py'
@@ -19,6 +24,11 @@ on:
   push:
     branches: [main]
     paths:
+      - 'src/lightyear_common/settlement.py'
+      - 'src/lightyear_common/settlement_proof.py'
+      - 'src/lightyear_control_tower/lifecycle.py'
+      - 'src/lightyear_control_tower/oidc.py'
+      - 'src/lightyear_control_tower/settlement.py'
       - 'src/lightyear_control_tower/posttran_receipt_export.py'
       - 'src/lightyear_execution/candidate_human_signer.py'
       - 'src/lightyear_execution/external_signing.py'

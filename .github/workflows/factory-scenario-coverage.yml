@@ -2,6 +2,8 @@ name: Factory scenario coverage
 on:
   pull_request:
     paths:
+      - 'src/lightyear_control_tower/lifecycle.py'
+      - 'src/lightyear_control_tower/oidc.py'
       - 'src/lightyear_mainframe/**'
       - 'src/lightyear_business_rules/coverage.py'
       - 'tools/check_scenario_coverage.py'

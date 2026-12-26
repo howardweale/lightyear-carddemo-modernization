@@ -204,7 +204,7 @@ class DecisionService:
 
     @contextmanager
     def transaction(self):
-        with self.lock, self.connect() as db:
+        with self.access.prepare(), self.lock, self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self.verified_events(db)
             yield db
@@ -275,7 +275,7 @@ class DecisionService:
         return {**session, "token": token}
 
     def authenticate(self, token: str, role: str | None = None) -> dict:
-        with self.lock:
+        with self.access.prepare(), self.lock:
             session = self.access.check(token)
             if utcnow() >= datetime.fromisoformat(session["expires_at"]):
                 self.access.drop(token)

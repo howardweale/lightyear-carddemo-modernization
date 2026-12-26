@@ -1,8 +1,10 @@
 """Local policy binding, bounded sessions and deny-only directory updates."""
+from contextlib import contextmanager
 from datetime import datetime
+from threading import local
 import re
 from .decisions import DecisionUnauthorized, digest, utcnow, verify_envelope
-from .requests import read_json
+from .requests import file_version, read_bytes, read_json
 
 
 def allow(ok):
@@ -28,6 +30,8 @@ def policy(config):
 class Access:
     def __init__(self, service, config):
         self.service = service
+        self.pending = local()
+        self.key_path = service.authority_path.parent / config["public_key"]
         self.binding = policy(config)
         self.people = roster(config)
         self.feed = config.get("directory")
@@ -41,11 +45,52 @@ class Access:
             allow(len(ids) == len(set(ids)) and all(isinstance(x, str) and x for x in ids)
                   and set(self.feed["users"]) == set(config["oidc"]["subjects"].values()))
 
+    @contextmanager
+    def prepare(self):
+        """Stage operator-owned files before taking the sole journal writer lock.
+
+        Never share a snapshot across requests or threads. Nested authentication
+        checks the same snapshot again at the point of use. A changed or missing
+        file denies the operation, never falls back to a previous good policy.
+        """
+        if hasattr(self.pending, "files"):
+            yield
+            return
+        authority = self.service.authority_path
+        readers = {authority: read_json, self.key_path: read_bytes}
+        if self.feed is not None:
+            readers[authority.with_suffix(".directory.json")] = read_json
+        files = {}
+        for path, reader in readers.items():
+            try:
+                version = file_version(path)
+                value = reader(path)
+                if file_version(path) == version:
+                    files[path] = (version, value)
+            except (OSError, TypeError, ValueError):
+                # Invalid feeds must deny logins, but must not prevent startup
+                # or an administrator from correcting a separate authority.
+                continue
+        self.pending.files = files
+        try:
+            yield
+        finally:
+            del self.pending.files
+
+    def _current_file(self, path, reader=read_json):
+        if not hasattr(self.pending, "files"):
+            return reader(path)
+        try:
+            version, value = self.pending.files[path]
+            allow(version == file_version(path))
+            return value
+        except (KeyError, OSError):
+            raise DecisionUnauthorized("Live policy unavailable") from None
+
     def current(self):
-        service = self.service
-        config = read_json(service.authority_path)
+        config = self._current_file(self.service.authority_path)
         allow(self.binding == policy(config) and self.people == roster(config)
-              and (service.authority_path.parent / config["public_key"]).read_bytes() == service.public_key)
+              and self._current_file(self.key_path, read_bytes) == self.service.public_key)
         return config
 
     def generation(self, actor):
@@ -55,7 +100,7 @@ class Access:
             return None
         # A separate directory connector exports a complete SCIM Users snapshot.
         # The connector binds its own immutable per-user version on every change.
-        envelope = read_json(self.service.authority_path.with_suffix(".directory.json"))
+        envelope = self._current_file(self.service.authority_path.with_suffix(".directory.json"))
         key = self.feed["public_key_pem"].encode("ascii")
         from cryptography.hazmat.primitives.serialization import load_pem_public_key
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey

@@ -218,6 +218,26 @@ class AccessTests(unittest.TestCase):
         with self.service.connect() as db:
             self.assertNotIn("tower_item_viewed", [e["kind"] for e in self.service.verified_events(db)])
 
+    def test_disable_after_policy_preparation_refuses_append(self):
+        # Replace the file as the transaction rechecks its session, after the
+        # out-of-lock policy snapshot. The prior session must also be dropped.
+        config = json.loads(self.authority.read_bytes())
+        config["operators"][0]["disabled"] = True
+        pending = self.authority.with_suffix(".replacement")
+        pending.write_text(json.dumps(config))
+        live = self.service._live_write
+
+        def revoke(*args, **kwargs):
+            pending.replace(self.authority)
+            return live(*args, **kwargs)
+
+        with patch.object(self.service, "_live_write", side_effect=revoke):
+            with self.assertRaises(DecisionUnauthorized):
+                self.service.review(self.token, "launch")
+        self.assertNotIn(self.token, self.service.sessions)
+        with self.service.connect() as db:
+            self.assertNotIn("tower_item_viewed", [e["kind"] for e in self.service.verified_events(db)])
+
     def test_changed_journal_cannot_supply_roles(self):
         with self.service.connect() as db:
             db.execute("UPDATE events SET envelope='{}' WHERE sequence=1")

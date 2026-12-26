@@ -2,6 +2,11 @@ name: Retained evidence review projections
 on:
   pull_request:
     paths:
+      - 'src/lightyear_common/settlement.py'
+      - 'src/lightyear_common/settlement_proof.py'
+      - 'src/lightyear_control_tower/lifecycle.py'
+      - 'src/lightyear_control_tower/oidc.py'
+      - 'src/lightyear_control_tower/settlement.py'
       - 'tools/build_oct16_review_projections.py'
       - 'tools/build_intcalc_signing_requests.py'
       - 'tools/rehearse_intcalc_signing.py'

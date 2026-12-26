@@ -2,6 +2,8 @@ name: Factory generated scenarios
 on:
   pull_request:
     paths:
+      - 'src/lightyear_control_tower/lifecycle.py'
+      - 'src/lightyear_control_tower/oidc.py'
       - 'src/lightyear_mainframe/**'
       - 'tools/check_generated_scenarios.py'
       - 'tests/test_scenario_generation.py'

@@ -2,6 +2,8 @@ name: POSTTRAN attempt1 Phase1 gate
 on:
   pull_request:
     paths:
+      - 'src/lightyear_control_tower/lifecycle.py'
+      - 'src/lightyear_control_tower/oidc.py'
       - 'spec/mainframe/posttran-independent/attempt-1/**'
       - 'tools/check_posttran_attempt1_phase1.py'
       - 'tests/test_posttran_attempt1_phase1.py'

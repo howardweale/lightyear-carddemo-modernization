@@ -529,18 +529,13 @@ class ConsoleService(DecisionService):
         # Parse/hash and execute trusted validators before taking the sole writer lock.
         # A changed journal head invalidates this preparation at commit time.
         validation = None
+        confirm = None
         if kind.name == "settlement-acceptance":
-            from .settlement import view, SettlementConflict
+            from .settlement import prepare_acceptance
             if session["actor"]["kind"] != "human":
                 raise DecisionUnauthorized("Human review required")
             if payload["outcome"] == "accepted":
-                report = view(self, prepared_events)
-                if (report.get("ready") is not True
-                        or item["evidence"] != {"settlement_report": "evidence/settlement-review.json"}
-                        or item["bound"]["settlement_report"] != report["digest"]):
-                    raise SettlementConflict("Settlement evidence incomplete or changed")
-                validation = {"receipt": report["prism"]["receipt"], "review": report["digest"],
-                              "version": report["version"]}
+                validation, confirm = prepare_acceptance(self, item, prepared_events)
         elif kind.name in self.validators:
             validation = self.validators[kind.name](
                 item, payload, prepared_events, session
@@ -656,10 +651,9 @@ class ConsoleService(DecisionService):
             if classification_ids:
                 value["classification_item_ids"] = classification_ids
                 value["item_decisions"] = dict(payload["item_decisions"])
-            if kind.name == "settlement-acceptance" and payload["outcome"] == "accepted":
-                if view(self, events) != report or self.inbox.item(item["id"]) != item:
-                    raise SettlementConflict("Settlement evidence incomplete or changed")
             self._live_write(db, token, [slot] if slot else kind.roles, deciding=True)
+            if confirm is not None:
+                confirm()
             event = self.append(
                 db, "tower_decision", value, session["actor"], session["id"]
             )

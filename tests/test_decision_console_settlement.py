@@ -437,6 +437,42 @@ class SettlementTests(unittest.TestCase):
             self.assertTrue(status == 422 or (status == 200 and not json.loads(raw)["ready"]))
             self.assertNotIn("hidden", raw)
 
+    def test_acceptance_prepares_reads_before_lock_and_rechecks_at_append(self):
+        from lightyear_control_tower import requests
+        from lightyear_control_tower.settlement import SettlementConflict
+        _, complete = self.draft()
+        self.service.grant_roles("howard", ["qualification-approver"], reason="Fixture")
+        self.pin(complete)
+        original = requests.read_bytes
+        seen = set()
+
+        def checked(path):
+            self.assertFalse(self.service.lock._is_owned(), str(path))
+            seen.add(path.name)
+            return original(path)
+
+        live = self.service._live_write
+        staged = self.path.with_suffix(".replacement")
+        staged.write_bytes(self.path.read_bytes())
+
+        def replace(*args, **kwargs):
+            session = live(*args, **kwargs)
+            staged.replace(self.path)
+            return session
+
+        with patch.object(requests, "read_bytes", checked):
+            self.service.review(self.token, "review")
+            action = self.payload(item_id="review", outcome="accepted", view=False)
+            with patch.object(self.service, "_live_write", side_effect=replace):
+                with self.assertRaises(SettlementConflict):
+                    self.service.decide(self.token, action)
+            with self.service.connect() as db:
+                self.assertNotIn("tower_decision", [e["kind"] for e in self.service.verified_events(db)])
+            self.service.review(self.token, "review")
+            action = self.payload(item_id="review", outcome="accepted", view=False)
+            self.assertEqual("accepted", self.service.decide(self.token, action)["payload"]["outcome"])
+        self.assertTrue({self.authority.name, "review.json", self.path.name} <= seen)
+
     def test_report_through_http_and_open_gap(self):
         from lightyear_control_tower.settlement import require_release
         from lightyear_judge.settlement_archive import archive, recover, export_events

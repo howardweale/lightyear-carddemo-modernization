@@ -6,7 +6,7 @@ import time
 from lightyear_common.settlement import check, label
 from lightyear_common.settlement_proof import signed, separate
 from .decisions import digest, DecisionConflict
-from .requests import confined, read_json
+from .requests import confined, file_version, identifier, read_json
 from .verification import verify_decision
 
 ENTRIES = {"online", "dispute", "sweep"}
@@ -99,7 +99,8 @@ def inspect(data, policy, tower_key, scope, now):
     ready = (structural(data) and data["captured"] > 0 and receipt["steps"] > 0
              and not receipt["differences"] and receipt["verdict"] == "equivalent")
     return dict(available=True, ready=bool(ready), gate=data["gate"], paths=data["paths"], steps=data["steps"],
-                pairs=data["pairs"], version=data["version"], expires_at=data["expires_at"],
+                pairs=data["pairs"], version=data["version"], issued_at=data["issued_at"],
+                expires_at=data["expires_at"],
                 bindings=b, graph=data["graph_sha256"], digest=policy["sha256"],
                 prism=dict(verdict=receipt["verdict"], steps=receipt["steps"],
                            differences=len(receipt["differences"]), controls=receipt["controls"],
@@ -108,6 +109,38 @@ def inspect(data, policy, tower_key, scope, now):
 
 def decisions(events):
     return [e for e in events if e["kind"] == "tower_decision" and e["payload"]["kind"] == KIND]
+
+
+def review_versions(service, item_id):
+    # Match the confined paths used by the inbox and projection. Metadata is
+    # checked only within a single decision, never as a substitute for hashes.
+    request = f"work/control-tower/requests/{service.scope}/{identifier(item_id)}.json"
+    return (file_version(confined(service.root, request, internal=True)),
+            file_version(confined(service.root, "evidence/settlement-review.json")))
+
+
+def prepare_acceptance(service, item, events):
+    """Validate the pinned report and request before the writer transaction."""
+    if item["evidence"] != {"settlement_report": "evidence/settlement-review.json"}:
+        raise SettlementConflict("Settlement evidence incomplete or changed")
+    versions = review_versions(service, item["id"])
+    policy = service._authority().get("settlement")
+    report = view(service, events)
+    if (report.get("ready") is not True or item["bound"]["settlement_report"] != report["digest"]
+            or not policy or policy["sha256"] != report["digest"]
+            or service.inbox.item(item["id"]) != item or review_versions(service, item["id"]) != versions):
+        raise SettlementConflict("Settlement evidence incomplete or changed")
+
+    def confirm():
+        # The caller has already required the exact same verified event log.
+        if (service._authority().get("settlement") != policy
+                or review_versions(service, item["id"]) != versions
+                or not report["issued_at"] <= time.time() < report["expires_at"]):
+            raise SettlementConflict("Settlement evidence incomplete or changed")
+
+    validation = {"receipt": report["prism"]["receipt"], "review": report["digest"],
+                  "version": report["version"]}
+    return validation, confirm
 
 
 def view(service, events=None):

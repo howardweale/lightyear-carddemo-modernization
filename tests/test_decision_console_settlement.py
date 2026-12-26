@@ -502,6 +502,42 @@ class SettlementTests(unittest.TestCase):
             self.assertTrue(status == 422 or (status == 200 and not json.loads(raw)["ready"]))
             self.assertNotIn("hidden", raw)
 
+    def test_acceptance_binds_one_policy_even_when_report_digest_does_not_change(self):
+        from lightyear_control_tower import settlement
+        _, complete = self.draft()
+        self.service.grant_roles("howard", ["qualification-approver"], reason="Fixture")
+        self.pin(complete)
+        self.service.review(self.token, "review")
+        action = self.payload(item_id="review", outcome="accepted", view=False)
+        valid = json.loads(self.authority.read_bytes())
+        rotated = deepcopy(valid)
+        rotated["settlement"]["witness_key_pem"] = self.custodian.public_key.decode()
+        self.assertEqual(valid["settlement"]["sha256"], rotated["settlement"]["sha256"])
+        prepare = settlement.prepare_acceptance
+
+        def transient_policy(service, item, events):
+            # A second read during preparation would see the old matching key.
+            # At append the rotated policy would be back in force.
+            with patch.object(service, "_authority", side_effect=[rotated, valid]):
+                return prepare(service, item, events)
+
+        self.authority.write_bytes(canonical(rotated))
+        with patch.object(settlement, "prepare_acceptance", side_effect=transient_policy):
+            with self.assertRaisesRegex(ValueError, "Untrusted settlement evidence"):
+                self.service.decide(self.token, action)
+
+        def rotate_before_append(service, item, events):
+            prepared = prepare(service, item, events)
+            self.authority.write_bytes(canonical(rotated))
+            return prepared
+
+        self.authority.write_bytes(canonical(valid))
+        with patch.object(settlement, "prepare_acceptance", side_effect=rotate_before_append):
+            with self.assertRaises(settlement.SettlementConflict):
+                self.service.decide(self.token, action)
+        with self.service.connect() as db:
+            self.assertNotIn("tower_decision", [e["kind"] for e in self.service.verified_events(db)])
+
     def test_acceptance_prepares_reads_before_lock_and_rechecks_at_append(self):
         from lightyear_control_tower import requests
         from lightyear_control_tower.settlement import SettlementConflict

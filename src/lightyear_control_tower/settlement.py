@@ -115,7 +115,8 @@ def review_versions(service, item_id):
     # Match the confined paths used by the inbox and projection. Metadata is
     # checked only within a single decision, never as a substitute for hashes.
     request = f"work/control-tower/requests/{service.scope}/{identifier(item_id)}.json"
-    return (file_version(confined(service.root, request, internal=True)),
+    return (file_version(service.authority_path),
+            file_version(confined(service.root, request, internal=True)),
             file_version(confined(service.root, "evidence/settlement-review.json")))
 
 
@@ -125,7 +126,10 @@ def prepare_acceptance(service, item, events):
         raise SettlementConflict("Settlement evidence incomplete or changed")
     versions = review_versions(service, item["id"])
     policy = service._authority().get("settlement")
-    report = view(service, events)
+    # The same report digest can appear in policies with different trust roots.
+    # Validate against this exact snapshot and bind the entire policy at append.
+    policy_digest = digest(policy)
+    report = _view_for_policy(service, events, policy)
     if (report.get("ready") is not True or item["bound"]["settlement_report"] != report["digest"]
             or not policy or policy["sha256"] != report["digest"]
             or service.inbox.item(item["id"]) != item or review_versions(service, item["id"]) != versions):
@@ -133,7 +137,7 @@ def prepare_acceptance(service, item, events):
 
     def confirm():
         # The caller has already required the exact same verified event log.
-        if (service._authority().get("settlement") != policy
+        if (digest(service._authority().get("settlement")) != policy_digest
                 or review_versions(service, item["id"]) != versions
                 or not report["issued_at"] <= time.time() < report["expires_at"]):
             raise SettlementConflict("Settlement evidence incomplete or changed")
@@ -144,7 +148,10 @@ def prepare_acceptance(service, item, events):
 
 
 def view(service, events=None):
-    policy = service._authority().get("settlement")
+    return _view_for_policy(service, events, service._authority().get("settlement"))
+
+
+def _view_for_policy(service, events, policy):
     if policy is None:
         return {"available": False}
     try:

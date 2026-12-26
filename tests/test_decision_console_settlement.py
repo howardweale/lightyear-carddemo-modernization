@@ -271,9 +271,27 @@ class SettlementTests(unittest.TestCase):
             self.new.adapter.fault = fault
             bundle = self.compare()
             self.assertEqual(outcome, self.replay(bundle)["verdict"])
+            self.assertEqual(self.replay(bundle), self.replay(json.loads(canonical(bundle))))
             bundle["record"]["legacy"][0]["state"]["fee"] += 1
             with self.assertRaises(ValueError):
                 self.replay(bundle)
+
+    def test_duplicate_replays_from_canonical_archive(self):
+        from lightyear_judge.settlement_archive import archive, recover
+        self.new.adapter.fault = "duplicate"
+        _, complete = self.draft()
+        self.pin(complete)
+        result = self.replay(self.bundle)
+        self.assertEqual("divergent", result["verdict"])
+        self.assertEqual([[3, "state", "checkpoint"], [3, "state", "fee"], [3, "state", "revision"],
+                          [3, "reply", "status"], [3, "reply", "writer"]], result["differences"])
+        journal = self.service.export_session(self.token)
+        path = self.root.parent / "vault" / "divergence.json"
+        pin = archive(path, self.custodian, self.bundle, self.snapshot, journal, self.policy, ["first"], b"build")
+        recovered = recover(path, pin, self.custodian.public_key, self.service.public_key, self.policy,
+                            journal["journal_head_sha256"], digest(["first"]), b"build")
+        self.assertEqual(result, recovered)
+        self.assertFalse(json.loads(self.call("settlement")[1])["ready"])
 
     def test_matching_invalid_captures(self):
         plan = deepcopy(PLAN)
@@ -448,6 +466,19 @@ class SettlementTests(unittest.TestCase):
         head = journal["journal_head_sha256"]
         args = (proof, self.service.public_key, "demo", head, self.policy, self.snapshot, self.request)
         self.assertEqual("accepted", require_release(*args, TARGET, CONFIG)["outcome"])
+        self.assertEqual(hashlib.sha256(self.observer.public_key).hexdigest(),
+                         self.snapshot["receipt"]["witness_key_sha256"])
+        rotated = dict(self.policy, witness_key_pem=self.custodian.public_key.decode())
+        with self.assertRaises(ValueError):
+            require_release(proof, self.service.public_key, "demo", head, rotated, self.snapshot,
+                            self.request, TARGET, CONFIG)
+        with self.assertRaises(ValueError):
+            replay(self.bundle, BIND, self.judge.public_key, self.custodian.public_key)
+        config = json.loads(self.authority.read_bytes())
+        self.authority.write_bytes(canonical(dict(config, settlement=rotated)))
+        self.assertEqual(422, self.call("settlement")[0])
+        self.authority.write_bytes(canonical(config))
+        self.assertEqual(200, self.call("settlement")[0])
         for candidate, config in ((TARGET+b" ", CONFIG), (TARGET, CONFIG+b" ")):
             with self.assertRaises(ValueError):
                 require_release(*args, candidate, config)

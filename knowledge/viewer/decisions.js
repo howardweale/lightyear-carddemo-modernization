@@ -28,6 +28,13 @@
     if (!contentType.includes('application/json')) throw new Error('Open the live Control Tower to use decisions. This copy has no decision API.');
     const result = await response.json();
     if (epoch !== generation) {
+      if ((path === 'session' || path === 'sso-finish') && response.ok && result.token) {
+        // A canceled sign-in can still succeed on the server. End only that session.
+        void fetch('/api/decisions/logout', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + result.token, 'Content-Type': 'application/json' },
+          body: '{}', credentials: 'omit', cache: 'no-store'
+        }).catch(() => {});
+      }
       if (path === "logout" && response.ok) return result;
       throw Error(path === "logout" ? "Sign-out failed" : "Session changed");
     }
@@ -71,6 +78,8 @@
     generation++;
     clearTimeout(expiry);
     state.pendingWorkload = null;
+    state.busy = false;
+    byId('operator-form').querySelector('[type="submit"]').disabled = false;
     byId('operator-credential').value = '';
     byId('operator-dialog').close();
     message('');
@@ -115,15 +124,17 @@
     section.append(list, node('small', `Signed record ${record.content_sha256.slice(0, 16)}…`)); return section;
   }
   async function review(id) {
+    const epoch = generation;
     const estate = window.LightyearContext.state.estate;
     try {
       const item = await request('review', { entry_id: id });
-      if (estate !== window.LightyearContext.state.estate || !matchesEstate(item)) return;
+      if (epoch !== generation || estate !== window.LightyearContext.state.estate || !matchesEstate(item)) return;
       state.selected = item; renderItems(); renderDetail(item);
       message(`Reviewing ${title(item.id)}. This evidence view is recorded in your session.`);
-    } catch (error) { message(error.message, true); }
+    } catch (error) { if (epoch === generation) message(error.message, true); }
   }
   function renderDetail(item) {
+    const epoch = generation;
     const container = byId('decision-detail'); container.replaceChildren();
     container.append(node('p', item.workload_name, 'decision-eyebrow'), node('h2', title(item.id)));
     const evidence = node('dl', undefined, 'decision-evidence');
@@ -154,7 +165,8 @@
     if (!state.session.roles.includes('normalization-approver')) { approve.disabled = true; reject.disabled = true; }
     let retryPayload = null;
     form.addEventListener('submit', async (event) => {
-      event.preventDefault(); if (state.busy) return;
+      event.preventDefault();
+      if (state.busy || epoch !== generation || state.selected !== item || !form.isConnected) return;
       if (!matchesEstate(item)) { message('The selected estate changed. Review its decision before signing.', true); return; }
       const outcome = event.submitter?.value || 'approved';
       if (outcome === 'approved' && !expiry.value) { expiry.focus(); message('Choose a review date before approving.', true); return; }
@@ -164,10 +176,18 @@
       state.busy = true; approve.disabled = true; reject.disabled = true;
       try {
         const record = await request('approve', payload);
-        await refresh(); await review(item.id);
-        message(`${title(outcome)} by ${record.actor.name}. The signed decision is now in the audit trail.`);
-      } catch (error) { message(error.message, true); approve.disabled = false; reject.disabled = false; }
-      finally { state.busy = false; }
+        if (epoch !== generation) return;
+        // Only selecting a card may record a view. Never open a review after an async refresh.
+        if (state.selected === item && matchesEstate(item)) {
+          state.selected = null;
+          container.replaceChildren(decisionTrace(record, outcome));
+          message(`${title(outcome)} by ${record.actor.name}. Select the entry again to review it.`);
+        }
+        await refresh();
+      } catch (error) {
+        if (epoch !== generation || state.selected !== item) return;
+        message(error.message, true); approve.disabled = false; reject.disabled = false;
+      } finally { if (epoch === generation) state.busy = false; }
     });
     container.append(form);
   }
@@ -196,20 +216,21 @@
       container.append(line);
     }
   }
-  let refreshing = false;
+  let refreshing = null;
   async function refresh() {
-    if (!state.token || refreshing) return;
-    refreshing = true;
+    const epoch = generation;
+    if (!state.token || refreshing === epoch) return;
+    refreshing = epoch;
     const estate = window.LightyearContext.state.estate;
     try {
       const result = await request('queue');
-      if (estate !== window.LightyearContext.state.estate) return;
+      if (epoch !== generation || estate !== window.LightyearContext.state.estate) return;
       state.items = result.items; state.runs = result.runs;
       renderItems(); renderEvents(result.events); await renderRuns();
-    } catch (error) { message(error.message, true); }
+    } catch (error) { if (epoch === generation) message(error.message, true); }
     finally {
-      refreshing = false;
-      if (estate !== window.LightyearContext.state.estate) refresh();
+      if (refreshing === epoch) refreshing = null;
+      if (epoch === generation && estate !== window.LightyearContext.state.estate) refresh();
     }
   }
   async function openProof(workloadId) {
@@ -217,7 +238,10 @@
     if (!state.enabled) { message('Start the local decision service to view the decision journal.', true); return; }
     if (workloadId !== 'workload:carddemo-intcalc') { message('This journal has historical INTCALC proofs only. See the engine action plan for other estates.'); return; }
     if (!state.token) { state.pendingWorkload = workloadId; signIn(); return; }
-    await refresh(); byId('decision-runs').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const epoch = generation;
+    await refresh();
+    if (epoch !== generation) return;
+    byId('decision-runs').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     message('Viewing historical proofs. The Control Tower cannot dispatch work.');
   }
   window.controlTowerDecisions = { openProof, showQueue, showPanel };
@@ -236,20 +260,27 @@
     } catch (error) { message(error.message, true); }
   }
   byId('operator-sign-in').addEventListener('click', signIn);
-  byId('cancel-operator').addEventListener('click', () => { state.pendingWorkload = null; byId('operator-dialog').close(); byId('operator-credential').value = ''; });
-  byId('operator-dialog').addEventListener('cancel', () => { state.pendingWorkload = null; byId('operator-credential').value = ''; });
+  byId('cancel-operator').addEventListener('click', clearSession);
+  byId('operator-dialog').addEventListener('cancel', event => { event.preventDefault(); clearSession(); });
   byId('operator-form').addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (sso !== false || !state.enabled || state.token) return;
-    const button = event.submitter; button.disabled = true;
+    if (sso !== false || !state.enabled || state.token || !byId('operator-dialog').open) return;
+    const button = event.currentTarget.querySelector('[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    let epoch = generation;
     try {
       const session = await request('session', { credential: byId('operator-credential').value });
+      if (epoch !== generation) return;
       activate(session);
+      epoch = generation;
       byId('operator-credential').value = ''; byId('operator-dialog').close(); sessionChrome();
       message(`Signed in as ${session.actor.name}. Select an entry to review the evidence.`); await refresh();
-      if (state.pendingWorkload) { const workload = state.pendingWorkload; state.pendingWorkload = null; await openProof(workload); }
-    } catch (error) { byId('operator-error').textContent = error.message; }
-    finally { button.disabled = false; }
+      if (epoch === generation && state.pendingWorkload) {
+        const workload = state.pendingWorkload; state.pendingWorkload = null; await openProof(workload);
+      }
+    } catch (error) { if (epoch === generation) byId('operator-error').textContent = error.message; }
+    finally { if (epoch === generation) button.disabled = false; }
   });
   byId('operator-sign-out').addEventListener('click', async () => {
     const end = request('logout', {});

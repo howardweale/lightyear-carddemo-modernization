@@ -76,9 +76,11 @@ def inspect(data, policy, tower_key, scope, now):
     check(digest(data) == policy["sha256"])
     signed(data, reviewer, FIELDS)
     receipt = data["receipt"]
-    signed(receipt, judge, ("schema", "bindings", "controls", "record_sha256", "verdict", "steps", "differences"))
+    signed(receipt, judge, ("schema", "bindings", "controls", "record_sha256", "witness_key_sha256",
+                            "verdict", "steps", "differences"))
     b = data["bindings"]
-    check(data["schema"] == "settlement-review/2" and receipt["schema"] == "prism-settlement/2"
+    check(data["schema"] == "settlement-review/2" and receipt["schema"] == "prism-settlement/3"
+          and receipt["witness_key_sha256"] == sha256(observer).hexdigest()
           and receipt["bindings"] == b == policy["bindings"] and b["scope"] == scope
           and set(b) == {"scope", "source", "candidate", "configuration", "challenge",
                          "legacy_binary", "legacy_decoder", "replacement_decoder"}
@@ -101,7 +103,7 @@ def inspect(data, policy, tower_key, scope, now):
                 bindings=b, graph=data["graph_sha256"], digest=policy["sha256"],
                 prism=dict(verdict=receipt["verdict"], steps=receipt["steps"],
                            differences=len(receipt["differences"]), controls=receipt["controls"],
-                           receipt=receipt["content_sha256"]))
+                           witness=receipt["witness_key_sha256"], receipt=receipt["content_sha256"]))
 
 
 def decisions(events):

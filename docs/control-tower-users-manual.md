@@ -43,6 +43,8 @@ Use a separate authorized scope for automation. No client secret belongs in this
 The scoped console reads `/auth/mode` and posts to `/api/tower/sso-start` and `/api/tower/sso-finish`.
 The front page uses the equivalent `/api/decisions/` endpoints. Finish within three minutes in
 the initiating tab. Sign out of Tower before changing users. This ends the Tower session only.
+Cancel or Escape discards a pending local sign-in. Select a normalization entry to record a review.
+Signing leaves the signed decision visible. To review it again, explicitly select its card.
 To suspend access, set the operator's `disabled` flag offline and restart to discard old sessions.
 Without a directory feed, provider-only revocation can take until ID token expiry or one hour,
 whichever comes first. Tower caps concurrent sessions at eight per person and 128 per service.
@@ -106,8 +108,12 @@ record comparison only. It cannot prove live crash timing or qualify a customer 
 3. Pin both decoder digests, the measured legacy binary, candidate, source revision, configuration,
    scope and private challenge. The observer must independently collect each readback and commit,
    including replacement process identities after interruptions. Use different stores and decoders.
-   A missing or invalid observer record yields an indeterminate result. The synthetic SQL and Python
-   fixtures simulate process transitions and cannot qualify the observer.
+   A missing or invalid observer record yields an indeterminate result. Prism v3 receipts include
+   the SHA-256 of the observer's exact public PEM bytes. Compare the observer reference in Tower
+   with the current policy. Changing that pin invalidates earlier releases under the new policy.
+   Keep the old policy for historical replay. Qualify a new report before releasing under the new pin.
+   Fields within each comparison section are sorted by name so reloading a canonical archive preserves
+   the order of differences. The synthetic fixtures cannot qualify real process transitions.
 4. Retain the private bundle separately. An auditor can run
    `python -m lightyear_judge.settlement BUNDLE BINDINGS JUDGE_PUBLIC_KEY WITNESS_PUBLIC_KEY`
    offline. This checks the signatures, recalibrates the comparator and recomputes differences.

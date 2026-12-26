@@ -1,5 +1,6 @@
 """Deterministic, supplier-neutral settlement verification in the judge account."""
 from copy import deepcopy
+from hashlib import sha256
 import re
 
 from lightyear_common.settlement import capture, check, digest, label, validate
@@ -17,8 +18,9 @@ def compare(plan, legacy, replacement):
     for i, (left, right) in enumerate(zip(legacy, replacement)):
         for section in ("input", "before", "state", "reply", "ack", "commit"):
             if isinstance(left[section], dict):
-                for field, value in left[section].items():
-                    if value != right[section][field]:
+                # The receipt must reproduce after canonical storage reorders object keys.
+                for field in sorted(left[section]):
+                    if left[section][field] != right[section][field]:
                         differences.append([i, section, field])
             elif left[section] != right[section]:
                 differences.append([i, section])
@@ -86,8 +88,8 @@ def decision(bindings, record, witness_key):
                       and dict(command, cut="none") == plan["steps"][index + 1])
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         result = dict(verdict="indeterminate", differences=[], steps=0)
-    return {"schema": "prism-settlement/2", "bindings": bindings, "controls": qualify(),
-            "record_sha256": digest(record), **result}
+    return {"schema": "prism-settlement/3", "bindings": bindings, "controls": qualify(),
+            "witness_key_sha256": sha256(witness_key).hexdigest(), "record_sha256": digest(record), **result}
 
 
 def verify(bindings, plan, legacy_host, replacement_host, signer, witness_key):

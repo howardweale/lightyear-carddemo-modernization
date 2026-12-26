@@ -764,7 +764,8 @@ async function settlement() {
   if (v.pairs.length) reviewTable("Competing rules", ["Measure", "Supported rule", "Prior registration"],
     v.pairs.map(p => [p.measure, p.winner || "Inconclusive", p.registration]));
   reviewTable("Audit references", ["Binding", "Value"], Object.entries({...v.bindings,
-    graph:v.graph, calibration:v.prism.controls, receipt:v.prism.receipt, review:v.digest}));
+    graph:v.graph, calibration:v.prism.controls, observer:v.prism.witness,
+    receipt:v.prism.receipt, review:v.digest}));
   content.append(el("p", "Judge and reviewer signatures verified. Replay uses the private audit package.", "boundary"));
 }
 function evidenceCard(title, block) {

@@ -534,10 +534,23 @@ class SettlementTests(unittest.TestCase):
         with patch.object(self.service, "settlement_validator", None):
             with self.assertRaisesRegex(DecisionConflict, "validator is not configured"):
                 self.service.decide(self.token, action)
-        with patch.object(self.service.settlement_validator, "prepare_acceptance",
-                          return_value=({"receipt": "incomplete"}, None)):
-            with self.assertRaisesRegex(DecisionConflict, "validation incomplete"):
-                self.service.decide(self.token, action)
+        valid = dict(receipt=self.snapshot["receipt"]["content_sha256"],
+                     review=self.policy["sha256"], version=self.policy["version"])
+        def confirm():
+            return valid["receipt"]
+
+        for metadata, callback in (
+            (valid, None), ({"receipt": valid["receipt"]}, confirm),
+            (dict(valid, receipt="bad"), confirm), (dict(valid, receipt="f"*64), confirm),
+            (dict(valid, review="f"*64), confirm), (dict(valid, version=True), confirm),
+            (dict(valid, version=2), confirm), (dict(valid, extra="hidden"), confirm),
+            (valid, lambda: None),
+        ):
+            with self.subTest(metadata=metadata), patch.object(
+                    self.service.settlement_validator, "prepare_acceptance",
+                    return_value=(metadata, callback)):
+                with self.assertRaisesRegex(DecisionConflict, "validation incomplete"):
+                    self.service.decide(self.token, action)
         with self.service.transaction() as db:
             self.assertNotIn("tower_decision", [e["kind"] for e in self.service.events(db)])
 
@@ -662,7 +675,14 @@ class SettlementTests(unittest.TestCase):
         pin = archive(audit, self.custodian, self.bundle, self.snapshot, journal, self.policy, ["epoch1"], b"build")
         params = (audit, pin, self.custodian.public_key, self.service.public_key, self.policy,
                   head, digest(["epoch1"]), b"build")
-        self.assertEqual("equivalent", recover(*params)["verdict"])
+        from lightyear_judge import settlement_archive as custody
+        with patch.object(custody, "read_bounded", wraps=custody.read_bounded) as reader, patch.object(
+                type(audit), "read_bytes", side_effect=AssertionError("Archive reopened")):
+            self.assertEqual("equivalent", recover(*params)["verdict"])
+            reader.assert_called_once_with(audit, custody.MAX_BYTES)
+        with patch.object(custody, "MAX_BYTES", audit.stat().st_size - 1):
+            with self.assertRaisesRegex(ValueError, "size bound"):
+                recover(*params)
         audit.write_bytes(audit.read_bytes()+b" ")
         with self.assertRaises(ValueError):
             recover(*params)

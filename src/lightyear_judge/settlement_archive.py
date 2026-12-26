@@ -11,6 +11,7 @@ from lightyear_control_tower.settlement import fingerprint, inspect
 from lightyear_control_tower.status_export import atomic_new
 from lightyear_control_tower.verification import verify_journal
 from .settlement import replay
+from .settlement_io import read_bounded, strict_json
 
 
 def archive(destination, custodian, bundle, report, journal, policy, history, verifier_build):
@@ -25,8 +26,10 @@ def archive(destination, custodian, bundle, report, journal, policy, history, ve
 
 def recover(path, pin, custodian_key, tower_key, policy, head, history_pin, verifier_build):
     """Historical evidence only. Never substitute this for a fresh release check."""
-    data = read_json(path)
-    check(digest(data) == pin and sha256(path.read_bytes()).hexdigest() == pin)
+    raw = read_bounded(path, MAX_BYTES)
+    check(sha256(raw).hexdigest() == pin)
+    data = strict_json(raw)
+    check(digest(data) == pin)
     signed(data, custodian_key, ("schema", "created", "verifier", "history", "policy",
                                 "journal", "report", "bundle"))
     check(data["schema"] == "settlement-custody/1" and data["policy"] == policy

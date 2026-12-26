@@ -36,6 +36,78 @@ class AccessTests(unittest.TestCase):
             with journal.transaction():
                 self.fail("Invalid journal was opened")
 
+    def test_displaced_sql_key_blocks_reads_and_appends(self):
+        with self.service.connect() as db:
+            last = db.execute("SELECT max(sequence) FROM events").fetchone()[0]
+            db.execute("UPDATE events SET sequence = sequence + 4 WHERE sequence = ?", (last,))
+            before = db.execute("SELECT * FROM events ORDER BY sequence").fetchall()
+        with self.assertRaisesRegex(ValueError, "journal integrity"):
+            self.service.export_session(self.token)
+        with self.assertRaisesRegex(ValueError, "journal integrity"):
+            with self.service.transaction():
+                self.fail("An inconsistent journal reached the append boundary")
+        with self.service.connect() as db:
+            self.assertEqual(before, db.execute("SELECT * FROM events ORDER BY sequence").fetchall())
+
+    @staticmethod
+    def before_lock(service, change):
+        # Deterministically interleave a second action after policy staging.
+        original = service.transaction
+
+        def intervene():
+            with patch.object(service, "transaction", original):
+                change()
+            return original()
+
+        return patch.object(service, "transaction", side_effect=intervene)
+
+    def test_scoped_history_refuses_role_withdrawal_before_signing(self):
+        def withdraw():
+            self.service.grant_roles("howard", [], reason="Withdraw access")
+
+        with self.before_lock(self.service, withdraw), patch.object(
+                self.service, "sign", wraps=self.service.sign) as sign:
+            status, body = self.call("history")
+        self.assertEqual(403, status)
+        self.assertNotIn("events", body)
+        self.assertFalse(any(c.args[0].get("record_type") == "tower-journal-export/1"
+                             for c in sign.call_args_list))
+
+    def test_scoped_reads_refuse_logout_before_lock(self):
+        for route in ("queue", "people", "item?id=launch", "history"):
+            with self.subTest(route=route):
+                token = self.service.login(self.credential)["token"]
+                with self.before_lock(self.service, lambda: self.service.logout(token)):
+                    status, body = self.call(route, token)
+                self.assertEqual(403, status)
+                self.assertNotIn("events", body)
+                self.assertNotIn(token, self.service.sessions)
+
+    def test_front_queue_and_export_refuse_inflight_logout(self):
+        from lightyear_control_tower.decisions import initialize_authority
+        path = self.root.parent / "front" / "authority.json"
+        credential = initialize_authority(path, "owner", "Operator").read_text().strip()
+        front = DecisionService(self.root, path)
+        self.addCleanup(front.close)
+        for read in (front.queue, front.export_session):
+            token = front.login(credential)["token"]
+            with self.before_lock(front, lambda: front.logout(token)), patch.object(
+                    front, "items", return_value=[]), self.assertRaises(DecisionUnauthorized):
+                read(token)
+            self.assertNotIn(token, front.sessions)
+
+    def test_session_expiring_during_signing_cannot_release_history(self):
+        sign = self.service.sign
+
+        def expire(body):
+            result = sign(body)
+            self.service.sessions[self.token]["expires_at"] = "2000-01-01T00:00:00+00:00"
+            return result
+
+        with patch.object(self.service, "sign", side_effect=expire):
+            self.assertEqual(403, self.call("history")[0])
+        self.assertNotIn(self.token, self.service.sessions)
+
     def configure(self, directory=None):
         self.service.add_identity("reader", "Independent reader")
         self.service.grant_roles("reader", ["auditor"], reason="Fixture")

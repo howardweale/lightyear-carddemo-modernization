@@ -141,6 +141,7 @@ def prepare_acceptance(service, item, events):
                 or review_versions(service, item["id"]) != versions
                 or not report["issued_at"] <= time.time() < report["expires_at"]):
             raise SettlementConflict("Settlement evidence incomplete or changed")
+        return report["prism"]["receipt"]
 
     validation = {"receipt": report["prism"]["receipt"], "review": report["digest"],
                   "version": report["version"]}

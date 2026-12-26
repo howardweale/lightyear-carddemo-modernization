@@ -335,7 +335,17 @@ class DecisionService:
                 "value": base64.b64encode(self.key.sign(canonical(body))).decode()}}
 
     def events(self, db) -> list[dict]:
-        return [json.loads(row[0]) for row in db.execute("SELECT envelope FROM events ORDER BY sequence")]
+        # Append uses the SQLite key. Check it against both the signed number and
+        # the ordinal here, including for scoped readers that extend events().
+        events = []
+        rows = db.execute("SELECT sequence, envelope FROM events ORDER BY sequence")
+        for ordinal, (key, envelope) in enumerate(rows, 1):
+            event = json.loads(envelope)
+            if (key != ordinal or not isinstance(event, dict)
+                    or type(event.get("sequence")) is not int or event["sequence"] != key):
+                raise ValueError("Decision journal integrity check failed; commands are blocked")
+            events.append(event)
+        return events
 
     def append(self, db, kind: str, payload: dict, actor: dict, session_id: str | None = None) -> dict:
         row = db.execute("SELECT sequence, envelope FROM events ORDER BY sequence DESC LIMIT 1").fetchone()
@@ -433,10 +443,12 @@ class DecisionService:
         return result
 
     def queue(self, token: str) -> dict:
-        session = self.authenticate(token)
+        self.authenticate(token)
         with self.operator_transaction() as db:
             events = self.events(db)
-            return {"items": self.items(events), "runs": self.runs(events), "session": session,
+            items, runs = self.items(events), self.runs(events)
+            session = self.authenticate(token)
+            return {"items": items, "runs": runs, "session": session,
                     "events": events[-100:], "supported_decisions": ["normalization"],
                     "proof_workloads": [WORKLOAD] if self.workload_id == WORKLOAD else []}
 
@@ -595,14 +607,17 @@ class DecisionService:
             return self.sign(body)
 
     def export_session(self, token: str) -> dict:
-        session = self.authenticate(token)
+        self.authenticate(token)
         with self.operator_transaction() as db:
             events = self.events(db)
+            session = self.authenticate(token)
             # Include the full chain so a verifier can verify continuity, plus a session index.
-            return self.sign({"schema_version": "1.0", "record_type": "control-tower-session-export",
-                              "session": session, "exported_at": utcnow().isoformat(), "events": events,
-                              "session_sequences": [e["sequence"] for e in events if e["session_id"] == session["id"]],
-                              "journal_head_sha256": events[-1]["content_sha256"] if events else ZERO})
+            export = self.sign({"schema_version": "1.0", "record_type": "control-tower-session-export",
+                                "session": session, "exported_at": utcnow().isoformat(), "events": events,
+                                "session_sequences": [e["sequence"] for e in events if e["session_id"] == session["id"]],
+                                "journal_head_sha256": events[-1]["content_sha256"] if events else ZERO})
+            self.authenticate(token)
+            return export
 
     def close(self):
         self.closing = True

@@ -93,7 +93,7 @@
     <a href="http://127.0.0.1:8766/#settlement" target="_blank" rel="noopener noreferrer">Settlement evidence</a>
     <a href="http://127.0.0.1:8766/#people" target="_blank" rel="noopener noreferrer">People and access</a>
     <span id="operator-session-label">No operator session</span>
-    <button id="operator-sign-in" type="button">Sign in to decide</button>
+    <button id="operator-sign-in" type="button" disabled>Sign in to decide</button>
     <button id="operator-sign-out" type="button" hidden>End session</button>
   </nav>
   <section id="workflow-context" aria-label="Campaign and recorded run">
@@ -709,7 +709,7 @@
     <form id="verifier-form" method="dialog">
       <span class="density-eyebrow">Protected audience</span>
       <h2 id="verifier-title">Enter this session’s verifier token</h2>
-      <p>The verifier view can reveal private qualification material. The token is printed in the operator terminal when the Control Tower starts and remains only in this browser tab.</p>
+      <p>The verifier view can reveal private qualification material. Use the separate credential supplied privately at startup. It remains only in this tab.</p>
       <label for="verifier-token">Bearer token</label>
       <input id="verifier-token" name="verifier-token" type="password" autocomplete="off" spellcheck="false" required>
       <p id="verifier-error" class="form-error" aria-live="polite"></p>

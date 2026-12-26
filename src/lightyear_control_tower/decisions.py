@@ -123,7 +123,10 @@ class DecisionService:
         self.root = root.resolve()
         self.decision_only = decision_only
         self.authority_path = authority.resolve()
-        config = json.loads(self.authority_path.read_text())
+        from .requests import read_json
+        config = read_json(self.authority_path)
+        if "console_scope" in config and not hasattr(self, "scope"):
+            raise ValueError("Choose a separate front-page authority")
         if config.get("schema_version") != "1.0":
             raise ValueError("Unsupported decision authority configuration")
         from lightyear_workflow.cloudbank_extensions import WORKLOAD as CLOUDBANK
@@ -152,6 +155,8 @@ class DecisionService:
         self.database.parent.mkdir(parents=True, exist_ok=True)
         self.graph_identity = graph_identity or (lambda: "")
         self.sessions: dict[str, dict] = {}
+        from .lifecycle import Access
+        self.access = Access(self, config)
         self.lock = threading.RLock()
         self.workers: list[threading.Thread] = []
         self.closing = False
@@ -201,13 +206,18 @@ class DecisionService:
     def transaction(self):
         with self.lock, self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            events = self.events(db)
-            previous = ZERO
-            for sequence, event in enumerate(events, 1):
-                if event.get("sequence") != sequence or event.get("previous_sha256") != previous or not verify_envelope(event, self.public_key):
-                    raise ValueError("Decision journal integrity check failed; commands are blocked")
-                previous = event["content_sha256"]
+            self.verified_events(db)
             yield db
+
+    def verified_events(self, db):
+        events = self.events(db)
+        previous = ZERO
+        for sequence, event in enumerate(events, 1):
+            if (event.get("sequence") != sequence or event.get("previous_sha256") != previous
+                    or not verify_envelope(event, self.public_key)):
+                raise ValueError("Decision journal integrity check failed; commands are blocked")
+            previous = event["content_sha256"]
+        return events
 
     @staticmethod
     def system_actor():
@@ -231,11 +241,7 @@ class DecisionService:
         return event
 
     def front_policy(self):
-        from .requests import read_json
-        current = read_json(self.authority_path)
-        if (current["operators"] != self.operators or ("oidc" in current) != bool(self.oidc)
-                or self.oidc and current["oidc"] != self.oidc.policy):
-            raise DecisionUnauthorized("Restart after operator policy changes")
+        self.access.current()
 
     def front_sso(self, payload, redirect):
         if not self.oidc or hasattr(self, "scope"):
@@ -251,9 +257,10 @@ class DecisionService:
             raise DecisionUnauthorized("Use single sign-on")
         self.front_policy()
         supplied = hashlib.sha256(text_field(credential, "Operator credential", 300).encode()).hexdigest()
-        operator = next((item for item in self.operators if hmac.compare_digest(supplied, item["token_sha256"])), None)
-        if operator is None:
+        matches = [u for u in self.operators if hmac.compare_digest(supplied, u["token_sha256"])]
+        if len(matches) != 1:
             raise DecisionUnauthorized("The operator credential is not valid")
+        operator = matches[0]
         return self._front_session(operator, "individual-local-credential", utcnow() + timedelta(hours=1))
 
     def _front_session(self, operator, method, deadline):
@@ -264,16 +271,15 @@ class DecisionService:
                    "roles": operator["roles"], "authentication": method, "expires_at": deadline.isoformat()}
         with self.transaction() as db:
             self.append(db, "session_started", {"expires_at": session["expires_at"], "authentication": method}, session["actor"], session["id"])
-            self.sessions[token] = session
+            self.access.start(token, session)
         return {**session, "token": token}
 
     def authenticate(self, token: str, role: str | None = None) -> dict:
         with self.lock:
-            if not hasattr(self, "scope"):
-                self.front_policy()
-            session = self.sessions.get(token)
-            if not session or utcnow() >= datetime.fromisoformat(session["expires_at"]):
-                raise DecisionUnauthorized("Start a new operator session")
+            session = self.access.check(token)
+            if utcnow() >= datetime.fromisoformat(session["expires_at"]):
+                self.access.drop(token)
+                raise DecisionUnauthorized("Session expired")
             if role and role not in session["roles"]:
                 raise DecisionUnauthorized("Your operator role does not permit this action")
             return session
@@ -282,7 +288,7 @@ class DecisionService:
         with self.transaction() as db:
             session = self.authenticate(token)
             self.append(db, "session_ended", {}, session["actor"], session["id"])
-            del self.sessions[token]
+            self.access.drop(token)
         return {"status": "ended"}
 
     def ledger(self) -> tuple[dict, str]:
@@ -333,6 +339,7 @@ class DecisionService:
             item = next((item for item in self.items(self.events(db)) if item["id"] == entry_id), None)
             if item is None:
                 raise KeyError(entry_id)
+            session = self.authenticate(token)
             self.append(db, "normalization_viewed", {"entry_id": entry_id, "entry_sha256": item["entry_sha256"],
                         "ledger_sha256": item["ledger_sha256"], "workload_id": self.workload_id}, session["actor"], session["id"])
             return item
@@ -368,6 +375,7 @@ class DecisionService:
                 raise DecisionConflict("Review the current normalization in this session before deciding")
             if outcome == "approved" and review_after > date.fromisoformat(item["rule"]["review_after"]):
                 raise ValueError("Review date cannot extend the governed ledger review date")
+            session = self.authenticate(token, self.normalization_kind.roles[0])
             return self.append(db, "normalization_decided", {"entry_id": item["id"], "entry_sha256": item["entry_sha256"],
                         "ledger_sha256": item["ledger_sha256"], "workload_id": self.workload_id, "outcome": outcome, "reason": reason,
                         "owner": owner, "review_after": review_after.isoformat() if outcome == "approved" else None,

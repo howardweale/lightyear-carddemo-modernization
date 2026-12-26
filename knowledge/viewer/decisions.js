@@ -10,7 +10,7 @@
   };
   const estateFor = (workload) => workload?.startsWith('cloudbank:') ? 'cloudbank' : workload?.startsWith('workload:carddemo-') ? 'carddemo' : null;
   const matchesEstate = (item) => window.LightyearContext.state.campaignId === 'retained' && estateFor(item.workload_id) === window.LightyearContext.state.estate;
-  let authorityWorkload = null, sso = false;
+  let authorityWorkload = null, sso = null, expiry, generation = 0;
   const q = new URLSearchParams(location.search);
   if (q.has("code") || q.has("error")) window.history.replaceState(null, "", "/");
   const title = (value) => value.replaceAll('-', ' ').replace(/^./, (letter) => letter.toUpperCase());
@@ -19,6 +19,7 @@
     byId('decision-message').classList.toggle('decision-error', error);
   };
   async function request(path, payload) {
+    const epoch = generation;
     const headers = { Accept: 'application/json' };
     if (state.token) headers.Authorization = `Bearer ${state.token}`;
     if (payload !== undefined) headers['Content-Type'] = 'application/json';
@@ -26,6 +27,10 @@
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) throw new Error('Open the live Control Tower to use decisions. This copy has no decision API.');
     const result = await response.json();
+    if (epoch !== generation) {
+      if (path === "logout" && response.ok) return result;
+      throw Error(path === "logout" ? "Sign-out failed" : "Session changed");
+    }
     if (!response.ok) {
       if (response.status === 401 && path !== 'session') clearSession();
       throw new Error(result.error || 'The request could not be completed. Refresh before retrying.');
@@ -54,7 +59,21 @@
     byId('operator-sign-out').hidden = !state.session;
     byId('download-session').disabled = !state.session;
   }
+  function activate(session) {
+    generation++;
+    state.token = session.token; delete session.token; state.session = session;
+    clearTimeout(expiry);
+    expiry = setTimeout(clearSession, Math.max(0, Date.parse(session.expires_at) - Date.now()));
+    sessionChrome();
+  }
+  window.addEventListener('pageshow', e => { if (e.persisted) clearSession(); });
   function clearSession() {
+    generation++;
+    clearTimeout(expiry);
+    state.pendingWorkload = null;
+    byId('operator-credential').value = '';
+    byId('operator-dialog').close();
+    message('');
     state.token = null; state.session = null; state.selected = null; state.items = []; state.runs = [];
     byId('decision-items').replaceChildren(); byId('decision-runs').replaceChildren(); byId('decision-events').replaceChildren();
     byId('decision-detail').replaceChildren(node('h2', 'Sign in to review and decide'));
@@ -206,6 +225,7 @@
   byId('refresh-decisions').addEventListener('click', refresh);
   byId('decision-filter').addEventListener('change', renderItems);
   async function signIn() {
+    if (!state.enabled || sso === null || state.token) return;
     if (!sso) { byId('operator-error').textContent = ''; byId('operator-dialog').showModal(); return; }
     try {
       const binding = Array.from(crypto.getRandomValues(new Uint8Array(32)),
@@ -220,10 +240,11 @@
   byId('operator-dialog').addEventListener('cancel', () => { state.pendingWorkload = null; byId('operator-credential').value = ''; });
   byId('operator-form').addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (sso !== false || !state.enabled || state.token) return;
     const button = event.submitter; button.disabled = true;
     try {
       const session = await request('session', { credential: byId('operator-credential').value });
-      state.token = session.token; delete session.token; state.session = session;
+      activate(session);
       byId('operator-credential').value = ''; byId('operator-dialog').close(); sessionChrome();
       message(`Signed in as ${session.actor.name}. Select an entry to review the evidence.`); await refresh();
       if (state.pendingWorkload) { const workload = state.pendingWorkload; state.pendingWorkload = null; await openProof(workload); }
@@ -231,8 +252,11 @@
     finally { button.disabled = false; }
   });
   byId('operator-sign-out').addEventListener('click', async () => {
-    try { await request('logout', {}); clearSession(); message('Session ended. Its signed audit trail is retained.'); }
-    catch (error) { message(error.message, true); }
+    const end = request('logout', {});
+    clearSession();
+    try { await end; } catch (error) {
+      if (!state.token && error.message !== 'Session changed') message('Check server sign-out.', true);
+    }
   });
   byId('download-session').addEventListener('click', async () => {
     try { download(await request('session-export'), `control-tower-session-${state.session.id}.json`); }
@@ -252,6 +276,7 @@
   document.addEventListener('tower-context-change', contextChanged);
   showQueue(); sessionChrome();
   request('status').then(async status => {
+    if (!['individual-local-credential', 'oidc-code-pkce'].includes(status.authentication)) throw Error('Unrecognized sign-in mode');
     state.enabled = status.enabled;
     authorityWorkload = status.workload_id;
     sso = status.authentication === 'oidc-code-pkce';
@@ -269,7 +294,7 @@
     const payload = {binding, state:q.get('state'), code:q.get('code')};
     if (q.has('iss')) payload.iss = q.get('iss');
     const session = await request('sso-finish', payload);
-    state.token = session.token; delete session.token; state.session = session;
+    activate(session);
     sessionChrome();
     await refresh();
   }).catch(error => { byId('operator-sign-in').disabled = !state.enabled; message(error.message, true); });

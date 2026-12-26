@@ -385,10 +385,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Explicitly allow a non-loopback bind; customer deployments still require SSO/OIDC",
     )
-    explorer.add_argument(
-        "--verifier-token",
-        help="Use an operator-supplied verifier bearer token instead of generating one",
-    )
+    explorer.add_argument("--prompt-verifier-token", action="store_true",
+                          help="Read a separate session verifier token without echo from a private terminal")
     explorer.add_argument("--decision-config", type=Path, help="Individual operator authority for the local decision service")
     explorer.add_argument("--port", type=int, default=8765)
     explorer.add_argument("--no-browser", action="store_true")
@@ -635,6 +633,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "serve":
         try:
+            token = None
+            if args.prompt_verifier_token:
+                import getpass
+                import warnings
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", getpass.GetPassWarning)
+                    token = getpass.getpass("Private verifier credential ")
+                if not token.isascii() or len(token) < 32 or not token.isalnum():
+                    raise ValueError("Use 32 or more random ASCII letters and digits")
             serve(
                 args.graph,
                 args.viewer_root,
@@ -647,7 +654,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.runtime_snapshot,
                 args.audit_snapshot,
                 args.i_understand_this_is_unauthenticated,
-                args.verifier_token,
+                token,
                 args.decision_config,
             )
             return 0

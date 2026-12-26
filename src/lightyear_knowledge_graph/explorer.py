@@ -1932,10 +1932,10 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
             return
         content_type, _ = mimetypes.guess_type(candidate.name)
         body = candidate.read_bytes()
-        versioned = bool(urlparse(self.path).query)
+        versioned = bool(urlparse(self.path).query) and candidate.suffix in {".css", ".js"}
         cache_control = (
             "public, max-age=31536000, immutable"
-            if versioned else "no-cache"
+            if versioned else "no-store"
         )
         self._body(body, content_type or "application/octet-stream", cache_control)
 
@@ -2054,7 +2054,7 @@ def serve(
     print(f"LIGHTYEAR Graph Explorer: {url}")
     print("Live Evidence Plane: connected")
     print("Operator decisions: " + ("enabled; individual sign-in required" if server.decision_service else "not configured"))
-    print(f"Verifier token (this session only): {server.verifier_token}")
+    print("Verifier access uses a separately supplied credential.")
     print("Customer deployments must place the Control Tower behind approved SSO/OIDC.")
     print("Press Ctrl-C to stop.")
     if open_browser:

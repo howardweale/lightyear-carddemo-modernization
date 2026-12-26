@@ -1,4 +1,4 @@
-"""Identity boundary; local credentials today, replaceable provider for future SSO."""
+"""Local credentials for authorities without single sign-on."""
 
 import hashlib
 import hmac
@@ -19,7 +19,7 @@ class LocalIdentityProvider:
         if not isinstance(credential, str) or not 1 <= len(credential) <= 300:
             raise DecisionUnauthorized("Invalid credential")
         supplied = hashlib.sha256(credential.encode()).hexdigest()
-        for operator in operators:
-            if hmac.compare_digest(supplied, operator["token_sha256"]):
-                return operator
-        raise DecisionUnauthorized("Invalid credential")
+        matches = [u for u in operators if hmac.compare_digest(supplied, u["token_sha256"])]
+        if len(matches) != 1 or matches[0].get("disabled", False):
+            raise DecisionUnauthorized("Invalid credential")
+        return matches[0]

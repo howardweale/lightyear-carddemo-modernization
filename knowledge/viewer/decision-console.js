@@ -35,7 +35,7 @@ async function api(route, data) {
   });
   const v = await r.json();
   if (started !== token) throw Error("Session changed");
-  if (r.status === 403 && route === "queue" && token) reset();
+  if (route === "queue" && token && !r.ok) reset();
   if (!r.ok) throw Error(v.error);
   return v;
 }
@@ -635,6 +635,7 @@ async function boot() {
   const mode = await fetch("/auth/mode");
   if (!mode.ok) throw Error("Sign-in configuration unavailable");
   useSSO = (await mode.json()).sso;
+  if (typeof useSSO !== "boolean") throw Error("Sign-in configuration unavailable");
   $("login").hidden = useSSO;
   $("sso").hidden = !useSSO;
   if (!useSSO || !q.size) return;

@@ -44,7 +44,23 @@ The scoped console reads `/auth/mode` and posts to `/api/tower/sso-start` and `/
 The front page uses the equivalent `/api/decisions/` endpoints. Finish within three minutes in
 the initiating tab. Sign out of Tower before changing users. This ends the Tower session only.
 To suspend access, set the operator's `disabled` flag offline and restart to discard old sessions.
-Provider-only revocation can take until the earlier of ID token expiry and one hour.
+Without a directory feed, provider-only revocation can take until ID token expiry or one hour,
+whichever comes first. Tower caps concurrent sessions at eight per person and 128 per service.
+Authority or roster replacement requires a restart. Administrator enrollment uses the normal
+add-identity path. Revoke access with the disabled flag before removing or reassigning a person.
+
+For faster suspension, configure the optional private `directory` object with a distinct trusted
+`public_key_pem` and a `users` mapping from each local SSO identity to a unique directory ID.
+A trusted connector must atomically replace the authority's sibling `.directory.json` file
+(replacing the .json suffix) with a signed `tower-directory/1` envelope. Bind the authority key ID
+in `authority`, OIDC issuer and client_id, integer Unix issued_at and a complete SCIM ListResponse
+in users. Require a new meta.version on each account change. The feed can only deny access.
+Missing, inactive, expired, older or unverifiable records block protected requests. Timestamps
+must increase between snapshots. Keep clocks synchronized and refresh well within 60 seconds.
+The local high-water mark resets on restart. Verify connector freshness separately.
+
+For the Explorer verifier, supply the same operator-managed token to the client and the hidden
+`--prompt-verifier-token` prompt. There is no token in the startup log or command arguments.
 The authenticated views use `/api/tower/people` and `/api/tower/settlement`.
 
 ### Reading the three results

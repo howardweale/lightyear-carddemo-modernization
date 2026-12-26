@@ -150,7 +150,7 @@ class ConsoleService(DecisionService):
         """Local administration only. Deliberately not exposed over HTTP or MCP."""
         reason = text_field(reason, "Role assignment reason")
         roles = sorted(set(roles))
-        config = read_json(self.authority_path)
+        config = self._authority()
         person = next((o for o in config["operators"] if o["id"] == actor_id), None)
         if person is None or not set(roles) <= ROLES:
             raise ValueError("Unknown identity or role")
@@ -188,7 +188,7 @@ class ConsoleService(DecisionService):
         name = text_field(name, "Name", 200)
         token = secrets.token_urlsafe(48)
         with self.transaction() as db:
-            config = read_json(self.authority_path)
+            config = self._authority()
             if any(o["id"] == operator_id for o in config["operators"]):
                 raise ValueError("Identity already exists")
             config["operators"].append(
@@ -205,6 +205,8 @@ class ConsoleService(DecisionService):
             with pending.open("xb") as f:
                 f.write(canonical(config) + b"\n")
             os.replace(pending, self.authority_path)
+            from .lifecycle import roster
+            self.access.people = roster(config)
             self.append(
                 db,
                 "identity_provisioned",
@@ -219,12 +221,7 @@ class ConsoleService(DecisionService):
         return token
 
     def _authority(self):
-        config = read_json(self.authority_path)
-        if (config.get("console_scope") != self.scope
-                or ("oidc" in config) != bool(self.oidc)
-                or self.oidc and config["oidc"] != self.oidc.policy):
-            raise DecisionUnauthorized("Restart after identity policy changes")
-        return config
+        return self.access.current()
 
     def login(self, credential):
         if self.oidc:
@@ -271,7 +268,7 @@ class ConsoleService(DecisionService):
                 session["actor"],
                 session["id"],
             )
-            self.sessions[token] = session
+            self.access.start(token, session)
         return {**session, "token": token}
 
     def authenticate(self, token, role=None):
@@ -285,7 +282,7 @@ class ConsoleService(DecisionService):
         with self.connect() as db:
             session = {
                 **session,
-                "roles": self._roles(session["actor"]["id"], self.events(db)),
+                "roles": self._roles(session["actor"]["id"], self.verified_events(db)),
             }
         if role and role not in session["roles"]:
             raise DecisionUnauthorized("Role required: " + role)
@@ -296,12 +293,21 @@ class ConsoleService(DecisionService):
         actor = session["actor"]
         roster = actor["kind"] == "human" and "campaign-authorizer" in session["roles"]
         with self.connect() as db:
-            events = self.events(db)
+            events = self.verified_events(db)
             people = [{"id": o["id"], "name": o["name"], "kind": o.get("identity_kind", "human"),
                        "roles": self._roles(o["id"], events), "disabled": bool(o.get("disabled"))}
                       for o in self._authority()["operators"] if roster or o["id"] == actor["id"]]
         return {"roster": roster, "people": people, "method": session["authentication"],
                 "expires_at": session["expires_at"]}
+
+    def _live_write(self, db, token, required=(), *, deciding=False):
+        session = super().authenticate(token)
+        roles = set(self._roles(session["actor"]["id"], self.verified_events(db)))
+        if (not roles or roles & {"auditor", "partner-viewer"}
+                or required and not roles.intersection(required)
+                or deciding and ("agent" in roles or session["actor"]["kind"] == "agent")):
+            raise DecisionUnauthorized("Operator access changed")
+        return session
 
     def _deny(self, session, operation):
         with self.transaction() as db:
@@ -429,6 +435,7 @@ class ConsoleService(DecisionService):
         classification_ids = self.inbox.classification_ids(item)
         with self.transaction() as db:
             latest = self._latest(self.events(db), item)
+            session = self._live_write(db, token)
             self.append(
                 db,
                 "tower_item_viewed",
@@ -648,6 +655,7 @@ class ConsoleService(DecisionService):
             if classification_ids:
                 value["classification_item_ids"] = classification_ids
                 value["item_decisions"] = dict(payload["item_decisions"])
+            self._live_write(db, token, [slot] if slot else kind.roles, deciding=True)
             event = self.append(
                 db, "tower_decision", value, session["actor"], session["id"]
             )
@@ -710,6 +718,7 @@ class ConsoleService(DecisionService):
                     ):
                         raise DecisionConflict("Request ID already used")
                     return e
+            self._live_write(db, token, {"agent", "operator", "rule-proposer"})
             return self.append(
                 db,
                 "tower_proposal",

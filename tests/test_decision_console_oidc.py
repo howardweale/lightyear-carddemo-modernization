@@ -1,5 +1,7 @@
 """Hosted tests. No live identity provider, user credentials or network."""
-import importlib.util
+import threading
+from pathlib import Path
+from urllib.request import Request, urlopen
 import json
 import time
 import unittest
@@ -16,7 +18,7 @@ class AccessTests(unittest.TestCase):
     make_request = fixture.HttpTests.make_request
     call = fixture.HttpTests.call
 
-    def configure(self):
+    def configure(self, directory=None):
         self.service.add_identity("reader", "Independent reader")
         self.service.grant_roles("reader", ["auditor"], reason="Fixture")
         config = json.loads(self.authority.read_bytes())
@@ -24,8 +26,20 @@ class AccessTests(unittest.TestCase):
             authorization_endpoint="https://issuer.invalid/auth",
             token_endpoint="https://issuer.invalid/token", jwks_uri="https://issuer.invalid/jwks",
             client_id="tower", subjects={"first": "howard", "second": "reader"})
+        if directory:
+            config["directory"] = directory
+        self.http.shutdown()
+        self.service.close()
         self.authority.write_text(json.dumps(config))
-        self.service.oidc = OIDC(self.policy, config["operators"])
+        from lightyear_control_tower.console import ConsoleService
+        from lightyear_control_tower.server import create_server
+        self.service = ConsoleService(self.root, self.authority)
+        self.addCleanup(self.service.close)
+        server = create_server(self.service, port=0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.base = "http://127.0.0.1:" + str(server.server_port)
 
     def begin(self, binding="a" * 64):
         status, data = self.call("sso-start", data={"binding": binding})
@@ -74,8 +88,26 @@ class AccessTests(unittest.TestCase):
         self.addCleanup(front.close)
         with self.assertRaises(DecisionUnauthorized):
             front.login(credential)
-        with patch.object(front.oidc, "finish", return_value=("howard", time.time()+60)):
-            session = front.front_sso({}, self.base)
+        from http.server import ThreadingHTTPServer
+        from lightyear_knowledge_graph.explorer import ExplorerRequestHandler
+        server = ThreadingHTTPServer(("127.0.0.1", 0), ExplorerRequestHandler)
+        server.viewer_root = Path(__file__).resolve().parents[1] / "knowledge/viewer"
+        server.decision_service = front
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}"
+        with urlopen(base + "/?code=example&state=test", timeout=4) as page:
+            self.assertEqual("no-store", page.headers["Cache-Control"])
+        def post(route, body):
+            req = Request(base + "/api/decisions/" + route, data=json.dumps(body).encode(),
+                          headers={"Content-Type":"application/json", "Origin":base})
+            with urlopen(req, timeout=4) as response:
+                return json.load(response)
+        flow = post("sso-start", {"binding":"c"*64})
+        fields = parse_qs(urlsplit(flow["url"]).query)
+        with self.provider(fields["nonce"][0], sub="first"):
+            session = post("sso-finish", {"binding":"c"*64, "state":fields["state"][0], "code":"sample"})
         self.assertEqual("oidc-code-pkce", front.authenticate(session["token"])["authentication"])
         with self.assertRaises(DecisionUnauthorized):
             self.service.authenticate(session["token"])
@@ -98,7 +130,101 @@ class AccessTests(unittest.TestCase):
         with self.assertRaises(DecisionUnauthorized):
             OIDC(dict(self.policy, subjects={"a": "howard", "b": "howard"}), self.service.operators)
 
-    @unittest.skipUnless(importlib.util.find_spec("jwt"), "Tower extra required")
+    def provider(self, nonce, **changes):
+        import jwt
+        from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
+        key = generate_private_key(public_exponent=65537, key_size=2048)
+        jwk = dict(json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key())), kid="example")
+        now = int(time.time())
+        claims = dict(iss=self.policy["issuer"], aud="tower", sub="second",
+                      nonce=nonce, exp=now+120, iat=now, roles=["campaign-authorizer"])
+        claims.update(changes)
+        token = jwt.encode(claims, key, algorithm="RS256", headers={"kid":"example"})
+        return patch("lightyear_control_tower.oidc.fetch",
+                     side_effect=[{"id_token":token}, {"keys":[jwk]}])
+
+    def test_signature_and_journal(self):
+        self.configure()
+        with urlopen(self.base + "/?code=test&state=test", timeout=4) as response:
+            self.assertEqual("no-store", response.headers["Cache-Control"])
+        for change in ({}, {"iss":"other"}, {"aud":"other"}, {"sub":"absent"}, {"exp":1}):
+            flow, fields = self.begin()
+            with self.provider(fields["nonce"][0], **change):
+                status, raw = self.call("sso-finish", data=flow)
+            self.assertEqual(403 if change else 200, status)
+            if not change:
+                self.assertEqual(["auditor"], json.loads(raw)["roles"])
+                with self.service.connect() as db:
+                    event = self.service.verified_events(db)[-1]
+                self.assertEqual("reader", event["actor"]["id"])
+                self.assertEqual("oidc-code-pkce", event["payload"]["authentication"])
+
+    def test_local_users_and_inflight_revocation(self):
+        from lightyear_control_tower.decisions import DecisionService
+        other = self.service.add_identity("reader", "Reader")
+        self.service.grant_roles("reader", ["auditor"], reason="Fixture")
+        self.assertEqual("reader", self.service.login(other)["actor"]["id"])
+        with self.assertRaises(ValueError):
+            DecisionService(self.root, self.authority)
+        original = self.service.inbox.item
+        config = json.loads(self.authority.read_bytes())
+        def disable(name):
+            item = original(name)
+            config["operators"][0]["disabled"] = True
+            self.authority.write_text(json.dumps(config))
+            return item
+        with patch.object(self.service.inbox, "item", side_effect=disable), self.assertRaises(DecisionUnauthorized):
+            self.service.review(self.token, "launch")
+        config["operators"][0]["disabled"] = False
+        self.authority.write_text(json.dumps(config))
+        with self.assertRaises(DecisionUnauthorized):
+            self.service.authenticate(self.token)
+        config["operators"][1]["token_sha256"] = config["operators"][0]["token_sha256"]
+        self.authority.write_text(json.dumps(config))
+        with self.assertRaises(DecisionUnauthorized):
+            self.service.login(self.credential)
+
+    def test_directory_disables_live_session_and_expires(self):
+        from lightyear_control_tower.console import provision, ConsoleService
+        path = self.root.parent / "publisher" / "authority.json"
+        provision(path, "fixture", "sender", "Publisher")
+        publisher = ConsoleService(self.root.parent / "publisher-root", path)
+        self.addCleanup(publisher.close)
+        self.configure(dict(public_key_pem=publisher.public_key.decode(), users={"reader":"u1","howard":"u2"}))
+        def snapshot(stamp, active):
+            data = {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+                    "totalResults":1, "Resources":[{"id":"u1", "active":active, "meta":{"version":"1"}}]}
+            record = publisher.sign(dict(schema="tower-directory/1", issued_at=stamp, users=data,
+                                    authority=self.service.key_id, client_id="tower", issuer=self.policy["issuer"]))
+            self.authority.with_suffix(".directory.json").write_text(json.dumps(record))
+        now = int(time.time())
+        for stamp, status in ((now-70,403), (now-2,200)):
+            snapshot(stamp, True)
+            flow, fields = self.begin()
+            with self.provider(fields["nonce"][0]):
+                code, raw = self.call("sso-finish", data=flow)
+                self.assertEqual(status, code)
+        snapshot(now, False)
+        self.assertEqual(403, self.call("queue", json.loads(raw)["token"])[0])
+
+    def test_changed_journal_cannot_supply_roles(self):
+        with self.service.connect() as db:
+            db.execute("UPDATE events SET envelope='{}' WHERE sequence=1")
+        self.assertEqual(422, self.call("people")[0])
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            self.service.authenticate(self.token)
+
+    def test_same_scope_cannot_replace_user_or_policy(self):
+        config = json.loads(self.authority.read_bytes())
+        for field, value in (("normalization_workload", "other"), ("public_key", "other.pem")):
+            self.authority.write_text(json.dumps(dict(config, **{field:value})))
+            with self.assertRaises(DecisionUnauthorized):
+                self.service.login(self.credential)
+        config["operators"][0]["name"] = "Replaced"
+        self.authority.write_text(json.dumps(config))
+        with self.assertRaises(DecisionUnauthorized):
+            self.service.login(self.credential)
+
     def test_strict_provider_contract(self):
         self.configure()
         client = self.service.oidc

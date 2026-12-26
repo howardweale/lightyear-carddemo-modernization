@@ -1,11 +1,11 @@
 """Read-only scope-confined request inbox, with exact byte-hash evidence bindings."""
 
 import hashlib
-import json
 import re
 from pathlib import Path
+
+from lightyear_common.io import read_bounded, strict_json
 from .decisions import canonical, digest, text_field
-from .fileio import regular_reader
 
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
 SHA = re.compile(r"[a-f0-9]{64}\Z")
@@ -54,27 +54,11 @@ def file_version(path):
 
 
 def read_bytes(path):
-    with regular_reader(path) as stream:
-        value = stream.read(MAX_BYTES + 1)
-    if len(value) > MAX_BYTES:
-        raise ValueError("Evidence exceeds size bound")
-    return value
+    return read_bounded(path, MAX_BYTES)
 
 
 def read_json(path):
-    def unique(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError("Duplicate JSON field")
-            result[key] = value
-        return result
-
-    return json.loads(
-        read_bytes(path),
-        object_pairs_hook=unique,
-        parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Nonfinite JSON")),
-    )
+    return strict_json(read_bytes(path))
 
 
 class RequestInbox:

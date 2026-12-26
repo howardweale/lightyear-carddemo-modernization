@@ -10,9 +10,13 @@ def check(ok):
         raise ValueError("Incomplete settlement evidence")
 
 
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                      allow_nan=False).encode()
+
+
 def digest(value):
-    return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
-                             allow_nan=False).encode()).hexdigest()
+    return sha256(canonical(value)).hexdigest()
 
 
 def label(value):

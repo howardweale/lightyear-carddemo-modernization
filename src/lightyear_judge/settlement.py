@@ -120,15 +120,31 @@ def replay(bundle, bindings, public_key, witness_key):
     return body
 
 
-if __name__ == "__main__":
+def main(*, require_pin=False):
+    """Replay only. Exit zero means the signed result was reproduced, including a divergence."""
     import argparse
     import json
     from pathlib import Path
-    from lightyear_control_tower.requests import read_json
+    from cryptography.exceptions import UnsupportedAlgorithm
+    from lightyear_common.io import read_bounded, strict_json
 
     parser = argparse.ArgumentParser(description="Offline Prism settlement replay")
     for name in ("bundle", "bindings", "trusted_public_key", "witness_key"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--receipt-sha256", required=require_pin,
+                        help="Expected receipt content digest from the independent review")
     args = parser.parse_args()
-    print(json.dumps(replay(read_json(args.bundle), read_json(args.bindings),
-                            args.trusted_public_key.read_bytes(), args.witness_key.read_bytes()), sort_keys=True))
+    try:
+        bundle = strict_json(read_bounded(args.bundle))
+        body = replay(bundle, strict_json(read_bounded(args.bindings)),
+                      read_bounded(args.trusted_public_key), read_bounded(args.witness_key))
+        if args.receipt_sha256 is not None:
+            check(digest(body) == args.receipt_sha256)
+    except (OSError, KeyError, TypeError, ValueError, IndexError, AttributeError,
+            RecursionError, OverflowError, UnsupportedAlgorithm):
+        parser.exit(2, "Replay refused. Check the evidence and independent trust inputs.\n")
+    print(json.dumps(body, sort_keys=True, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

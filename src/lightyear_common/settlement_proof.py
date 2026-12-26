@@ -1,6 +1,9 @@
 """Verify exact, separately trusted settlement envelopes and observer records."""
 
-from .settlement import check, digest, label
+import base64
+from hashlib import sha256
+
+from .settlement import canonical, check, digest, label
 
 
 def separate(*keys):
@@ -12,11 +15,25 @@ def separate(*keys):
 
 
 def signed(envelope, key, fields):
-    from lightyear_control_tower.decisions import verify_envelope
-    check(set(envelope) == set(fields) | {"signature", "content_sha256"}
-          and set(envelope["signature"]) == {"algorithm", "key_id", "value"}
-          and verify_envelope(envelope, key))
-    return {k: envelope[k] for k in fields}
+    """Verify the existing envelope wire format without loading the operator service."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+    check(isinstance(envelope, dict) and set(envelope) == set(fields) | {"signature", "content_sha256"})
+    signature = envelope["signature"]
+    check(isinstance(signature, dict) and set(signature) == {"algorithm", "key_id", "value"}
+          and signature["algorithm"] == "Ed25519" and signature["key_id"] == sha256(key).hexdigest()
+          and isinstance(signature["value"], str))
+    body = {k: envelope[k] for k in fields}
+    check(digest(body) == envelope["content_sha256"])
+    verifier = load_pem_public_key(key)
+    check(isinstance(verifier, Ed25519PublicKey))
+    try:
+        verifier.verify(base64.b64decode(signature["value"], validate=True), canonical(body))
+    except InvalidSignature:
+        raise ValueError("Invalid settlement signature") from None
+    return body
 
 
 def witness(proof, key, context, executable, plan, rows, *, registration=None):

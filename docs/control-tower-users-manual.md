@@ -132,6 +132,35 @@ record comparison only. It cannot prove live crash timing or qualify a customer 
    countersigned report and actual candidate and configuration bytes. Abort on any error. This check has
    no deployment capability. Existing factory, campaign and production gates still apply.
 
+### Reproduce a Prism receipt offline
+
+Ask the release team for the exact source revision and an independently retained SHA-256 for
+the verifier. On the build host, from the reviewed installation, create a new file with
+
+```text
+python -m lightyear_judge.portable prism.pyz
+```
+
+Compare the printed digest with a second build from the same sources. Record the digest outside
+the package. The archive contains the comparison and verification code and a file manifest.
+It contains no case data, keys or dependencies. Its internal manifest alone cannot establish trust.
+
+On a clean, offline audit host, verify the file digest against that independent record **before**
+opening the program. Use Python 3.11 or later with cryptography 46.x in an isolated environment.
+Retain the exact interpreter and dependency versions with the audit. Supply the private bundle,
+the expected bindings from the review, and the two distinct public PEM files from trusted custody.
+Replace PIN with the Prism receipt digest from the independent Tower review. Keep the original PEM
+bytes intact. Never obtain the expected digest or keys solely from the bundle.
+
+```text
+python -I -B prism.pyz BUNDLE BINDINGS JUDGE_PUBLIC_KEY WITNESS_PUBLIC_KEY --receipt-sha256 PIN
+```
+
+Exit 0 means the receipt was reproduced. Read the verdict too. A difference or an indeterminate
+result still blocks release. Exit 2 means a usage or verification failure. Stop on any nonzero exit.
+Keep the output private. This replay checks the recorded comparison. It does not rerun either system,
+validate current release authority or replace the full custody and journal recovery below.
+
 ### Custody and recovery
 
 Use `lightyear_judge.settlement_archive.archive` in an isolated custodian environment. Retain a

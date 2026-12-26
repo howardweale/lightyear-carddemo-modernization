@@ -276,6 +276,71 @@ class SettlementTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.replay(bundle)
 
+    def test_portable_replay(self):
+        import subprocess
+        import sys
+        from zipfile import ZipFile
+        from lightyear_judge.portable import build
+
+        work = self.root.parent / "independent audit"
+        work.mkdir()
+        kit = work / "prism.pyz"
+        kit.write_bytes(build())
+        self.assertEqual(kit.read_bytes(), build())
+        with ZipFile(kit) as z:
+            members = sorted(["__main__.py", "lightyear_common/__init__.py", "lightyear_common/io.py",
+                              "lightyear_common/settlement.py", "lightyear_common/settlement_proof.py",
+                              "lightyear_judge/__init__.py", "lightyear_judge/settlement.py"])
+            self.assertEqual(sorted(members + ["SHA256SUMS"]), z.namelist())
+            self.assertEqual(z.read("SHA256SUMS"), "".join(
+                f"{hashlib.sha256(z.read(k)).hexdigest()}  {k}\n" for k in members).encode("ascii"))
+            for name in z.namelist():
+                self.assertNotIn(b"lightyear_control_tower", z.read(name))
+                self.assertNotIn(b"\r", z.read(name))
+
+        (work / "bindings").write_bytes(canonical(BIND))
+        (work / "judge").write_bytes(self.judge.public_key)
+        (work / "observer").write_bytes(self.observer.public_key)
+
+        def invoke(pin, judge="judge", observer="observer", refuse=False):
+            cmd = [sys.executable, "-I", "-B", str(kit), "bundle", "bindings", judge, observer]
+            if pin is not None:
+                cmd.extend(["--receipt-sha256", pin])
+            proc = subprocess.run(cmd, cwd=work, capture_output=True, timeout=30)
+            if refuse:
+                self.assertEqual(2, proc.returncode)
+                self.assertEqual(b"", proc.stdout)
+                self.assertNotIn(b"synthetic", proc.stderr)
+                self.assertNotIn(b"Traceback", proc.stderr)
+            else:
+                self.assertEqual(0, proc.returncode, proc.stderr)
+                return json.loads(proc.stdout)
+
+        for fault, verdict in (("missing", "indeterminate"), ("duplicate", "divergent"), ("", "equivalent")):
+            self.new.adapter.fault = fault
+            bundle = self.compare()
+            (work / "bundle").write_bytes(canonical(bundle))
+            pin = bundle["receipt"]["content_sha256"]
+            result = invoke(pin)
+            self.assertEqual(verdict, result["verdict"])
+            self.assertEqual(self.replay(bundle), result)
+        invoke(None, refuse=True)
+        invoke("0" * 64, refuse=True)
+        invoke(pin, "observer", "judge", refuse=True)
+        invoke(pin, "judge", "judge", refuse=True)
+        (work / "bindings").write_bytes(canonical(dict(BIND, candidate="a"*64)))
+        invoke(pin, refuse=True)
+        (work / "bindings").write_bytes(canonical(BIND))
+        altered = deepcopy(bundle)
+        altered["receipt"]["signature"]["value"] = "AAAA"
+        (work / "bundle").write_bytes(canonical(altered))
+        invoke(pin, refuse=True)
+        (work / "bundle").write_bytes(b'{"record":{},' + canonical(bundle)[1:])
+        invoke(pin, refuse=True)
+        bundle["record"]["legacy"][0]["state"]["fee"] += 1
+        (work / "bundle").write_bytes(canonical(bundle))
+        invoke(pin, refuse=True)
+
     def test_duplicate_replays_from_canonical_archive(self):
         from lightyear_judge.settlement_archive import archive, recover
         self.new.adapter.fault = "duplicate"

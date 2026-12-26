@@ -1,7 +1,7 @@
 "use strict";
 // Credentials and session tokens remain in memory, never URL/localStorage.
 let token = "",
-  current = "campaigns",
+  current = ["#people", "#settlement"].includes(location.hash) ? location.hash.slice(1) : "campaigns",
   selectedCampaign = null,
   timer = null;
 const $ = (id) => document.getElementById(id),
@@ -24,6 +24,7 @@ function showError(e) {
   $("message").textContent = e.message || String(e);
 }
 async function api(route, data) {
+  const started = token;
   const r = await fetch("/api/tower/" + route, {
     method: data ? "POST" : "GET",
     headers: {
@@ -33,6 +34,8 @@ async function api(route, data) {
     body: data ? JSON.stringify(data) : undefined,
   });
   const v = await r.json();
+  if (started !== token) throw Error("Session changed");
+  if (r.status === 403 && route === "queue" && token) reset();
   if (!r.ok) throw Error(v.error);
   return v;
 }
@@ -53,15 +56,20 @@ function badge(text) {
 async function load() {
   if (!token) return;
   clearTimeout(timer);
-  const scopeInfo = await api("queue");
+  let scopeInfo;
+  try { scopeInfo = await api("queue"); } catch (err) { showError(err); return; }
+  for (const b of document.querySelectorAll("[data-tab]")) {
+    b.setAttribute("aria-current", String(b.dataset.tab === current));
+  }
   for (const tab of document.querySelectorAll(".factory-tab")) tab.hidden = scopeInfo.session.scope !== "factory";
   $("message").textContent = "";
   try {
-    await { campaigns, queue, catalogue, workspace, history, knowledge, businessRules, programs, status, unresolved }[current]();
+    await { campaigns, queue, catalogue, workspace, history: decisionHistory, knowledge, businessRules, programs, status, unresolved, settlement, people }[current]();
   } catch (e) {
+    if (["settlement", "people"].includes(current)) content.replaceChildren();
     showError(e);
   }
-  timer = setTimeout(load, document.hidden ? 30000 : 3000);
+  if (token) timer = setTimeout(load, document.hidden || ["people", "settlement"].includes(current) ? 30000 : 3000);
 }
 async function campaigns() {
   if (selectedCampaign) return campaign(selectedCampaign);
@@ -571,7 +579,7 @@ async function workspace() {
     content.append(el("p", `${n} ${labels[k]}`));
   content.append(json(v));
 }
-async function history() {
+async function decisionHistory() {
   const v = await api("history");
   content.replaceChildren(el("h2", "Decision history"));
   for (const e of v.events
@@ -588,22 +596,79 @@ async function history() {
     content.append(c);
   }
 }
+let useSSO = false, expiryTimer;
+function reset() {
+  token = "";
+  clearTimeout(timer);
+  clearTimeout(expiryTimer);
+  $("identity").textContent = "Signed out";
+  $("login").hidden = useSSO;
+  $("sso").hidden = !useSSO;
+  $("tabs").hidden = $("drawer").hidden = true;
+  $("drawer").replaceChildren();
+  $("message").textContent = "";
+  content.replaceChildren();
+  current = "campaigns";
+  selectedCampaign = null;
+}
+function signedIn(s) {
+  token = s.token;
+  $("identity").textContent = s.actor.name + " · " + s.scope;
+  $("login").hidden = $("sso").hidden = true;
+  $("tabs").hidden = false;
+  expiryTimer = setTimeout(reset, Math.max(0, Date.parse(s.expires_at) - Date.now()));
+  load();
+}
+$("sso").addEventListener("click", async () => {
+  try {
+    const binding = Array.from(crypto.getRandomValues(new Uint8Array(32)),
+      x => x.toString(16).padStart(2, "0")).join("");
+    const start = await api("sso-start", {binding});
+    sessionStorage.setItem("tower-tab", current);
+    sessionStorage.setItem("tower-flow", binding);
+    location.assign(start.url);
+  } catch (err) { showError(err); }
+});
+async function boot() {
+  const q = new URLSearchParams(location.search);
+  if (location.search) window.history.replaceState(null, "", "/");
+  const mode = await fetch("/auth/mode");
+  if (!mode.ok) throw Error("Sign-in configuration unavailable");
+  useSSO = (await mode.json()).sso;
+  $("login").hidden = useSSO;
+  $("sso").hidden = !useSSO;
+  if (!useSSO || !q.size) return;
+  const binding = sessionStorage.getItem("tower-flow");
+  const tab = sessionStorage.getItem("tower-tab");
+  if (["people", "settlement"].includes(tab)) current = tab;
+  sessionStorage.removeItem("tower-tab");
+  sessionStorage.removeItem("tower-flow");
+  if (!binding || q.has("error") || q.getAll("state").length !== 1 ||
+      q.getAll("code").length !== 1 || q.getAll("iss").length > 1) {
+    throw Error("Sign-in did not complete. Start again in this tab.");
+  }
+  const payload = {binding, state:q.get("state"), code:q.get("code")};
+  if (q.has("iss")) payload.iss = q.get("iss");
+  signedIn(await api("sso-finish", payload));
+}
+boot().catch(showError);
+window.addEventListener("pageshow", e => { if (e.persisted) reset(); });
+
 $("login").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     const input = e.target.elements.credential;
-    const s = await api("session", { credential: input.value });
+    const credential = input.value;
     input.value = "";
-    token = s.token;
-    $("identity").textContent = s.actor.name + " · " + s.scope;
-    $("login").hidden = true;
-    load();
+    signedIn(await api("session", { credential }));
   } catch (err) {
     showError(err);
   }
 });
 document.querySelectorAll("[data-tab]").forEach((b) =>
   b.addEventListener("click", () => {
+    $("drawer").hidden = true;
+    content.replaceChildren();
     current = b.dataset.tab;
     selectedCampaign = null;
     load();
@@ -612,13 +677,11 @@ document.querySelectorAll("[data-tab]").forEach((b) =>
 $("logout").addEventListener("click", async () => {
   try {
     await api("logout", {});
-  } catch (_) {}
-  token = "";
-  clearTimeout(timer);
-  $("login").hidden = false;
-  $("identity").textContent = "Signed out";
-  content.replaceChildren();
-  $("drawer").hidden = true;
+    reset();
+  } catch (_) {
+    reset();
+    showError(Error("Tab cleared. Server sign-out could not be confirmed."));
+  }
 });
 document.addEventListener("visibilitychange", () => {
   clearTimeout(timer);
@@ -637,6 +700,58 @@ function evidenceSources(sources) {
     line.append(a, el("code", source.sha256, "hash")); detail.append(line);
   }
   return detail;
+}
+function reviewTable(title, headers, rows) {
+  const card = el("article", undefined, "card evidence-card report");
+  card.append(el("h3", title), evidenceTable(headers, rows));
+  content.append(card);
+}
+async function people() {
+  const v = await api("people");
+  if (current !== "people") return;
+  content.replaceChildren(el("p", "CONTROL TOWER  /  ACCESS", "eyebrow"),
+    el("h2", v.roster ? "Workspace users" : "Your access"),
+    el("p", (v.method === "oidc-code-pkce" ? "Organization sign-in" : "Individual credential") +
+       " · Session expires " + new Date(v.expires_at).toLocaleString()));
+  reviewTable("Current permissions", ["Name", "User ID", "Type", "Roles", "Access"],
+    v.people.map(p => [p.name, p.id, p.kind, p.roles.join(", ") || "None",
+      p.disabled ? "Disabled" : p.roles.length ? "Assigned" : "No roles"]));
+  content.append(el("p", "A local administrator manages users and role grants. Sign out before switching accounts.", "boundary"));
+}
+async function settlement() {
+  const v = await api("settlement");
+  if (current !== "settlement") return;
+  content.replaceChildren(el("p", "CONTROL TOWER  /  SETTLEMENT", "eyebrow"),
+    el("h2", "Settlement evidence"));
+  if (!v.available) {
+    content.append(el("p", "No verified settlement report is available for this account and workspace.", "alert"));
+    return;
+  }
+  const metrics = el("div", undefined, "cards");
+  for (const [label, value, detail] of [
+    ["Knowledge graph", v.gate.gaps.length + " gaps", v.gate.obligations + " required links"],
+    ["Spectrum", v.steps.length + " observations", v.steps.filter(s => !s.ack).length + " without a reply"],
+    ["Prism", v.prism.verdict, v.prism.steps + " steps · " + v.prism.differences + " differences"]
+  ]) {
+    const card = el("article", undefined, "card");
+    card.append(el("strong", label), el("div", value, "metric"), el("small", detail));
+    metrics.append(card);
+  }
+  content.append(el("p", v.ready ? "Ready for human review. No release decision recorded here." :
+    "Review blocked. Check missing evidence and the independent verdict.", v.ready ? "boundary" : "alert"), metrics);
+  if (v.gate.gaps.length) reviewTable("Open coverage gaps", ["Obligation", "Owner", "Consequence"],
+    v.gate.gaps.map(g => [g.id, g.risk?.owner || "Unassigned", g.risk?.consequence || "Unresolved"]));
+  reviewTable("Dependency decisions", ["Entry / unit", "Decision", "Reason", "Reads", "Writes", "Unused", "Observed"],
+    v.paths.map(p => [p.entry + " / " + p.id + " · L" + p.line, p.disposition, p.reason,
+      ...[p.reads, p.writes, p.unused, p.observed].map(a => a.join(", ") || "—")]));
+  reviewTable("Durable changes", ["Observation", "Predecessor", "Entry", "Transaction", "Reply", "Changed fields"],
+    v.steps.map(s => [s.id.slice(0,12), s.predecessor.slice(0,12), s.entry, s.commit ? "Committed" : "Rolled back",
+      s.ack ? "Received" : "Unobserved", s.changes.join(", ") || "None"]));
+  if (v.pairs.length) reviewTable("Competing rules", ["Measure", "Supported rule", "Prediction digest"],
+    v.pairs.map(p => [p.measure, p.winner, p.prediction]));
+  reviewTable("Audit references", ["Binding", "Value"], Object.entries({...v.bindings,
+    graph:v.graph, calibration:v.prism.controls, receipt:v.prism.receipt, review:v.digest}));
+  content.append(el("p", "Signature verified. Replay uses the retained evidence bundle in the auditor environment.", "boundary"));
 }
 function evidenceCard(title, block) {
   const card = el("article", undefined, "card evidence-card"); card.append(el("h3", title));

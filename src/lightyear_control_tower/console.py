@@ -91,6 +91,10 @@ class ConsoleService(DecisionService):
                 f.write(canonical(identity))
         self.registry = registry or scoped_registry(self.scope)
         self.identity_provider = identity_provider or LocalIdentityProvider()
+        self.oidc = None
+        if "oidc" in config:
+            from .oidc import OIDC
+            self.oidc = OIDC(config["oidc"], config["operators"])
         super().__init__(
             Path(root),
             Path(authority),
@@ -214,12 +218,36 @@ class ConsoleService(DecisionService):
             )
         return token
 
+    def _authority(self):
+        config = read_json(self.authority_path)
+        if (config.get("console_scope") != self.scope
+                or ("oidc" in config) != bool(self.oidc)
+                or self.oidc and config["oidc"] != self.oidc.policy):
+            raise DecisionUnauthorized("Restart after identity policy changes")
+        return config
+
     def login(self, credential):
-        person = self.identity_provider.authenticate(
-            credential, read_json(self.authority_path)["operators"]
-        )
+        if self.oidc:
+            raise DecisionUnauthorized("Use single sign-on")
+        person = self.identity_provider.authenticate(credential, self._authority()["operators"])
+        return self._issue(person, self.identity_provider.authentication, utcnow() + timedelta(hours=1))
+
+    def single_sign_on(self, payload, redirect):
+        from datetime import datetime, timezone
+        if not self.oidc:
+            raise DecisionUnauthorized("SSO unavailable")
+        operator, expiry = self.oidc.finish(payload, redirect)
+        matches = [o for o in self._authority()["operators"] if o["id"] == operator]
+        if len(matches) != 1 or matches[0].get("identity_kind") not in ("customer", "human"):
+            raise DecisionUnauthorized("Operator unavailable")
+        deadline = min(datetime.fromtimestamp(expiry, timezone.utc), utcnow() + timedelta(hours=1))
+        return self._issue(matches[0], self.oidc.authentication, deadline)
+
+    def _issue(self, person, method, deadline):
         token = secrets.token_urlsafe(32)
         with self.transaction() as db:
+            if deadline <= utcnow() or person.get("disabled", False):
+                raise DecisionUnauthorized("Operator unavailable")
             session = {
                 "id": str(uuid.uuid4()),
                 "scope": self.scope,
@@ -229,8 +257,8 @@ class ConsoleService(DecisionService):
                     "kind": person.get("identity_kind", "human"),
                 },
                 "roles": self._roles(person["id"], self.events(db)),
-                "authentication": self.identity_provider.authentication,
-                "expires_at": (utcnow() + timedelta(hours=1)).isoformat(),
+                "authentication": method,
+                "expires_at": deadline.isoformat(),
             }
             self.append(
                 db,
@@ -248,8 +276,12 @@ class ConsoleService(DecisionService):
 
     def authenticate(self, token, role=None):
         session = super().authenticate(token)
-        if session["scope"] != self.scope:
-            raise DecisionUnauthorized("Wrong scope")
+        actor = session["actor"]
+        matches = [o for o in self._authority()["operators"] if o["id"] == actor["id"]]
+        if (session["scope"] != self.scope or len(matches) != 1
+                or matches[0].get("disabled", False)
+                or matches[0].get("identity_kind", "human") != actor["kind"]):
+            raise DecisionUnauthorized("Scope or operator unavailable")
         with self.connect() as db:
             session = {
                 **session,
@@ -258,6 +290,18 @@ class ConsoleService(DecisionService):
         if role and role not in session["roles"]:
             raise DecisionUnauthorized("Role required: " + role)
         return session
+
+    def people(self, token):
+        session = self._read_access(token)
+        actor = session["actor"]
+        roster = actor["kind"] == "human" and "campaign-authorizer" in session["roles"]
+        with self.connect() as db:
+            events = self.events(db)
+            people = [{"id": o["id"], "name": o["name"], "kind": o.get("identity_kind", "human"),
+                       "roles": self._roles(o["id"], events), "disabled": bool(o.get("disabled"))}
+                      for o in self._authority()["operators"] if roster or o["id"] == actor["id"]]
+        return {"roster": roster, "people": people, "method": session["authentication"],
+                "expires_at": session["expires_at"]}
 
     def _deny(self, session, operation):
         with self.transaction() as db:

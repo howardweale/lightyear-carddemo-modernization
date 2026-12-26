@@ -137,6 +137,14 @@ class DecisionService:
         self.key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
         self.key_id = hashlib.sha256(self.public_key).hexdigest()
         self.operators = config["operators"]
+        if not hasattr(self, "oidc"):
+            self.oidc = None
+            if "oidc" in config:
+                from .oidc import OIDC
+                from .requests import read_json
+                if "console_scope" in config or self.authority_path.is_relative_to(self.root):
+                    raise ValueError("Use a separate external authority for front-page SSO")
+                self.oidc = OIDC(read_json(self.authority_path)["oidc"], self.operators)
         ids = [operator["id"] for operator in self.operators]
         if not ids or len(ids) != len(set(ids)):
             raise ValueError("Operator identities must be nonempty and unique")
@@ -222,21 +230,47 @@ class DecisionService:
         db.execute("INSERT INTO events VALUES (?, ?)", (sequence, canonical(event).decode()))
         return event
 
+    def front_policy(self):
+        from .requests import read_json
+        current = read_json(self.authority_path)
+        if (current["operators"] != self.operators or ("oidc" in current) != bool(self.oidc)
+                or self.oidc and current["oidc"] != self.oidc.policy):
+            raise DecisionUnauthorized("Restart after operator policy changes")
+
+    def front_sso(self, payload, redirect):
+        if not self.oidc or hasattr(self, "scope"):
+            raise DecisionUnauthorized("SSO unavailable")
+        self.front_policy()
+        operator_id, expiry = self.oidc.finish(payload, redirect)
+        person = next(o for o in self.operators if o["id"] == operator_id)
+        return self._front_session(person, self.oidc.authentication,
+                                   min(datetime.fromtimestamp(expiry, timezone.utc), utcnow()+timedelta(hours=1)))
+
     def login(self, credential: str) -> dict:
+        if self.oidc:
+            raise DecisionUnauthorized("Use single sign-on")
+        self.front_policy()
         supplied = hashlib.sha256(text_field(credential, "Operator credential", 300).encode()).hexdigest()
         operator = next((item for item in self.operators if hmac.compare_digest(supplied, item["token_sha256"])), None)
         if operator is None:
             raise DecisionUnauthorized("The operator credential is not valid")
+        return self._front_session(operator, "individual-local-credential", utcnow() + timedelta(hours=1))
+
+    def _front_session(self, operator, method, deadline):
+        if operator.get("disabled") or deadline <= utcnow():
+            raise DecisionUnauthorized("Operator unavailable")
         token = secrets.token_urlsafe(32)
         session = {"id": str(uuid.uuid4()), "actor": {"id": operator["id"], "name": operator["name"], "kind": "operator"},
-                   "roles": operator["roles"], "expires_at": (utcnow() + timedelta(hours=1)).isoformat()}
+                   "roles": operator["roles"], "authentication": method, "expires_at": deadline.isoformat()}
         with self.transaction() as db:
-            self.append(db, "session_started", {"expires_at": session["expires_at"], "authentication": "individual-local-credential"}, session["actor"], session["id"])
+            self.append(db, "session_started", {"expires_at": session["expires_at"], "authentication": method}, session["actor"], session["id"])
             self.sessions[token] = session
         return {**session, "token": token}
 
     def authenticate(self, token: str, role: str | None = None) -> dict:
         with self.lock:
+            if not hasattr(self, "scope"):
+                self.front_policy()
             session = self.sessions.get(token)
             if not session or utcnow() >= datetime.fromisoformat(session["expires_at"]):
                 raise DecisionUnauthorized("Start a new operator session")
@@ -339,7 +373,7 @@ class DecisionService:
                         "owner": owner, "review_after": review_after.isoformat() if outcome == "approved" else None,
                         "request_id": request_id, "request_sha256": digest(payload),
                         "previous_decision_sha256": payload.get("previous_decision_sha256"), "channel": "control-tower",
-                        "authentication": "individual-local-credential"}, session["actor"], session["id"])
+                        "authentication": session["authentication"]}, session["actor"], session["id"])
 
     @staticmethod
     def runs(events: list[dict]) -> list[dict]:

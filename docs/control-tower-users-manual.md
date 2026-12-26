@@ -1,5 +1,85 @@
 # Control Tower user manual
 
+## Settlement review and individual access
+
+Planned qualification on a synthetic workload. No production acceptance or signing authority is implied.
+
+The front page links to **Settlement evidence** (`settlement`) and **People and access** (`people`)
+on the scoped decision console. Start that console separately on its usual loopback port 8766.
+Each link opens a separate tab. Sign in with the identity for that workspace. No session moves between ports.
+The people view shows the signed-in user's roles and expiry. Human campaign authorizers can inspect
+the scoped roster. User creation and role changes stay with the local administrator.
+
+### Organization sign-in
+
+Install the control-tower extra. Register a public native OpenID Connect client with authorization
+code flow and S256 PKCE. Use the exact IPv4 loopback URL including port and trailing slash as the redirect,
+for example `http://127.0.0.1:8766/`. Use a separate registration and authority for front-page
+normalization decisions on 8765. Keep both authorities outside the data root. This is single-host access.
+Leave discovery, campaign credentials, verifier permissions and signing keys separate.
+
+Use `add-identity` and `grant-roles` for each scoped user before enrollment. A new identity starts
+without roles. For the normalization authority use its own operators list with distinct IDs, individual
+credential hashes and explicit roles. Never duplicate a credential. A trusted administrator adds the
+following optional member to the relevant private authority offline. Replace all example values.
+
+```json
+"oidc": {
+  "issuer": "https://issuer.example.org/tenant",
+  "authorization_endpoint": "https://issuer.example.org/authorize",
+  "token_endpoint": "https://issuer.example.org/token",
+  "jwks_uri": "https://issuer.example.org/keys",
+  "client_id": "registered-public-client",
+  "subjects": {"stable-subject-one": "operator-one", "stable-subject-two": "operator-two"}
+}
+```
+
+Copy the exact issuer and HTTPS endpoints from trusted provider metadata. Use RS256 ID tokens with
+a single audience. Map each stable subject to one existing person. Email, display name and provider
+groups never assign roles. Restart after changes. When configured, SSO replaces credential login for
+that authority including noninteractive clients. Never remove it to work around a provider outage.
+Use a separate authorized scope for automation. No client secret belongs in this configuration.
+
+The scoped console reads `/auth/mode` and posts to `/api/tower/sso-start` and `/api/tower/sso-finish`.
+The front page uses the equivalent `/api/decisions/` endpoints. Finish within three minutes in
+the initiating tab. Sign out of Tower before changing users. This ends the Tower session only.
+To suspend access, set the operator's `disabled` flag offline and restart to discard old sessions.
+Provider-only revocation can take until the earlier of ID token expiry and one hour.
+The authenticated views use `/api/tower/people` and `/api/tower/settlement`.
+
+### Reading the three results
+
+1. Review each included, excluded and unresolved occurrence. The inventory records direct, conditional,
+   dispatch and observed use separately from parameter declarations. The coverage check requires
+   retrieval and implementation anchors. A reviewer still checks whether those lines support the rule.
+   Document each gap's owner and consequence. A documented gap still blocks readiness.
+2. Follow Spectrum predecessor IDs, entry, commit, missing acknowledgments and changed field names.
+   A released final observation releases its entire prefix. Check paired predictions against approvals.
+3. Check the Prism receipt and the separate comparison counts. An indeterminate verdict needs better
+   evidence. A divergent verdict needs investigation. An equivalent verdict is limited to the frozen
+   inputs. Ready for review never authorizes a release.
+
+The operator-controlled producer uses `lightyear_judge.settlement.verify` with separate trusted host
+adapters for old and new systems and an independent signer. Restore identical initial images, execute
+the same commands and read durable state via independent connections. Adapters must attest artifact
+and configuration identities, isolate candidate execution, witness interruption timing and restart
+after a cut. Never load candidate code in Tower or the judge. The synthetic CI adapter exercises
+record comparison only. It cannot prove live crash timing or qualify a customer database.
+
+Retain the private bundle separately. An auditor can run
+`python -m lightyear_judge.settlement BUNDLE BINDINGS TRUSTED_PUBLIC_KEY` offline with independently
+pinned scope, source, configuration, candidate and challenge digest. This verifies the signature,
+recalibrates the comparator and recomputes every difference from the recorded images.
+For an approved public summary, use `lightyear_judge.settlement_report.project` with reviewed source
+occurrences, independent required obligations, retrieved sources, candidate bytes, reviewed links,
+approved observation releases and pairs. See `tests/test_decision_console_settlement.py` for the schema.
+Review IDs, reasons and risk text for confidentiality. The operator pins the canonical summary SHA-256
+and separate judge PEM in the authority's `settlement` member as `sha256` and `public_key_pem`.
+Place only the approved summary at `evidence/settlement-review.json` under the scoped data root.
+A changed summary requires fresh review and pinning. Never copy private bundles to Tower.
+The signature covers the Prism verdict and record digest. The local pin covers the combined summary.
+
+
 Revision November 5, 2026 · illustrated edition. Operator guide; not independent attestation.
 
 Changelog: replaces the obsolete 8765 description; adds Discovery navigation,

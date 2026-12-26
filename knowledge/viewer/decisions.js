@@ -10,7 +10,9 @@
   };
   const estateFor = (workload) => workload?.startsWith('cloudbank:') ? 'cloudbank' : workload?.startsWith('workload:carddemo-') ? 'carddemo' : null;
   const matchesEstate = (item) => window.LightyearContext.state.campaignId === 'retained' && estateFor(item.workload_id) === window.LightyearContext.state.estate;
-  let authorityWorkload = null;
+  let authorityWorkload = null, sso = false;
+  const q = new URLSearchParams(location.search);
+  if (q.has("code") || q.has("error")) window.history.replaceState(null, "", "/");
   const title = (value) => value.replaceAll('-', ' ').replace(/^./, (letter) => letter.toUpperCase());
   const message = (text, error = false) => {
     byId('decision-message').textContent = text;
@@ -195,7 +197,7 @@
     showQueue();
     if (!state.enabled) { message('Start the local decision service to view the decision journal.', true); return; }
     if (workloadId !== 'workload:carddemo-intcalc') { message('This journal has historical INTCALC proofs only. See the engine action plan for other estates.'); return; }
-    if (!state.token) { state.pendingWorkload = workloadId; byId('operator-dialog').showModal(); return; }
+    if (!state.token) { state.pendingWorkload = workloadId; signIn(); return; }
     await refresh(); byId('decision-runs').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     message('Viewing historical proofs. The Control Tower cannot dispatch work.');
   }
@@ -203,7 +205,17 @@
   PANELS.forEach((panel) => byId(`show-${panel}`).addEventListener('click', () => showPanel(panel)));
   byId('refresh-decisions').addEventListener('click', refresh);
   byId('decision-filter').addEventListener('change', renderItems);
-  byId('operator-sign-in').addEventListener('click', () => { byId('operator-error').textContent = ''; byId('operator-dialog').showModal(); });
+  async function signIn() {
+    if (!sso) { byId('operator-error').textContent = ''; byId('operator-dialog').showModal(); return; }
+    try {
+      const binding = Array.from(crypto.getRandomValues(new Uint8Array(32)),
+        x => x.toString(16).padStart(2, '0')).join('');
+      const start = await request('sso-start', {binding});
+      sessionStorage.setItem('tower-flow', binding);
+      location.assign(start.url);
+    } catch (error) { message(error.message, true); }
+  }
+  byId('operator-sign-in').addEventListener('click', signIn);
   byId('cancel-operator').addEventListener('click', () => { state.pendingWorkload = null; byId('operator-dialog').close(); byId('operator-credential').value = ''; });
   byId('operator-dialog').addEventListener('cancel', () => { state.pendingWorkload = null; byId('operator-credential').value = ''; });
   byId('operator-form').addEventListener('submit', async (event) => {
@@ -239,6 +251,27 @@
   }
   document.addEventListener('tower-context-change', contextChanged);
   showQueue(); sessionChrome();
-  request('status').then((status) => { state.enabled = status.enabled; authorityWorkload = status.workload_id; message(status.message, !status.enabled); contextChanged(); }).catch((error) => { byId('operator-sign-in').disabled = true; message(error.message, true); });
+  request('status').then(async status => {
+    state.enabled = status.enabled;
+    authorityWorkload = status.workload_id;
+    sso = status.authentication === 'oidc-code-pkce';
+    if (sso) byId('operator-sign-in').textContent = 'Sign in with your organization';
+    message(status.message, !status.enabled);
+    contextChanged();
+    if (!sso || !(q.has('code') || q.has('error'))) return;
+    const binding = sessionStorage.getItem('tower-flow');
+    sessionStorage.removeItem('tower-flow');
+    if (!binding || q.has('error') || q.getAll('state').length !== 1 ||
+        q.getAll('code').length !== 1 || q.getAll('iss').length > 1) {
+      message('Sign-in incomplete. Start again in this tab.', true);
+      return;
+    }
+    const payload = {binding, state:q.get('state'), code:q.get('code')};
+    if (q.has('iss')) payload.iss = q.get('iss');
+    const session = await request('sso-finish', payload);
+    state.token = session.token; delete session.token; state.session = session;
+    sessionChrome();
+    await refresh();
+  }).catch(error => { byId('operator-sign-in').disabled = !state.enabled; message(error.message, true); });
   setInterval(() => { if (state.token) refresh(); }, 30000);
 })();

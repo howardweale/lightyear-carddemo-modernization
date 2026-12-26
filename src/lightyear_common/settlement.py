@@ -40,6 +40,8 @@ def validate(plan, records):
         if command["cut"] != "none":
             check(step["commit"] is (command["cut"] == "after"))
         state(step["state"])
+        check(step["state"]["merchant"] == before["merchant"]
+              and (step["commit"] or digest(step["state"]) == digest(before)))
         reply = step["reply"]
         if step["ack"]:
             check(set(reply) == {"status", "writer", "fee", "sent"}

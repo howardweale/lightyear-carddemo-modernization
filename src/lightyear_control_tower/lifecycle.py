@@ -57,7 +57,12 @@ class Access:
         # The connector binds its own immutable per-user version on every change.
         envelope = read_json(self.service.authority_path.with_suffix(".directory.json"))
         key = self.feed["public_key_pem"].encode("ascii")
-        allow(key.strip() != self.service.public_key.strip() and verify_envelope(envelope, key))
+        from cryptography.hazmat.primitives.serialization import load_pem_public_key
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        publisher = load_pem_public_key(key)
+        allow(isinstance(publisher, Ed25519PublicKey)
+              and publisher != load_pem_public_key(self.service.public_key)
+              and verify_envelope(envelope, key))
         now = utcnow().timestamp()
         stamp = envelope["issued_at"]
         allow(envelope["schema"] == "tower-directory/1" and envelope["authority"] == self.service.key_id

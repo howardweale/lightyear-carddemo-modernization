@@ -3,6 +3,7 @@ from copy import deepcopy
 import re
 
 from lightyear_common.settlement import capture, check, digest, label, validate
+from lightyear_common.settlement_proof import separate, signed, witness
 
 
 def observe(context, plan, host):
@@ -36,37 +37,64 @@ def retrieve(package, context, entry, observation_id, released):
     check(digest(rebuilt) == digest(package))
     for i, row in enumerate(original):
         if row["id"] == observation_id and row["input"]["entry"] == entry:
-            check(observation_id in released)
+            check(released.get(observation_id) == digest(original[:i + 1]))
             return deepcopy(original[:i + 1])
     raise ValueError("Observation outside release")
 
 
-def contrast(context, plan, host, *, index, field, alternative, measure, rivals):
-    """Change one requested factor. Freeze both predictions before either execution."""
-    check(field in {"amount", "cut"} and 0 <= index < len(plan["steps"])
-          and len(rivals) == 2 and all(label(k) and len(v) == 2 for k, v in rivals.items()))
+def prediction(context, plan, index, field, alternative, measure, rivals):
+    check(field in {"amount", "cut"} and type(index) is int and 0 <= index < len(plan["steps"])
+          and len(rivals) == 2 and all(label(k) and isinstance(v, list) and len(v) == 2
+                                      for k, v in rivals.items()))
     section, key = measure.split(".")
-    check(section in {"state", "reply"} and len({digest(v) for v in rivals.values()}) == 2)
+    check(section in {"state", "reply"} and label(key)
+          and len({digest(v) for v in rivals.values()}) == 2)
     other = deepcopy(plan)
     check(other["steps"][index][field] != alternative)
     other["steps"][index][field] = alternative
-    prediction = digest([context, plan, other, measure, rivals])
-    branches = [observe(context, p, host) for p in (plan, other)]
-    return explain(context, branches, index, field, measure, rivals, prediction)
+    return other, digest([context, plan, other, index, field, measure, rivals])
 
 
-def explain(context, branches, index, field, measure, rivals, prediction):
-    plan, other = [b["plan"] for b in branches]
-    check(field in {"amount", "cut"} and 0 <= index < len(plan["steps"])
-          and len(rivals) == 2 and all(label(k) and len(v) == 2 for k, v in rivals.items()))
-    section, key = measure.split(".")
-    check(section in {"state", "reply"} and len({digest(v) for v in rivals.values()}) == 2)
-    altered = deepcopy(plan)
-    altered["steps"][index][field] = other["steps"][index][field]
-    check(altered != plan and digest(altered) == digest(other)
-          and prediction == digest([context, plan, other, measure, rivals]))
-    actual = [b["observations"][-1][section][key] for b in branches]
-    matches = [name for name, pair in rivals.items() if digest(pair) == digest(actual)]
-    check(len(matches) == 1)
-    return {"prediction": prediction, "branches": branches, "winner": matches[0],
-            "rivals": deepcopy(rivals), "measure": measure, "index": index, "field": field}
+def preregistered(registration, registrar_key, forecast):
+    entry = signed(registration, registrar_key, ("schema", "prediction", "issued_at", "inventory"))
+    check(entry["schema"] == "spectrum-registration/1" and entry["prediction"] == forecast
+          and type(entry["issued_at"]) is int and entry["issued_at"] > 0)
+    return registration["content_sha256"]
+
+
+def contrast(context, plan, host, registration, registrar_key, witness_key, **test):
+    """The external observer must acknowledge the registration before each restore."""
+    separate(registrar_key, witness_key)
+    other, forecast = prediction(context, plan, **test)
+    ref = preregistered(registration, registrar_key, forecast)
+    pair = dict(test, registration=deepcopy(registration), branches=[], proofs=[])
+    for variant in (plan, other):
+        host.bind(ref)
+        pair["branches"].append(observe(context, variant, host))
+        pair["proofs"].append(deepcopy(host.attestation()))
+    return explain(context, pair, registrar_key, witness_key)
+
+
+def explain(context, pair, registrar_key, witness_key):
+    separate(registrar_key, witness_key)
+    left, right = pair["branches"]
+    test = {k: pair[k] for k in ("index", "field", "alternative", "measure", "rivals")}
+    other, forecast = prediction(context, left["plan"], **test)
+    registration = pair["registration"]
+    ref = preregistered(registration, registrar_key, forecast)
+    check(digest(right["plan"]) == digest(other) and len(pair["proofs"]) == 2)
+    runs = set()
+    for branch, proof in zip(pair["branches"], pair["proofs"]):
+        rows = [{k: row[k] for k in ("input", "before", "commit", "ack", "reply", "state")}
+                for row in branch["observations"]]
+        check(digest(branch) == digest(chain(context, branch["plan"], rows)))
+        manifest = witness(proof, witness_key, context, proof["executable"], branch["plan"], rows,
+                           registration=ref)
+        check(manifest["started"] > registration["issued_at"] and manifest["run"] not in runs)
+        runs.add(manifest["run"])
+    section, key = test["measure"].split(".")
+    actual = [(b["observations"][-1][section] or {}).get(key) for b in (left, right)]
+    matches = [name for name, values in test["rivals"].items() if digest(values) == digest(actual)]
+    winner = matches[0] if len(matches) == 1 and None not in actual else None
+    return dict(test, registration=registration, branches=pair["branches"], proofs=pair["proofs"],
+                prediction=forecast, winner=winner)

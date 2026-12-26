@@ -59,6 +59,7 @@ def trace(rows, target):
         # Bound arguments are not necessarily consumed. Dispatch and conditional
         # reads count even when one particular trace never took that branch.
         for field in sorted(set(row["reads"] + row["conditional"] + row["dispatch"])):
+            supplied = field in row.get("initial", {})
             for candidate in writers[field]:
                 w = by_id[candidate]
                 if candidate not in active:
@@ -72,8 +73,11 @@ def trace(rows, target):
                 elif w["committed"] is not True:
                     uncertain.add(candidate)
                 else:
+                    supplied |= field in w.get("definite", w["writes"])
                     graph.add_edge(name, "reads-from", candidate, properties={"field": field})
                     pending.append((candidate, f"{field} consumed by {name}"))
+            if not supplied:
+                missing.add(f"{name}/{field}")
     for name, row in by_id.items():
         if name in missing or name in uncertain:
             state, why = "unresolved", "missing or conflicting binding"
@@ -88,7 +92,7 @@ def trace(rows, target):
     return {"graph": graph.to_dict(), "missing": sorted(missing | uncertain)}
 
 
-def coverage(result, observations, required, links, sources, implementation, risks):
+def coverage(result, observations, required, links, sources, implementation, risks, anchors):
     """required maps independent obligation IDs to admissible source or observation IDs.
 
     sources holds retrieved file bytes. Implementation anchors are one-based.
@@ -99,37 +103,57 @@ def coverage(result, observations, required, links, sources, implementation, ris
     for name, node in nodes.items():
         if node["disposition"] == "included":
             expected.setdefault("call/" + name, {name}).intersection_update({name})
+            for kind in ("reads", "conditional", "dispatch", "calls"):
+                for field in node[kind]:
+                    expected.setdefault(f"{kind}/{name}/{field}", {name}).intersection_update({name})
             for field in node["writes"]:
                 expected.setdefault(f"writer/{name}/{field}", {name}).intersection_update({name})
     for obs in observations:
         expected.setdefault("observation/" + obs, {obs}).intersection_update({obs})
     for name in result["missing"]:
         expected["binding/" + name] = set()
-    for name in set(links) - set(expected):
+    for name in (set(links) | set(anchors) | set(risks)) - set(expected):
         expected[name] = set()
     if (not all(any(k.startswith(prefix) for k in required) for prefix in ("rule/", "writer/", "call/"))
             or not observations):
         expected["inventory/incomplete"] = set()
     lines = implementation.splitlines()
-    gaps = []
+    gaps, used = [], set()
+    for obligation, link in links.items():
+        if not obligation.startswith("call/"):
+            continue
+        if type(link.get("line")) is int and 1 <= link["line"] <= len(lines):
+            used.add(lines[link["line"] - 1].strip())
     for key, allowed in sorted(expected.items()):
         link = links.get(key, {})
         ref, line = link.get("ref"), link.get("line")
         valid = (ref in allowed and type(line) is int and 1 <= line <= len(lines)
-                 and lines[line - 1].strip())
+                 and (not key.startswith("call/") or len(used) == sum(k.startswith("call/") for k in links))
+                 and len(lines[line - 1].strip()) >= 6
+                 and not lines[line - 1].lstrip().startswith((b"#", b"//", b"/*", b"*"))
+                 and anchors.get(key) == sha256(lines[line - 1]).hexdigest())
         if key.startswith("observation/"):
             valid = valid and ref in observations
         elif ref in nodes:
             node = nodes[ref]
             raw = sources.get(node["source"], b"")
-            valid = (valid and node["disposition"] == "included"
+            kind = key.split("/")[0]
+            kind = "writes" if kind == "writer" else kind
+            locations = node.get("anchors", {}).get(kind + "/" + key.split("/")[-1], [])
+            if kind in {"call", "rule"}:
+                locations = [node["line"]] if kind == "call" else [
+                    n for k, positions in node.get("anchors", {}).items()
+                    if not k.startswith("declared/") for n in positions]
+            valid = (valid and link.get("source_line") in locations
+                     and node["disposition"] == "included"
                      and sha256(raw).hexdigest() == node["sha256"]
                      and node["line"] <= len(raw.splitlines()))
         elif ref not in observations or not key.startswith("rule/"):
             valid = False
-        if not valid:
+        if not valid or key in risks:
             risk = risks.get(key, {})
-            recorded = all(isinstance(risk.get(k), str) and risk[k].strip()
-                           for k in ("owner", "consequence"))
-            gaps.append({"id": key, "risk": risk if recorded else None})
+            recorded = risk.get("owner") in {"Review", "Operations", "Engineering"} and (
+                risk.get("consequence") in {"Wrong payment", "Duplicate", "Missing evidence"})
+            gaps.append({"id": key, "risk": {k: risk[k] for k in ("owner", "consequence")}
+                         if recorded else None})
     return {"obligations": len(expected), "gaps": gaps, "complete": not gaps}

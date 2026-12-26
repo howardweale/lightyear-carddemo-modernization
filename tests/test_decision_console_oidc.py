@@ -207,6 +207,17 @@ class AccessTests(unittest.TestCase):
         snapshot(now, False)
         self.assertEqual(403, self.call("queue", json.loads(raw)["token"])[0])
 
+    def test_session_expiring_after_review_begins_cannot_append(self):
+        original = self.service.inbox.item
+        def expire(name):
+            item = original(name)
+            self.service.sessions[self.token]["expires_at"] = "2000-01-01T00:00:00+00:00"
+            return item
+        with patch.object(self.service.inbox, "item", side_effect=expire):
+            self.assertEqual(403, self.call("review", data={"id":"launch"})[0])
+        with self.service.connect() as db:
+            self.assertNotIn("tower_item_viewed", [e["kind"] for e in self.service.verified_events(db)])
+
     def test_changed_journal_cannot_supply_roles(self):
         with self.service.connect() as db:
             db.execute("UPDATE events SET envelope='{}' WHERE sequence=1")

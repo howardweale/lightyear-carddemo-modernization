@@ -373,7 +373,7 @@ class ConsoleService(DecisionService):
         session = self._read_access(token)
         inbox = self.inbox.queue()
         with self.connect() as db:
-            events = self.events(db)
+            events = self.verified_events(db)
             items = []
             for item in inbox:
                 if item["status"] != "invalid":
@@ -498,7 +498,7 @@ class ConsoleService(DecisionService):
         ):
             raise DecisionUnauthorized("Choose a release role held by this identity")
         with self.connect() as db:
-            prepared_events = self.events(db)
+            prepared_events = self.verified_events(db)
         proposer = item["proposed_by"]
         if kind.independence == "required":
             try:
@@ -530,16 +530,17 @@ class ConsoleService(DecisionService):
         # A changed journal head invalidates this preparation at commit time.
         validation = None
         if kind.name == "settlement-acceptance":
-            from .settlement import view
+            from .settlement import view, SettlementConflict
             if session["actor"]["kind"] != "human":
                 raise DecisionUnauthorized("Human review required")
             if payload["outcome"] == "accepted":
-                report = view(self)
+                report = view(self, prepared_events)
                 if (report.get("ready") is not True
                         or item["evidence"] != {"settlement_report": "evidence/settlement-review.json"}
                         or item["bound"]["settlement_report"] != report["digest"]):
-                    raise DecisionConflict("Settlement evidence incomplete or changed")
-                validation = {"receipt": report["prism"]["receipt"], "review": report["digest"]}
+                    raise SettlementConflict("Settlement evidence incomplete or changed")
+                validation = {"receipt": report["prism"]["receipt"], "review": report["digest"],
+                              "version": report["version"]}
         elif kind.name in self.validators:
             validation = self.validators[kind.name](
                 item, payload, prepared_events, session
@@ -655,6 +656,9 @@ class ConsoleService(DecisionService):
             if classification_ids:
                 value["classification_item_ids"] = classification_ids
                 value["item_decisions"] = dict(payload["item_decisions"])
+            if kind.name == "settlement-acceptance" and payload["outcome"] == "accepted":
+                if view(self, events) != report or self.inbox.item(item["id"]) != item:
+                    raise SettlementConflict("Settlement evidence incomplete or changed")
             self._live_write(db, token, [slot] if slot else kind.roles, deciding=True)
             event = self.append(
                 db, "tower_decision", value, session["actor"], session["id"]

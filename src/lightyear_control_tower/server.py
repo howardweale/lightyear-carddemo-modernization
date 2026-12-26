@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from .decisions import DecisionConflict, DecisionUnauthorized, canonical
+from .settlement import SettlementConflict
 from .requests import identifier
 from .campaign_observer import CampaignRegistry
 from .features import feature
@@ -344,6 +345,8 @@ def create_server(service, *, port=8766, assets=None):
                 return self.send(200, result)
             except DecisionUnauthorized:
                 return self.send(403, {"error": "role-or-session-refused"})
+            except SettlementConflict:
+                return self.send(409, {"error": "settlement-evidence-incomplete-or-changed"})
             except DecisionConflict:
                 return self.send(
                     409, {"error": "evidence-or-decision-changed-review-again"}

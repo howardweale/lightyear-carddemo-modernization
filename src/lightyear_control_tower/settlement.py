@@ -1,33 +1,150 @@
-"""Read a single operator-pinned summary. Never mount a judge or builder root."""
-from .decisions import digest, verify_envelope
+"""Strict projection and independent settlement release check. No execution routes."""
+from hashlib import sha256
+import re
+import time
+
+from lightyear_common.settlement import check, label
+from lightyear_common.settlement_proof import signed, separate
+from .decisions import digest, DecisionConflict
 from .requests import confined, read_json
+from .verification import verify_decision
+
+ENTRIES = {"online", "dispute", "sweep"}
+KIND = "settlement-acceptance"
+FIELDS = ("schema", "bindings", "inventory", "captured", "receipt", "steps", "paths", "pairs",
+          "gate", "graph_sha256", "evidence_sha256", "version", "issued_at", "expires_at")
+STATE = {"balance", "frozen", "paid", "fee", "revision", "checkpoint", "receipt"}
 
 
-def view(service):
-    policy = service._authority().get("settlement")
-    if policy is None:
-        return {"available": False}
-    data = read_json(confined(service.root, "evidence/settlement-review.json"))
-    if digest(data) != policy["sha256"]:
-        raise ValueError("Review changed")
-    receipt = data["receipt"]
-    key = policy["public_key_pem"].encode("ascii")
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-    judge = serialization.load_pem_public_key(key)
-    if (not isinstance(judge, Ed25519PublicKey)
-            or judge == serialization.load_pem_public_key(service.public_key)
-            or data["schema"] != "settlement-review/1" or receipt["schema"] != "prism-settlement/1"
-            or not verify_envelope(receipt, key)
-            or receipt["bindings"] != data["bindings"] or data["bindings"]["scope"] != service.scope
-            or receipt["verdict"] not in ("equivalent", "divergent", "indeterminate")):
-        raise ValueError("Untrusted settlement evidence")
+class SettlementConflict(DecisionConflict):
+    pass
+
+
+def fingerprint(value):
+    return isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value)
+
+
+def structural(data):
     gate = data["gate"]
-    ready = (gate["complete"] is True and not gate["gaps"] and gate["obligations"] > 0
-             and data["steps"] and data["paths"] and receipt["steps"] > 0
+    check(set(gate) == {"complete", "gaps", "obligations"} and type(gate["complete"]) is bool
+          and type(gate["obligations"]) is int and isinstance(gate["gaps"], list)
+          and gate["obligations"] >= len(gate["gaps"]) and gate["complete"] == (not gate["gaps"]))
+    for gap in gate["gaps"]:
+        check(set(gap) == {"risk", "id"} and re.fullmatch("[A-Za-z0-9._/-]{1,255}", gap["id"]))
+        r = gap["risk"]
+        if r is not None:
+            check(set(r) == {"owner", "consequence"} and r["owner"] in {"Review", "Operations", "Engineering"}
+                  and r["consequence"] in {"Wrong payment", "Duplicate", "Missing evidence"})
+    paths = data["paths"]
+    check(len({p["id"] for p in paths}) == len(paths))
+    for p in paths:
+        check(set(p) == {"entry", "id", "line", "reason", "disposition", "reads", "writes", "unused", "observed"}
+              and p["entry"] in ENTRIES and label(p["id"]) and type(p["line"]) is int and p["line"] > 0
+              and p["disposition"] in {"included", "excluded", "unresolved"}
+              and re.fullmatch("[a-zA-Z0-9_. -]{1,180}", p["reason"])
+              and all(isinstance(p[k], list) and all(map(label, p[k]))
+                      for k in ("reads", "writes", "unused", "observed")))
+    steps = {s["id"]: s for s in data["steps"]}
+    check(len(steps) == len(data["steps"]))
+    for s in steps.values():
+        check(set(s) == {"id", "entry", "commit", "ack", "changes", "predecessor"}
+              and s["entry"] in ENTRIES and fingerprint(s["id"]) and fingerprint(s["predecessor"])
+              and type(s["commit"]) is type(s["ack"]) is bool and isinstance(s["changes"], list)
+              and set(s["changes"]) <= STATE and (s["commit"] or not s["changes"]))
+    covered = set()
+    for p in data["pairs"]:
+        check(set(p) == {"branches", "winner", "prediction", "registration", "measure"}
+              and len(p["branches"]) == 2 and fingerprint(p["prediction"]) and fingerprint(p["registration"])
+              and (p["winner"] is None or label(p["winner"])) and label(p["measure"]))
+        a, b = p["branches"]
+        check(a and len(a) == len(b) and a != b and steps[a[0]]["predecessor"] == steps[b[0]]["predecessor"])
+        for branch in (a, b):
+            check(len(set(branch)) == len(branch) and {steps[i]["entry"] for i in branch} == ENTRIES
+                  and all(steps[y]["predecessor"] == x for x, y in zip(branch, branch[1:])))
+            covered.update(branch)
+    included = [p for p in paths if p["disposition"] == "included"]
+    return (gate["complete"] and bool(data["pairs"]) and all(p["winner"] for p in data["pairs"])
+            and covered == set(steps) and {p["entry"] for p in included} == ENTRIES
+            and any(p["writes"] for p in included) and not any(p["disposition"] == "unresolved" for p in paths)
+            and gate["obligations"] >= 1 + len(steps) + sum(1 + len(p["writes"]) for p in included))
+
+
+def inspect(data, policy, tower_key, scope, now):
+    judge, observer, reviewer = [policy[k].encode("ascii") for k in
+                                ("public_key_pem", "witness_key_pem", "review_key_pem")]
+    separate(judge, observer, reviewer, tower_key)
+    check(digest(data) == policy["sha256"])
+    signed(data, reviewer, FIELDS)
+    receipt = data["receipt"]
+    signed(receipt, judge, ("schema", "bindings", "controls", "record_sha256", "verdict", "steps", "differences"))
+    b = data["bindings"]
+    check(data["schema"] == "settlement-review/2" and receipt["schema"] == "prism-settlement/2"
+          and receipt["bindings"] == b == policy["bindings"] and b["scope"] == scope
+          and set(b) == {"scope", "source", "candidate", "configuration", "challenge",
+                         "legacy_binary", "legacy_decoder", "replacement_decoder"}
+          and all(fingerprint(b[k]) for k in ("legacy_binary", "legacy_decoder", "replacement_decoder"))
+          and b["legacy_decoder"] != b["replacement_decoder"]
+          and re.fullmatch("[a-f0-9]{40}", b["source"])
+          and data["version"] == policy["version"] and type(data["version"]) is int and data["version"] > 0
+          and data["inventory"] == policy["inventory"] and receipt["controls"] == policy["controls"]
+          and all(fingerprint(h) for h in (b["configuration"], b["candidate"], b["challenge"], data["inventory"],
+                                          data["graph_sha256"], data["evidence_sha256"], receipt["controls"],
+                                          receipt["record_sha256"]))
+          and all(type(data[k]) is int for k in ("captured", "issued_at", "expires_at"))
+          and 0 <= data["captured"] <= data["issued_at"] <= now < data["expires_at"] <= data["issued_at"] + 86400
+          and receipt["verdict"] in {"equivalent", "divergent", "indeterminate"}
+          and isinstance(receipt["differences"], list) and type(receipt["steps"]) is int)
+    ready = (structural(data) and data["captured"] > 0 and receipt["steps"] > 0
              and not receipt["differences"] and receipt["verdict"] == "equivalent")
-    return dict(available=True, ready=bool(ready), gate=gate, paths=data["paths"], steps=data["steps"], pairs=data["pairs"],
-                bindings=data["bindings"], graph=data["graph_sha256"], digest=policy["sha256"],
+    return dict(available=True, ready=bool(ready), gate=data["gate"], paths=data["paths"], steps=data["steps"],
+                pairs=data["pairs"], version=data["version"], expires_at=data["expires_at"],
+                bindings=b, graph=data["graph_sha256"], digest=policy["sha256"],
                 prism=dict(verdict=receipt["verdict"], steps=receipt["steps"],
                            differences=len(receipt["differences"]), controls=receipt["controls"],
                            receipt=receipt["content_sha256"]))
+
+
+def decisions(events):
+    return [e for e in events if e["kind"] == "tower_decision" and e["payload"]["kind"] == KIND]
+
+
+def view(service, events=None):
+    policy = service._authority().get("settlement")
+    if policy is None:
+        return {"available": False}
+    try:
+        data = read_json(confined(service.root, "evidence/settlement-review.json"))
+        report = inspect(data, policy, service.public_key, service.scope, time.time())
+        if events is None:
+            with service.connect() as db:
+                events = service.verified_events(db)
+        history = decisions(events)
+        prior = [e["payload"]["validation"] for e in history if e["payload"]["outcome"] == "accepted"]
+        if prior:
+            last = prior[-1]
+            check(report["version"] > last["version"] or (
+                report["version"] == last["version"] and report["digest"] == last["review"]
+                and history[-1]["payload"]["outcome"] == "accepted"))
+        return report
+    except (KeyError, IndexError, AttributeError, TypeError, ValueError, OSError):
+        raise ValueError("Untrusted settlement evidence") from None
+
+
+def require_release(proof, trusted_key, scope, fresh_head, policy, report, request, candidate, configuration):
+    """Call immediately before handoff with independent current policy, head and artifact bytes."""
+    check(fingerprint(fresh_head))
+    v = inspect(report, policy, trusted_key, scope, time.time())
+    check(v["ready"] and sha256(candidate).hexdigest() == v["bindings"]["candidate"]
+          and sha256(configuration).hexdigest() == v["bindings"]["configuration"])
+    check(request["scope"] == scope and request["kind"] == KIND
+          and request["bound"] == {"settlement_report": v["digest"]})
+    bound = dict(request["bound"], request=digest(request))
+    if request.get("proposal_sha256"):
+        bound["proposal"] = request["proposal_sha256"]
+    decision = verify_decision(proof, trusted_key, KIND, bound,
+                               expected_head=fresh_head, scope=scope, outcomes={"accepted"})
+    latest = decisions(proof["journal"]["events"])[-1]
+    check(latest["content_sha256"] == proof["decision_sha256"]
+          and decision["validation"] == {"version": v["version"], "receipt": v["prism"]["receipt"],
+                                         "review": v["digest"]})
+    return decision

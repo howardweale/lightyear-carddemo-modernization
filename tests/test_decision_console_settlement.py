@@ -5,26 +5,38 @@ import hashlib
 import json
 import sqlite3
 import unittest
+from unittest.mock import patch
+import time
+import uuid
 
 from tests import test_decision_console_http as fixture
-from lightyear_common.settlement import digest
+from lightyear_common.settlement import digest, capture
 from lightyear_control_tower.console import ConsoleService, provision
-from lightyear_control_tower.decisions import canonical, DecisionConflict
-from lightyear_judge.settlement import verify, replay
-from lightyear_judge.settlement_report import project
+from lightyear_control_tower.decisions import canonical
+from lightyear_judge.settlement import verify, replay, compare
+from lightyear_judge.settlement_report import project, inventory_id
 from lightyear_knowledge_graph.settlement import trace, coverage
-from lightyear_spectrum.settlement import contrast, observe, retrieve
+from lightyear_spectrum.settlement import contrast, observe, retrieve, prediction
 
 SOURCE = b"balance net of frozen funds"
-TARGET = b"send available cents"
-CTX = dict(scope="demo", source="1"*40, configuration="2"*64)
+CONFIG = b"synthetic-rate-1-in-200"
+TARGET = b"""UPDATE amounts SET
+balance=CASE :entry WHEN 'online' THEN balance+:amount WHEN 'sweep' THEN frozen ELSE balance END,
+frozen=CASE :entry WHEN 'dispute' THEN :amount ELSE frozen END,
+paid=CASE :entry WHEN 'sweep' THEN paid + (balance-frozen) - (balance-frozen)/200 ELSE paid END,
+fee=CASE :entry WHEN 'sweep' THEN (balance-frozen)/200 ELSE fee END,
+checkpoint=CASE :entry WHEN 'sweep' THEN revision+1 ELSE checkpoint END,
+revision=revision+1,
+receipt=:id"""
+CTX = dict(scope="demo", source="1"*40, configuration=hashlib.sha256(CONFIG).hexdigest())
 PLAN = dict(initial=dict(merchant="synthetic", balance=0, frozen=0, fee=0, paid=0,
                          receipt="empty", revision=0, checkpoint=0),
             steps=[dict(entry="online", amount=20000, cut="none", id="p"),
                    dict(entry="dispute", amount=15800, cut="none", id="d"),
                    dict(entry="sweep", amount=0, cut="after", id="s"),
                    dict(entry="sweep", amount=0, cut="none", id="s")])
-BIND = dict(CTX, challenge=digest(PLAN), candidate=hashlib.sha256(TARGET).hexdigest())
+BIND = dict(CTX, challenge=digest(PLAN), candidate=hashlib.sha256(TARGET).hexdigest(),
+            legacy_binary=digest("fixture"), legacy_decoder=digest("Store"), replacement_decoder=digest("SQLStore"))
 
 
 class Store:
@@ -75,6 +87,106 @@ class Store:
         return dict(commit=commit, ack=ack, reply=reply if ack else None)
 
 
+class SQLStore(Store):
+    """Independent column-based SQL fixture with its own encoder and calculation."""
+
+    def restore(self, image):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS amounts(merchant, balance, frozen, paid, fee, revision, checkpoint, receipt)")
+            db.execute("DELETE FROM amounts")
+            db.execute("INSERT INTO amounts VALUES(:merchant,:balance,:frozen,:paid,:fee,:revision,:checkpoint,:receipt)", image)
+
+    def readback(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.row_factory = sqlite3.Row
+            return dict(db.execute("SELECT * FROM amounts").fetchone())
+
+    def execute(self, cmd):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            before = db.execute("SELECT paid, receipt FROM amounts").fetchone()
+            duplicate = before[1] == cmd["id"] and self.fault != "duplicate"
+            if not duplicate:
+                db.execute(TARGET.decode(), cmd)
+            paid, fee = db.execute("SELECT paid,fee FROM amounts").fetchone()
+            if self.fault == "cent":
+                db.execute("UPDATE amounts SET paid=paid+1")
+            if cmd["cut"] == "before":
+                db.rollback()
+            if self.fault == "missing":
+                raise OSError("unavailable")
+        reply = dict(status="replay" if duplicate else "ok", writer="none" if duplicate else cmd["entry"],
+                     fee=fee if cmd["entry"] == "sweep" and not duplicate else 0, sent=paid-before[0])
+        if self.fault == "writer":
+            reply["writer"] = "other"
+        return dict(commit=cmd["cut"] != "before", ack=cmd["cut"] == "none",
+                    reply=reply if cmd["cut"] == "none" else None)
+
+
+class Observed:
+    """Synthetic monitor. Process labels simulate restarts, not operating system proof."""
+    configuration = CTX["configuration"]
+    registration = None
+
+    def __init__(self, adapter, observer):
+        self.adapter, self.observer = adapter, observer
+        self.revision = adapter.revision
+
+    def bind(self, registration):
+        self.registration = registration
+
+    def restore(self, initial):
+        self.adapter.restore(initial)
+        self.run = uuid.uuid4().hex
+        self.plan = dict(initial=initial, steps=[])
+        self.rows, self.events = [], []
+        self.process = "start"
+
+    def restart(self):
+        self.adapter.restart()
+        self.process = self.events[-1]["restart"] = uuid.uuid4().hex
+
+    def readback(self):
+        return self.adapter.readback()
+
+    def execute(self, cmd):
+        before = self.adapter.readback()
+        result = self.adapter.execute(cmd)
+        after = self.adapter.readback()
+        self.plan["steps"].append(cmd)
+        self.rows.append(dict(result, input=cmd, before=before, state=after))
+        self.events.append(dict(process=self.process, restart=None, writer="tx", reader="other",
+                                readback=digest(after), commit=result["commit"], ack=result["ack"]))
+        return result
+
+    def attestation(self):
+        now = int(time.time())
+        measured = BIND["legacy_binary"] if self.revision == CTX["source"] else self.revision
+        proof = self.observer.sign(dict(schema="settlement-witness/1", context=CTX, executable=measured,
+            decoder=digest(type(self.adapter).__name__), store=self.adapter.path.name, run=self.run,
+            snapshot=digest(self.plan["initial"]), plan=digest(self.plan), rows=digest(self.rows),
+            started=now, completed=now, events=self.events, registration=self.registration))
+        self.registration = None
+        return proof
+
+
+FRAGMENTS = {
+    "s": ("sweep", 3, "procedure division.\nmove balance to work\ncall owner"),
+    "net": ("sweep", 3, "procedure division using unused.\nif frozen > 0\nmove 1 to flag\nend-if"),
+    "d": ("dispute", 2, "procedure division.\nmove 1 to frozen"),
+    "p": ("online", 1, "procedure division.\nmove 1 to balance"),
+    "job": ("sweep", 0, "procedure division.\nmove 1 to owner"),
+}
+SOURCES = {k:(v[2] + "\ngoback.").encode() for k,v in FRAGMENTS.items()}
+
+
+def schedule():
+    return [dict(id=k, key="synthetic", product="one", day=2, first=1, last=9, route="main",
+                 at=v[1], entry=v[0], committed=True, condition=True, observed=[], source=k, initial={},
+                 sha256=hashlib.sha256(SOURCES[k]).hexdigest(), targets={"owner":"net"} if k=="s" else {})
+            for k,v in FRAGMENTS.items()]
+
+
 def occurrence(name, entry, at, **extra):
     fields = dict(id=name, entry=entry, at=at, key="synthetic", product="one", first=1,
                   last=9, day=2, committed=True, condition=True, calls=[], route="main",
@@ -101,12 +213,14 @@ class SettlementTests(unittest.TestCase):
 
     def setUp(self):
         fixture.HttpTests.setUp(self)
-        authority = self.root.parent / "isolated" / "judge.json"
-        provision(authority, "test-judge", "test", "Synthetic")
-        self.judge = ConsoleService(self.root.parent / "judge", authority)
-        self.addCleanup(self.judge.close)
-        self.old = Store(self.root / "old.db", CTX["source"])
-        self.new = Store(self.root / "new.db", BIND["candidate"])
+        for name in ("judge", "observer", "reviewer", "custodian"):
+            authority = self.root.parent / "isolated" / (name + ".json")
+            provision(authority, "test-" + name, "test", "Synthetic")
+            service = ConsoleService(self.root.parent / name, authority)
+            self.addCleanup(service.close)
+            setattr(self, name, service)
+        self.old = Observed(Store(self.root / "old.db", CTX["source"]), self.observer)
+        self.new = Observed(SQLStore(self.root / "new.db", BIND["candidate"]), self.observer)
 
     def test_graph_and_missing_coverage(self):
         rows = inventory()
@@ -120,9 +234,9 @@ class SettlementTests(unittest.TestCase):
         rows[0]["calls"].pop()
         for row in (rows[2], rows[4]):
             row.update(binding="freeze", at=2, key="synthetic")
-        self.assertEqual(["d", "unrelated"], trace(rows, "s")["missing"])
+        self.assertEqual(["d", "net/frozen", "unrelated"], trace(rows, "s")["missing"])
         risk = dict(owner="Reviewer", consequence="Wrong payment")
-        gate = coverage(result, {"id"}, {"rule/fee": ["net"]}, {}, {}, TARGET, {"rule/fee": risk})
+        gate = coverage(result, {"id"}, {"rule/fee": ["net"]}, {}, {}, TARGET, {"rule/fee": risk}, {})
         self.assertFalse(gate["complete"])
         self.assertTrue({"call/d", "writer/d/frozen", "rule/fee", "observation/id"}
                         <= {g["id"] for g in gate["gaps"]})
@@ -132,11 +246,14 @@ class SettlementTests(unittest.TestCase):
         rows = package["observations"]
         self.assertIsNone(rows[2]["reply"])
         self.assertEqual("replay", rows[3]["reply"]["status"])
-        for row in rows:
+        for n, row in enumerate(rows, 1):
             args = (package, CTX, row["input"]["entry"], row["id"])
-            self.assertEqual(row, retrieve(*args, {row["id"]})[-1])
+            self.assertEqual(row, retrieve(*args, {row["id"]:digest(rows[:n])})[-1])
             with self.assertRaises(ValueError):
-                retrieve(*args, set())
+                retrieve(*args, {})
+            if n > 1:
+                with self.assertRaises(ValueError):
+                    retrieve(*args, {row["id"]:digest(rows[n-1:n])})
         with self.assertRaises(ValueError):
             retrieve(package, CTX, "online", rows[1]["id"], {rows[1]["id"]})
         rows[-1]["state"]["fee"] += 1
@@ -151,52 +268,202 @@ class SettlementTests(unittest.TestCase):
     def test_controls_and_replay(self):
         for fault, outcome in (("", "equivalent"), ("writer", "divergent"), ("cent", "divergent"),
                                ("duplicate", "divergent"), ("missing", "indeterminate")):
-            self.new.fault = fault
-            bundle = verify(BIND, PLAN, self.old, self.new, self.judge)
-            self.assertEqual(outcome, replay(bundle, BIND, self.judge.public_key)["verdict"])
+            self.new.adapter.fault = fault
+            bundle = self.compare()
+            self.assertEqual(outcome, self.replay(bundle)["verdict"])
             bundle["record"]["legacy"][0]["state"]["fee"] += 1
             with self.assertRaises(ValueError):
-                replay(bundle, BIND, self.judge.public_key)
+                self.replay(bundle)
 
-    def test_report_through_http_and_open_gap(self):
+    def test_matching_invalid_captures(self):
+        plan = deepcopy(PLAN)
+        plan["steps"][2]["cut"] = "before"
+        rows = capture(plan, self.old)
+        self.assertEqual("equivalent", compare(plan, rows, rows)["verdict"])
+        rows[2]["state"]["balance"] += 1
+        self.assertEqual("indeterminate", compare(plan, rows, rows)["verdict"])
+        with patch.object(self.new, "attestation", return_value={}):
+            bundle = self.compare()
+            self.assertEqual("indeterminate", self.replay(bundle)["verdict"])
+        bundle = self.compare()
+        proof = bundle["record"]["proofs"]["replacement"]
+        proof["events"][2]["restart"] = None
+        with self.assertRaises(ValueError):
+            self.replay(bundle)
+
+    def compare(self):
+        return verify(BIND, PLAN, self.old, self.new, self.judge, self.observer.public_key)
+
+    def replay(self, bundle):
+        return replay(bundle, BIND, self.judge.public_key, self.observer.public_key)
+
+    def draft(self):
         public = deepcopy(PLAN)
         public["initial"]["merchant"] = "public-control"
-        pair = contrast(CTX, public, self.old, index=1, field="amount", alternative=0,
-                        measure="state.paid", rivals={"protect": [4179,19900], "ignore": [19900,19900]})
+        self.review = dict(context=CTX, schedule=schedule(), target="s", implementation=TARGET,
+                           required={"rule/fee":["net"], "writer/d/frozen":["d"], "call/s":["s"]},
+                           risks={}, links={}, anchors={}, sources=SOURCES)
+        test = dict(index=1, field="amount", alternative=0, measure="state.paid",
+                    rivals={"protect": [4179,19900], "ignore": [19900,19900]})
+        _, forecast = prediction(CTX, public, **test)
+        registered = self.reviewer.sign(dict(schema="spectrum-registration/1", prediction=forecast,
+                   issued_at=int(time.time())-1, inventory=inventory_id(self.review)))
+        pair = contrast(CTX, public, self.old, registered, self.reviewer.public_key,
+                        self.observer.public_key, **test)
         self.assertEqual("protect", pair["winner"])
-        released = [b["observations"][-1]["id"] for b in pair["branches"]]
-        review = dict(context=CTX, inventory=inventory(), target="s", implementation=TARGET,
-                      required={"rule/fee":["net"], "writer/d/frozen":["d"], "call/s":["s"]},
-                      packages=[], pairs=[pair], released=released, risks={}, links={}, sources={"source": SOURCE})
-        bundle = verify(BIND, PLAN, self.old, self.new, self.judge)
-        open_report = project(bundle, BIND, self.judge.public_key, review)
-        self.assertFalse(open_report["gate"]["complete"])
-        for gap in open_report["gate"]["gaps"]:
+        released = {b["observations"][-1]["id"]:digest(b["observations"]) for b in pair["branches"]}
+        self.review.update(pairs=[pair], released=released)
+        self.bundle = self.compare()
+        self.review["risks"]["rule/fee"] = dict(owner="Review", consequence="Wrong payment", extra="private")
+        incomplete = self.project()
+        self.assertNotIn("private", json.dumps(incomplete))
+        self.assertFalse(incomplete["gate"]["complete"])
+        target_lines = dict(p=2, d=3, net=5, s=4, job=6)
+        entries = {r["id"]:r["input"]["entry"] for b in pair["branches"] for r in b["observations"]}
+        for gap in incomplete["gate"]["gaps"]:
             key = gap["id"]
             ref = "net" if key == "rule/fee" else key.split("/")[1]
-            review["links"][key] = dict(ref=ref, line=1)
-        signed = project(bundle, BIND, self.judge.public_key, review)
+            line = target_lines.get(ref) or {"online":2,"dispute":3,"sweep":4}[entries[ref]]
+            source = 1 if key.startswith("call/") else 3 if key in {
+                "dispatch/s/owner", "calls/s/net", "writer/net/flag"} else 2
+            self.review["links"][key] = dict(ref=ref, line=line, source_line=source)
+            self.review["anchors"][key] = hashlib.sha256(TARGET.splitlines()[line-1]).hexdigest()
+        self.review["risks"].clear()
+        complete = self.project()
+        self.assertTrue(complete["gate"]["complete"], complete["gate"])
+        return incomplete, complete
+
+    def project(self):
+        return project(self.bundle, BIND, self.judge.public_key, self.observer.public_key,
+                       self.reviewer.public_key, self.review)
+
+    def test_context_and_initial_sources(self):
+        from lightyear_knowledge_graph.settlement_source import discover
+        def missing(rows, files):
+            return trace(discover(rows, files, PLAN["initial"]), "s")["missing"]
+        for change in ({"key":"else"}, {"first":3}, {"product":"two"},
+                       {"committed":False}, {"condition":False}, {"at":4}):
+            rows = schedule()
+            rows[-1].update(change)
+            self.assertIn("s/owner", missing(rows, SOURCES))
+        rows = [row for row in schedule() if row["id"] != "p"]
+        files = dict(SOURCES, s=SOURCES["s"].replace(b"division.", b"division using balance."))
+        rows[0].update(sha256=hashlib.sha256(files["s"]).hexdigest())
+        self.assertIn("s/balance", missing(rows, files))
+        rows[0]["initial"] = {"balance":digest([PLAN["initial"], "balance"])}
+        self.assertEqual([], missing(rows, files))
+        rows[0]["initial"]["balance"] = "0"*64
+        with self.assertRaises(ValueError):
+            missing(rows, files)
+
+    def test_missing_dispatch_pooled_journeys_and_placeholder(self):
+        self.draft()
+        self.assertIn("s/owner", trace(inventory()[:-2], "s")["missing"])
+        baseline = deepcopy(self.review)
+        for link in self.review["links"].values():
+            link.update(line=1, source_line=1)
+        self.assertFalse(self.project()["gate"]["complete"])
+        self.review = deepcopy(baseline)
+        self.review["schedule"].pop()
+        with self.assertRaises(ValueError):
+            self.project()
+        self.review = deepcopy(baseline)
+        pair = self.review["pairs"][0]
+        self.review["packages"] = pair["branches"]
+        with self.assertRaises(ValueError):
+            self.project()
+        self.review["packages"] = []
+        pair["rivals"]["ignore"][0] = 1
+        with self.assertRaises(ValueError):
+            self.project()
+        self.review = deepcopy(baseline)
+        self.review["released"].popitem()
+        with self.assertRaises(ValueError):
+            self.project()
+        self.bundle["receipt"]["signature"]["extra"] = "private"
+        with self.assertRaises(ValueError):
+            self.project()
+
+    def pin(self, body, version=1, lifetime=600):
+        now = int(time.time())
+        self.snapshot = self.reviewer.sign(dict(body, version=version, issued_at=now, expires_at=now+lifetime))
         config = json.loads(self.authority.read_bytes())
-        path = self.root / "evidence/settlement-review.json"
+        self.policy = config["settlement"] = dict(public_key_pem=self.judge.public_key.decode(),
+            witness_key_pem=self.observer.public_key.decode(), review_key_pem=self.reviewer.public_key.decode(),
+            sha256=digest(self.snapshot), bindings=BIND, controls=body["receipt"]["controls"],
+            inventory=body["inventory"], version=version)
+        self.authority.write_bytes(canonical(config))
+        self.path = self.root / "evidence/settlement-review.json"
+        self.path.write_bytes(canonical(self.snapshot))
+        self.request = dict(schema="tower-request/1", scope="demo", id="review", kind="settlement-acceptance",
+                            proposed_by="fixture", summary="Review report", bound={"settlement_report": digest(self.snapshot)},
+                            evidence={"settlement_report":"evidence/settlement-review.json"})
+        (self.root / "work/control-tower/requests/demo/review.json").write_bytes(canonical(self.request))
+
+    def test_inconsistent_or_expired_even_when_countersigned(self):
+        _, ok = self.draft()
+        self.pin(ok, lifetime=0)
+        self.assertEqual(422, self.call("settlement")[0])
+        for bad in ("pairs", "paths", "risk", "steps"):
+            body = deepcopy(ok)
+            if bad == "pairs":
+                body["pairs"] = []
+            if bad == "paths":
+                body["paths"][0]["disposition"] = "unresolved"
+            if bad == "risk":
+                body["gate"]["private"] = "hidden"
+            if bad == "steps":
+                body["steps"][1]["predecessor"] = "f"*64
+            self.pin(body)
+            status, raw = self.call("settlement")
+            self.assertTrue(status == 422 or (status == 200 and not json.loads(raw)["ready"]))
+            self.assertNotIn("hidden", raw)
+
+    def test_report_through_http_and_open_gap(self):
+        from lightyear_control_tower.settlement import require_release
+        from lightyear_judge.settlement_archive import archive, recover, export_events
+        incomplete, complete = self.draft()
         self.service.grant_roles("howard", ["qualification-approver"], reason="Fixture")
-        for snapshot, ready in ((open_report, False), (signed, True)):
-            config["settlement"] = dict(public_key_pem=self.judge.public_key.decode(), sha256=digest(snapshot))
-            self.authority.write_bytes(canonical(config))
-            path.write_bytes(canonical(snapshot))
+        for body, ready in ((incomplete, False), (complete, True)):
+            self.pin(body, version=2)
             status, raw = self.call("settlement")
             self.assertEqual(200, status)
             self.assertEqual(ready, json.loads(raw)["ready"])
             self.assertNotIn("synthetic", raw)
-            request = dict(schema="tower-request/1", scope="demo", id="review",
-                           kind="settlement-acceptance", proposed_by="fixture",
-                           summary="Review report", bound={"settlement_report": digest(snapshot)},
-                           evidence={"settlement_report":"evidence/settlement-review.json"})
-            (self.root / "work/control-tower/requests/demo/review.json").write_bytes(canonical(request))
-            action = self.payload(item_id="review", outcome="accepted")
-            if ready:
-                self.service.decide(self.token, action)
+            self.assertEqual(200, self.call("review", data={"id":"review"})[0])
+            action = self.payload(item_id="review", outcome="accepted", view=False)
+            code, response = self.call("decide", data=action)
+            events = self.service.export_session(self.token)["events"]
+            decisions = [e for e in events if e["kind"] == "tower_decision"]
+            if not ready:
+                self.assertEqual((409, {"error":"settlement-evidence-incomplete-or-changed"}),
+                                 (code, json.loads(response)))
+                self.assertEqual([], decisions)
+                self.assertEqual("tower_item_viewed", events[-1]["kind"])
             else:
-                with self.assertRaises(DecisionConflict):
-                    self.service.decide(self.token, action)
-        path.write_bytes(canonical(open_report))
+                self.assertEqual(200, code, response)
+                self.assertEqual([json.loads(response)], decisions)
+        proof = self.service.proof(self.token, decisions[0]["content_sha256"])
+        journal = proof["journal"]
+        head = journal["journal_head_sha256"]
+        args = (proof, self.service.public_key, "demo", head, self.policy, self.snapshot, self.request)
+        self.assertEqual("accepted", require_release(*args, TARGET, CONFIG)["outcome"])
+        for candidate, config in ((TARGET+b" ", CONFIG), (TARGET, CONFIG+b" ")):
+            with self.assertRaises(ValueError):
+                require_release(*args, candidate, config)
+        audit = self.root.parent / "vault" / "record.json"
+        pin = archive(audit, self.custodian, self.bundle, self.snapshot, journal, self.policy, ["epoch1"], b"build")
+        params = (audit, pin, self.custodian.public_key, self.service.public_key, self.policy,
+                  head, digest(["epoch1"]), b"build")
+        self.assertEqual("equivalent", recover(*params)["verdict"])
+        audit.write_bytes(audit.read_bytes()+b" ")
+        with self.assertRaises(ValueError):
+            recover(*params)
+        outbox = audit.parent / "outbox"
+        for _ in range(2):
+            self.assertEqual(len(journal["events"]), export_events(outbox, journal, self.service.public_key,
+                                                                    "demo", head, self.custodian))
+        for event in outbox.rglob("*.json"):
+            self.assertNotIn("howard", event.read_text())
+        self.pin(complete, version=1)
         self.assertEqual(422, self.call("settlement")[0])

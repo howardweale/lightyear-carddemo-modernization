@@ -3,7 +3,7 @@ from copy import deepcopy
 import re
 
 from lightyear_common.settlement import capture, check, digest, label, validate
-from lightyear_control_tower.decisions import verify_envelope
+from lightyear_common.settlement_proof import separate, signed, witness
 
 
 def compare(plan, legacy, replacement):
@@ -51,43 +51,70 @@ def qualify():
         check(result["verdict"] == expected and
               result["differences"] == ([[1, section, key]] if section else []))
         outcomes[name] = expected
+    invalid = deepcopy(good)
+    invalid[1]["commit"] = False
+    invalid[1]["state"] = dict(written, paid=1)
+    outcomes["rollback"] = compare(plan, invalid, invalid)["verdict"]
+    check(outcomes["rollback"] == "indeterminate")
     return digest(outcomes)
 
 
-def decision(bindings, record):
-    check(set(bindings) == {"scope", "source", "configuration", "candidate", "challenge"}
+def decision(bindings, record, witness_key):
+    check(set(bindings) == {"scope", "source", "configuration", "candidate", "challenge",
+                            "legacy_binary", "legacy_decoder", "replacement_decoder"}
           and label(bindings["scope"]) and re.fullmatch("[a-f0-9]{40}", bindings["source"])
           and all(re.fullmatch("[a-f0-9]{64}", bindings[k])
-                  for k in ("configuration", "candidate", "challenge")))
-    check(set(record) == {"plan", "legacy", "replacement"}
+                  for k in ("configuration", "candidate", "challenge", "legacy_binary",
+                            "legacy_decoder", "replacement_decoder")))
+    check(set(record) == {"plan", "legacy", "replacement", "proofs"}
           and bindings["challenge"] == digest(record["plan"]))
-    result = compare(**record)
-    return {"schema": "prism-settlement/1", "bindings": bindings, "controls": qualify(),
+    plan = record["plan"]
+    result = compare(plan, record["legacy"], record["replacement"])
+    try:
+        context = {k: bindings[k] for k in ("scope", "source", "configuration")}
+        check(set(record["proofs"]) == {"legacy", "replacement"})
+        left, right = [witness(record["proofs"][side], witness_key, context, bindings[artifact],
+                               plan, record[side]) for side, artifact in
+                       (("legacy", "legacy_binary"), ("replacement", "candidate"))]
+        check(all(left[k] != right[k] for k in ("decoder", "run", "store"))
+              and left["decoder"] == bindings["legacy_decoder"]
+              and right["decoder"] == bindings["replacement_decoder"])
+        check({c["entry"] for c in plan["steps"]} == {"online", "dispute", "sweep"})
+        for index, command in enumerate(plan["steps"]):
+            if command["cut"] != "none":
+                check(index + 1 < len(plan["steps"])
+                      and dict(command, cut="none") == plan["steps"][index + 1])
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        result = dict(verdict="indeterminate", differences=[], steps=0)
+    return {"schema": "prism-settlement/2", "bindings": bindings, "controls": qualify(),
             "record_sha256": digest(record), **result}
 
 
-def verify(bindings, plan, legacy_host, replacement_host, signer):
+def verify(bindings, plan, legacy_host, replacement_host, signer, witness_key):
     """Hosts are operator-controlled isolated adapters, never candidate callbacks."""
     qualify()
     check(legacy_host is not replacement_host and bindings["challenge"] == digest(plan)
           and legacy_host.revision == bindings["source"]
           and replacement_host.revision == bindings["candidate"]
           and legacy_host.configuration == replacement_host.configuration == bindings["configuration"])
-    record = {"plan": deepcopy(plan)}
+    separate(signer.public_key, witness_key)
+    record = {"plan": deepcopy(plan), "proofs": {}}
     for side, host in (("legacy", legacy_host), ("replacement", replacement_host)):
         try:
             record[side] = capture(deepcopy(plan), host)
-        except (LookupError, OSError, TypeError, ValueError, RuntimeError):
+            record["proofs"][side] = deepcopy(host.attestation())
+        except (LookupError, OSError, TypeError, ValueError, RuntimeError, AttributeError):
             record[side] = None
-    return {"record": record, "receipt": signer.sign(decision(bindings, record))}
+    return {"record": record, "receipt": signer.sign(decision(bindings, record, witness_key))}
 
 
-def replay(bundle, bindings, public_key):
+def replay(bundle, bindings, public_key, witness_key):
     """Audit from the retained record and independently pinned identity and inputs."""
-    check(set(bundle) == {"record", "receipt"} and verify_envelope(bundle["receipt"], public_key))
-    receipt = bundle["receipt"]
-    body = {k: v for k, v in receipt.items() if k not in ("content_sha256", "signature")}
-    check(digest(body) == digest(decision(bindings, bundle["record"])))
+    separate(public_key, witness_key)
+    check(set(bundle) == {"record", "receipt"})
+    expected = decision(bindings, bundle["record"], witness_key)
+    body = signed(bundle["receipt"], public_key, expected)
+    check(digest(body) == digest(expected))
     return body
 
 
@@ -98,8 +125,8 @@ if __name__ == "__main__":
     from lightyear_control_tower.requests import read_json
 
     parser = argparse.ArgumentParser(description="Offline Prism settlement replay")
-    for name in ("bundle", "bindings", "trusted_public_key"):
+    for name in ("bundle", "bindings", "trusted_public_key", "witness_key"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     print(json.dumps(replay(read_json(args.bundle), read_json(args.bindings),
-                            args.trusted_public_key.read_bytes()), sort_keys=True))
+                            args.trusted_public_key.read_bytes(), args.witness_key.read_bytes()), sort_keys=True))

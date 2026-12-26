@@ -90,18 +90,52 @@ and configuration identities, isolate candidate execution, witness interruption 
 after a cut. Never load candidate code in Tower or the judge. The synthetic CI adapter exercises
 record comparison only. It cannot prove live crash timing or qualify a customer database.
 
-Retain the private bundle separately. An auditor can run
-`python -m lightyear_judge.settlement BUNDLE BINDINGS TRUSTED_PUBLIC_KEY` offline with independently
-pinned scope, source, configuration, candidate and challenge digest. This verifies the signature,
-recalibrates the comparator and recomputes every difference from the recorded images.
-For an approved public summary, use `lightyear_judge.settlement_report.project` with reviewed source
-occurrences, independent required obligations, retrieved sources, candidate bytes, reviewed links,
-approved observation releases and pairs. See `tests/test_decision_console_settlement.py` for the schema.
-Review IDs, reasons and risk text for confidentiality. The operator pins the canonical summary SHA-256
-and separate judge PEM in the authority's `settlement` member as `sha256` and `public_key_pem`.
-Place only the approved summary at `evidence/settlement-review.json` under the scoped data root.
-A changed summary requires fresh review and pinning. Never copy private bundles to Tower.
-The signature covers the Prism verdict and record digest. The local pin covers the combined summary.
+### Preparing evidence for the scoped console
+
+1. Freeze the expected schedule, entry point, source digests and required calls, rules and writers
+   independently of the builder. The extractor accepts reviewed free-format COBOL procedure fragments.
+   Its grammar covers USING, simple MOVE, IF and END-IF, literal or mapped CALL and GOBACK. Provide
+   one statement per line. Unsupported statements stop extraction. The schedule supplies the binding,
+   record key, product, transaction order, dates, commit state and applicable route. Every consumed
+   field needs an earlier committed writer or a specific initial field bound to the restored image.
+   Check overlaps manually. A static order cannot establish a concurrent commit order.
+2. Register Spectrum's two predictions and the frozen inventory digest with a separate reviewer before
+   capture. Give the observer the signed registration digest. Verify that both public branches cover
+   online, dispute and sweep in a single chain. Inspect every prefix before approving its hash. A
+   matching answer distinguishes only the registered rules. An inconclusive pair blocks readiness.
+3. Pin both decoder digests, the measured legacy binary, candidate, source revision, configuration,
+   scope and private challenge. The observer must independently collect each readback and commit,
+   including replacement process identities after interruptions. Use different stores and decoders.
+   A missing or invalid observer record yields an indeterminate result. The synthetic SQL and Python
+   fixtures simulate process transitions and cannot qualify the observer.
+4. Retain the private bundle separately. An auditor can run
+   `python -m lightyear_judge.settlement BUNDLE BINDINGS JUDGE_PUBLIC_KEY WITNESS_PUBLIC_KEY`
+   offline. This checks the signatures, recalibrates the comparator and recomputes differences.
+   Prepare the operator summary with `lightyear_judge.settlement_report.project`. Supply reviewed links,
+   independent implementation line hashes and source line numbers. Check meaning, statement coverage,
+   risk categories and the confidentiality of every identifier. Any open risk blocks acceptance.
+   See `tests/test_decision_console_settlement.py` for synthetic formats.
+5. The independent reviewer signs the entire reviewed summary with a positive increasing version,
+   issued_at and expires_at in Unix seconds. Validity is at most 24 hours. Pin version, inventory,
+   bindings, controls and sha256 in the authority's `settlement` object with public_key_pem for Prism,
+   witness_key_pem for the observer and review_key_pem for the reviewer. Keep all three identities
+   separate from Tower. Place only the signed summary at `evidence/settlement-review.json`.
+   Every changed summary needs a new review and pin. Older draft reports cannot be accepted.
+6. A downstream integration must call `lightyear_control_tower.settlement.require_release` immediately
+   before handoff. Supply the trusted current head, current policy, decision proof, exact request,
+   signed report and actual candidate and configuration bytes. Abort on any error. This check has
+   no deployment capability. Existing factory, campaign and production gates still apply.
+
+### Custody and recovery
+
+Use `lightyear_judge.settlement_archive.archive` in an isolated custodian environment. Retain a
+separate immutable copy of the private package. Keep the external package digest, trusted policy,
+verifier build, key history digest, trusted public keys and journal head independently. The second
+custodian uses `recover` to validate the historical copy and replay the comparison. A current release
+still requires fresh authorization. Use `export_events` for a signed local outbox without account
+values or operator identities. A collector must verify its signatures, sequence and continuity and
+acknowledge delivery externally. These functions do not configure immutable storage, directory
+synchronization, clock attestation, a deployment system or external monitoring.
 
 
 Revision November 5, 2026 · illustrated edition. Operator guide; not independent attestation.

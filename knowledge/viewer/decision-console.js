@@ -1,6 +1,6 @@
 "use strict";
 // Credentials and session tokens remain in memory, never URL/localStorage.
-let token = "",
+let token = "", generation = 0,
   current = ["#people", "#settlement"].includes(location.hash) ? location.hash.slice(1) : "campaigns",
   selectedCampaign = null,
   timer = null;
@@ -24,7 +24,7 @@ function showError(e) {
   $("message").textContent = e.message || String(e);
 }
 async function api(route, data) {
-  const started = token;
+  const started = generation;
   const r = await fetch("/api/tower/" + route, {
     method: data ? "POST" : "GET",
     headers: {
@@ -34,7 +34,10 @@ async function api(route, data) {
     body: data ? JSON.stringify(data) : undefined,
   });
   const v = await r.json();
-  if (started !== token) throw Error("Session changed");
+  if (started !== generation) {
+    if (route === "logout" && r.ok) return v;
+    throw Error("Session changed");
+  }
   if (route === "queue" && token && !r.ok) reset();
   if (!r.ok) throw Error(v.error);
   return v;
@@ -57,7 +60,11 @@ async function load() {
   if (!token) return;
   clearTimeout(timer);
   let scopeInfo;
-  try { scopeInfo = await api("queue"); } catch (err) { showError(err); return; }
+  const epoch = generation;
+  try { scopeInfo = await api("queue"); } catch (err) {
+    if (epoch === generation) { reset(); showError(err); }
+    return;
+  }
   for (const b of document.querySelectorAll("[data-tab]")) {
     b.setAttribute("aria-current", String(b.dataset.tab === current));
   }
@@ -596,14 +603,15 @@ async function decisionHistory() {
     content.append(c);
   }
 }
-let useSSO = false, expiryTimer;
+let useSSO = null, expiryTimer;
 function reset() {
+  generation++;
   token = "";
   clearTimeout(timer);
   clearTimeout(expiryTimer);
   $("identity").textContent = "Signed out";
-  $("login").hidden = useSSO;
-  $("sso").hidden = !useSSO;
+  $("login").hidden = useSSO !== false;
+  $("sso").hidden = useSSO !== true;
   $("tabs").hidden = $("drawer").hidden = true;
   $("drawer").replaceChildren();
   $("message").textContent = "";
@@ -612,6 +620,7 @@ function reset() {
   selectedCampaign = null;
 }
 function signedIn(s) {
+  generation++;
   token = s.token;
   $("identity").textContent = s.actor.name + " · " + s.scope;
   $("login").hidden = $("sso").hidden = true;
@@ -658,6 +667,7 @@ window.addEventListener("pageshow", e => { if (e.persisted) reset(); });
 $("login").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
+    if (useSSO !== false || token) throw Error("Local sign-in unavailable");
     const input = e.target.elements.credential;
     const credential = input.value;
     input.value = "";
@@ -676,11 +686,11 @@ document.querySelectorAll("[data-tab]").forEach((b) =>
   }),
 );
 $("logout").addEventListener("click", async () => {
+  const end = api("logout", {});
+  reset();
   try {
-    await api("logout", {});
-    reset();
+    await end;
   } catch (_) {
-    reset();
     showError(Error("Tab cleared. Server sign-out could not be confirmed."));
   }
 });
@@ -748,11 +758,14 @@ async function settlement() {
   reviewTable("Durable changes", ["Observation", "Predecessor", "Entry", "Transaction", "Reply", "Changed fields"],
     v.steps.map(s => [s.id.slice(0,12), s.predecessor.slice(0,12), s.entry, s.commit ? "Committed" : "Rolled back",
       s.ack ? "Received" : "Unobserved", s.changes.join(", ") || "None"]));
-  if (v.pairs.length) reviewTable("Competing rules", ["Measure", "Supported rule", "Prediction digest"],
-    v.pairs.map(p => [p.measure, p.winner, p.prediction]));
+  const resolved = v.pairs.filter(p => p.winner).length;
+  content.append(el("p", `Review ${v.version} expires ${new Date(v.expires_at * 1000).toUTCString()}. ` +
+    `${resolved} of ${v.pairs.length} pairs distinguished a rule. Only the registered alternatives were compared.`));
+  if (v.pairs.length) reviewTable("Competing rules", ["Measure", "Supported rule", "Prior registration"],
+    v.pairs.map(p => [p.measure, p.winner || "Inconclusive", p.registration]));
   reviewTable("Audit references", ["Binding", "Value"], Object.entries({...v.bindings,
     graph:v.graph, calibration:v.prism.controls, receipt:v.prism.receipt, review:v.digest}));
-  content.append(el("p", "Signature verified. Replay uses the retained evidence bundle in the auditor environment.", "boundary"));
+  content.append(el("p", "Judge and reviewer signatures verified. Replay uses the private audit package.", "boundary"));
 }
 function evidenceCard(title, block) {
   const card = el("article", undefined, "card evidence-card"); card.append(el("h3", title));

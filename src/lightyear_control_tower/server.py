@@ -59,14 +59,25 @@ class ConsoleAPI:
         self.workflows = workflows.WorkflowValidation(service) if workflows else None
         self.workspace = workspace.Workspace(service) if workspace else None
 
+    def _settlement_reader(self, token):
+        session = self.service._read_access(token)
+        if self.carddemo or session["actor"]["kind"] != "human" or "agent" in session["roles"]:
+            return None
+        return session["scope"], session["id"], session["actor"]["id"]
+
     def read(self, route, token, args):
         if route == "people":
             return self.service.people(token)
         if route == "settlement":
-            session = self.service._read_access(token)
-            if self.carddemo or session["actor"]["kind"] != "human" or "agent" in session["roles"]:
+            reader = self._settlement_reader(token)
+            if reader is None:
                 return {"available": False}
-            return settlement.view(self.service)
+            report = settlement.view(self.service)
+            # Assembly runs outside the journal lock. Check the current grant
+            # and the original human session again before disclosing the result.
+            if self._settlement_reader(token) != reader:
+                raise DecisionUnauthorized("Settlement viewer access changed")
+            return report
         if route == "posttran-close-capability":
             session = self.service._read_access(token)
             if (self.service.scope != "factory" or session["actor"]["kind"] != "human"

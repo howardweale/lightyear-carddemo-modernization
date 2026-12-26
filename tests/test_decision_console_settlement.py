@@ -505,6 +505,33 @@ class SettlementTests(unittest.TestCase):
                             evidence={"settlement_report":"evidence/settlement-review.json"})
         (self.root / "work/control-tower/requests/demo/review.json").write_bytes(canonical(self.request))
 
+    def test_report_access_rechecked_after_assembly(self):
+        from lightyear_control_tower import settlement
+        _, complete = self.draft()
+        self.pin(complete)
+        status, body = self.call("settlement")
+        self.assertEqual(200, status)
+        self.assertEqual(self.policy["sha256"], json.loads(body)["digest"])
+        view = settlement.view
+
+        for roles in ([], ["agent"]):
+            self.service.grant_roles("howard", ["operator"], reason="Restore access")
+
+            def change_access(service):
+                report = view(service)
+                service.grant_roles("howard", roles, reason="Withdraw report access")
+                return report
+
+            with self.subTest(roles=roles), patch.object(settlement, "view", side_effect=change_access) as build:
+                status, body = self.call("settlement")
+                build.assert_called_once_with(self.service)
+                self.assertEqual(403, status)
+                self.assertEqual({"error": "role-or-session-refused"}, json.loads(body))
+
+        with patch.object(settlement, "view") as build:
+            self.assertEqual({"available": False}, json.loads(self.call("settlement")[1]))
+            build.assert_not_called()
+
     def test_inconsistent_or_expired_even_when_countersigned(self):
         _, ok = self.draft()
         self.pin(ok, lifetime=0)

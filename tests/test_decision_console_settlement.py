@@ -302,16 +302,20 @@ class SettlementTests(unittest.TestCase):
         (work / "judge").write_bytes(self.judge.public_key)
         (work / "observer").write_bytes(self.observer.public_key)
 
-        def invoke(pin, judge="judge", observer="observer", refuse=False):
+        def invoke(pin, judge="judge", observer="observer", refuse=False, second=None):
             cmd = [sys.executable, "-I", "-B", str(kit), "bundle", "bindings", judge, observer]
             if pin is not None:
                 cmd.extend(["--receipt-sha256", pin])
+            if second is not None:
+                cmd.append("--receipt-sha256=" + second)
             proc = subprocess.run(cmd, cwd=work, capture_output=True, timeout=30)
             if refuse:
                 self.assertEqual(2, proc.returncode)
                 self.assertEqual(b"", proc.stdout)
                 self.assertNotIn(b"synthetic", proc.stderr)
                 self.assertNotIn(b"Traceback", proc.stderr)
+                if second is not None:
+                    self.assertEqual(b"Replay refused. Supply only one receipt digest.", proc.stderr.strip())
             else:
                 self.assertEqual(0, proc.returncode, proc.stderr)
                 return json.loads(proc.stdout)
@@ -326,6 +330,9 @@ class SettlementTests(unittest.TestCase):
             self.assertEqual(self.replay(bundle), result)
         invoke(None, refuse=True)
         invoke("0" * 64, refuse=True)
+        invoke("0" * 64, second=pin, refuse=True)
+        invoke(pin, second="0" * 64, refuse=True)
+        invoke(pin, second=pin, refuse=True)
         invoke(pin, "observer", "judge", refuse=True)
         invoke(pin, "judge", "judge", refuse=True)
         (work / "bindings").write_bytes(canonical(dict(BIND, candidate="a"*64)))
@@ -340,6 +347,20 @@ class SettlementTests(unittest.TestCase):
         bundle["record"]["legacy"][0]["state"]["fee"] += 1
         (work / "bundle").write_bytes(canonical(bundle))
         invoke(pin, refuse=True)
+
+    def test_module_rejects_multiple_pins_before_reading_any_evidence(self):
+        import io
+        import sys
+        from lightyear_judge.settlement import main
+        paths = ["prism", "bundle", "bindings", "judge", "observer"]
+        for required in (False, True):
+            args = paths + ["--receipt-sha256", "a"*64, "--receipt-sha256", "b"*64]
+            with patch.object(sys, "argv", args), patch.object(sys, "stderr", io.StringIO()), \
+                    patch("lightyear_common.io.read_bounded") as read:
+                with self.assertRaises(SystemExit) as refusal:
+                    main(require_pin=required)
+                self.assertEqual(2, refusal.exception.code)
+                read.assert_not_called()
 
     def test_duplicate_replays_from_canonical_archive(self):
         from lightyear_judge.settlement_archive import archive, recover

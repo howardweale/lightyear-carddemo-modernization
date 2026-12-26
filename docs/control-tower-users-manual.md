@@ -149,8 +149,9 @@ On a clean, offline audit host, verify the file digest against that independent 
 opening the program. Use Python 3.11 or later with cryptography 46.x in an isolated environment.
 Retain the exact interpreter and dependency versions with the audit. Supply the private bundle,
 the expected bindings from the review, and the two distinct public PEM files from trusted custody.
-Replace PIN with the Prism receipt digest from the independent Tower review. Keep the original PEM
-bytes intact. Never obtain the expected digest or keys solely from the bundle.
+Replace PIN with the lowercase Prism receipt digest from the independent Tower review. Supply it
+exactly once. Multiple digest arguments stop replay before any evidence is read. Keep the original
+PEM bytes intact. Never obtain the expected digest or keys solely from the bundle.
 
 ```text
 python -I -B prism.pyz BUNDLE BINDINGS JUDGE_PUBLIC_KEY WITNESS_PUBLIC_KEY --receipt-sha256 PIN

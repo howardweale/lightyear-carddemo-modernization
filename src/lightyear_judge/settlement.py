@@ -131,15 +131,20 @@ def main(*, require_pin=False):
     parser = argparse.ArgumentParser(description="Offline Prism settlement replay")
     for name in ("bundle", "bindings", "trusted_public_key", "witness_key"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--receipt-sha256", required=require_pin,
+    parser.add_argument("--receipt-sha256", action="append", required=require_pin, default=[],
                         help="Expected receipt content digest from the independent review")
     args = parser.parse_args()
+    if len(args.receipt_sha256) > 1:
+        parser.exit(2, "Replay refused. Supply only one receipt digest.\n")
+    pin = args.receipt_sha256[0] if args.receipt_sha256 else None
+    if pin is not None and not re.fullmatch("[a-f0-9]{64}", pin):
+        parser.exit(2, "Replay refused. Expected a lowercase SHA-256 receipt digest.\n")
     try:
         bundle = strict_json(read_bounded(args.bundle))
         body = replay(bundle, strict_json(read_bounded(args.bindings)),
                       read_bounded(args.trusted_public_key), read_bounded(args.witness_key))
-        if args.receipt_sha256 is not None:
-            check(digest(body) == args.receipt_sha256)
+        if pin is not None:
+            check(digest(body) == pin)
     except (OSError, KeyError, TypeError, ValueError, IndexError, AttributeError,
             RecursionError, OverflowError, UnsupportedAlgorithm):
         parser.exit(2, "Replay refused. Check the evidence and independent trust inputs.\n")

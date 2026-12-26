@@ -522,7 +522,18 @@ class ConsoleService(DecisionService):
         # Parse/hash and execute trusted validators before taking the sole writer lock.
         # A changed journal head invalidates this preparation at commit time.
         validation = None
-        if kind.name in self.validators:
+        if kind.name == "settlement-acceptance":
+            from .settlement import view
+            if session["actor"]["kind"] != "human":
+                raise DecisionUnauthorized("Human review required")
+            if payload["outcome"] == "accepted":
+                report = view(self)
+                if (report.get("ready") is not True
+                        or item["evidence"] != {"settlement_report": "evidence/settlement-review.json"}
+                        or item["bound"]["settlement_report"] != report["digest"]):
+                    raise DecisionConflict("Settlement evidence incomplete or changed")
+                validation = {"receipt": report["prism"]["receipt"], "review": report["digest"]}
+        elif kind.name in self.validators:
             validation = self.validators[kind.name](
                 item, payload, prepared_events, session
             )

@@ -59,6 +59,14 @@ The authenticated views use `/api/tower/people` and `/api/tower/settlement`.
    evidence. A divergent verdict needs investigation. An equivalent verdict is limited to the frozen
    inputs. Ready for review never authorizes a release.
 
+In the default scoped Work queue a human qualification approver can record a
+`settlement-acceptance` decision after viewing the bound request. Use a single
+`settlement_report` evidence entry pointing at `evidence/settlement-review.json`.
+Write canonical JSON with no trailing newline so the byte hash matches the pin.
+Acceptance rechecks the report and blocks unresolved gaps or a missing equivalent
+verdict. Rejection remains possible. This is a scoped review only. Existing factory
+and release decisions remain separate.
+
 The operator-controlled producer uses `lightyear_judge.settlement.verify` with separate trusted host
 adapters for old and new systems and an independent signer. Restore identical initial images, execute
 the same commands and read durable state via independent connections. Adapters must attest artifact

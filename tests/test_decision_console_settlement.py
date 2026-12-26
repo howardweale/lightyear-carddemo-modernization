@@ -9,7 +9,7 @@ import unittest
 from tests import test_decision_console_http as fixture
 from lightyear_common.settlement import digest
 from lightyear_control_tower.console import ConsoleService, provision
-from lightyear_control_tower.decisions import canonical
+from lightyear_control_tower.decisions import canonical, DecisionConflict
 from lightyear_judge.settlement import verify, replay
 from lightyear_judge.settlement_report import project
 from lightyear_knowledge_graph.settlement import trace, coverage
@@ -97,6 +97,7 @@ def inventory():
 class SettlementTests(unittest.TestCase):
     make_request = fixture.HttpTests.make_request
     call = fixture.HttpTests.call
+    payload = fixture.HttpTests.payload
 
     def setUp(self):
         fixture.HttpTests.setUp(self)
@@ -177,6 +178,7 @@ class SettlementTests(unittest.TestCase):
         signed = project(bundle, BIND, self.judge.public_key, review)
         config = json.loads(self.authority.read_bytes())
         path = self.root / "evidence/settlement-review.json"
+        self.service.grant_roles("howard", ["qualification-approver"], reason="Fixture")
         for snapshot, ready in ((open_report, False), (signed, True)):
             config["settlement"] = dict(public_key_pem=self.judge.public_key.decode(), sha256=digest(snapshot))
             self.authority.write_bytes(canonical(config))
@@ -185,5 +187,16 @@ class SettlementTests(unittest.TestCase):
             self.assertEqual(200, status)
             self.assertEqual(ready, json.loads(raw)["ready"])
             self.assertNotIn("synthetic", raw)
+            request = dict(schema="tower-request/1", scope="demo", id="review",
+                           kind="settlement-acceptance", proposed_by="fixture",
+                           summary="Review report", bound={"settlement_report": digest(snapshot)},
+                           evidence={"settlement_report":"evidence/settlement-review.json"})
+            (self.root / "work/control-tower/requests/demo/review.json").write_bytes(canonical(request))
+            action = self.payload(item_id="review", outcome="accepted")
+            if ready:
+                self.service.decide(self.token, action)
+            else:
+                with self.assertRaises(DecisionConflict):
+                    self.service.decide(self.token, action)
         path.write_bytes(canonical(open_report))
         self.assertEqual(422, self.call("settlement")[0])

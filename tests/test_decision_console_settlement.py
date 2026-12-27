@@ -213,6 +213,9 @@ class SettlementTests(unittest.TestCase):
 
     def setUp(self):
         fixture.HttpTests.setUp(self)
+        # macOS may put the temporary directory under the /var symlink.
+        # Resolve only the fixture root so archive links still fail validation.
+        self.vault = self.root.parent.resolve(strict=True) / "vault"
         for name in ("judge", "observer", "reviewer", "custodian"):
             authority = self.root.parent / "isolated" / (name + ".json")
             provision(authority, "test-" + name, "test", "Synthetic")
@@ -373,7 +376,7 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual([[3, "state", "checkpoint"], [3, "state", "fee"], [3, "state", "revision"],
                           [3, "reply", "status"], [3, "reply", "writer"]], result["differences"])
         journal = self.service.export_session(self.token)
-        path = self.root.parent / "vault" / "divergence.json"
+        path = self.vault / "divergence.json"
         pin = archive(path, self.custodian, self.bundle, self.snapshot, journal, self.policy, ["first"], b"build")
         recovered = recover(path, pin, self.custodian.public_key, self.service.public_key, self.policy,
                             journal["journal_head_sha256"], digest(["first"]), b"build")
@@ -698,7 +701,7 @@ class SettlementTests(unittest.TestCase):
         for candidate, config in ((TARGET+b" ", CONFIG), (TARGET, CONFIG+b" ")):
             with self.assertRaises(ValueError):
                 require_release(*args, candidate, config)
-        audit = self.root.parent / "vault" / "record.json"
+        audit = self.vault / "record.json"
         pin = archive(audit, self.custodian, self.bundle, self.snapshot, journal, self.policy, ["epoch1"], b"build")
         params = (audit, pin, self.custodian.public_key, self.service.public_key, self.policy,
                   head, digest(["epoch1"]), b"build")

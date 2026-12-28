@@ -58,8 +58,8 @@ The freeze command prints the contract and writes the first fingerprint to stder
 Use the hosted synthetic example in `tests/test_decision_console_matrix.py` as a concrete fixture. The hosted test plan compares a column update, an event journal and a separate transactional adapter against the same legacy reference. These examples test independent implementation paths. They do not establish third-party production support. The seed document contains exactly these objects.
 
 - `common` holds scope, lowercase 40-character source revision and 64-character lowercase hex digests for configuration, legacy_binary and legacy_decoder.
-- `builders` is an ordered list. Each item supplies distinct candidate and replacement_decoder digests. The order defines the replacement numbers.
-- `seed` contains initial and steps in the settlement transport format. The initial image has merchant, balance, frozen, paid, fee, revision, checkpoint and receipt. Amounts are integer cents. Provide three commands with entry, id, amount and cut. Use online, dispute and sweep in that order, all with cut set to none.
+- `builders` lists two to four replacements in report order. Each candidate digest must differ from all other candidates and the original binary. Each replacement_decoder digest must differ from all other decoders, including the original. Use lowercase 64-character hex for both.
+- `seed` contains initial and steps in the settlement transport format. The initial image has merchant, balance, frozen, paid, fee, revision, checkpoint and receipt. Use integers from 0 through 10¹² inclusive for initial numeric fields and command amounts, with money in cents. Each command has entry, id, amount and cut. Provide online for at least two cents, dispute for at least one cent and sweep for zero, in that order, with cut set to none. Initial balance must cover both the initial frozen amount and the dispute individually. Choose a dispute different from the initial hold so reference qualification observes a change. Use distinct command IDs, all different from the initial receipt. Scope, merchant, receipt and IDs use 1 to 80 ASCII letters, digits, periods, underscores or hyphens.
 
 The operator API in `lightyear_judge.settlement_matrix` includes the following stages. Intervening custody decisions are mandatory for the handoff. Keep private signing services outside any candidate environment.
 
@@ -78,7 +78,7 @@ The legacy factory takes a zero-based case index. The paired factory takes a zer
 - `mark_snapshot(token)` commits an observation marker on a separate connection after restore and after each command or restart. Use a dedicated table outside the business image in an isolated test database only.
 - `measured_read()` returns the observed token and image in one fresh read-only transaction without receiving the expected token. Require two identical reads including the current marker. A repeated stale snapshot cannot show a new marker. This collection guard relies on a trusted adapter. The historical receipt authenticates the observed business rows and does not independently attest to this extra guard.
 
-Use immutable local evidence files in a trusted directory. The CLI limits JSON to 8 MiB per file, UTF-8, nesting depth 16, signed 64-bit integers, and 1,024 bytes per string. Duplicate keys and floats are invalid.
+Use immutable local evidence files in a trusted directory. The CLI limits JSON to 8 MiB per file, UTF-8, nesting depth 16, signed 64-bit integers, and 1,024 bytes per string. Duplicate keys, floats and abbreviated options are invalid. Each public key file is limited to 64 KiB. An inventory entry pairs a receipt digest with an optional partial observation digest. An absent receipt allows only a null supplemental entry or the host-mismatch marker.
 
 ## Limitations
 

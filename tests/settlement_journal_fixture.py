@@ -1,6 +1,7 @@
 """Synthetic settlement replacement, for simulation only. State is the sum of a journal."""
 from contextlib import closing, contextmanager
 import json
+from pathlib import Path
 import sqlite3
 
 GUARD = ("CREATE TRIGGER IF NOT EXISTS keep_{0} BEFORE {0} ON journal"
@@ -42,7 +43,7 @@ def effects(image, command):
 
 class JournalStore:
     def __init__(self, path, revision, configuration):
-        self.path, self.revision, self.configuration = path, revision, configuration
+        self.path, self.revision, self.configuration = Path(path), revision, configuration
 
     @contextmanager
     def _link(self, mode):
@@ -74,6 +75,8 @@ class JournalStore:
 
     def execute(self, command):
         cut, reply = command["cut"], dict(status="replay", writer="none", fee=0, sent=0)
+        if command["entry"] not in ("online", "dispute", "sweep") or cut not in ("none", "before", "after"):
+            raise ValueError("Unknown entry or interruption")
         with self._link("rw") as link:
             link.execute("BEGIN IMMEDIATE")
             image = total(link)

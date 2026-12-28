@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 import unittest
 from unittest.mock import patch
 
@@ -28,19 +28,13 @@ SEED = dict(initial=dict(demo.PLAN["initial"], balance=4000, merchant="private-i
                    dict(entry="dispute", amount=2001, id="hold", cut="none"),
                    dict(entry="sweep", amount=0, id="close", cut="none")])
 COMMON = {k: v for k, v in demo.BIND.items() if k not in ("candidate", "challenge", "replacement_decoder")}
-
-
 BUILDERS = [dict(candidate=demo.BIND["candidate"], replacement_decoder=digest("SQLStore")),
             dict(candidate=sha256(Path(journal.__file__).read_bytes()).hexdigest(),
                  replacement_decoder=digest("JournalStore"))]
 
 
 class IndependentReader(demo.Observed):
-    """Inspect the actual SQLite files without calling supplier decoding code.
-
-    The existing monitor separately records the adapter's view. A mismatch invalidates
-    the signed observer row binding even when a supplier consistently reports its own view.
-    """
+    """Decode SQLite independently of the adapter view bound into the observer proof."""
     _ticks = count(1)
 
     def attestation(self):
@@ -57,45 +51,39 @@ class IndependentReader(demo.Observed):
 
     def measured_read(self):
         uri = self.adapter.path.resolve().as_uri() + "?mode=ro"
-        try:
-            with closing(sqlite3.connect(uri, uri=True)) as db:
-                db.execute("BEGIN")
-                token, = db.execute("SELECT token FROM observation WHERE id=1").fetchone()
-                if type(self.adapter) is demo.Store:
-                    (row,) = db.execute("SELECT image FROM ledger").fetchall()
-                    return token, json.loads(row[0])
-                if type(self.adapter) is demo.SQLStore:
-                    db.row_factory = sqlite3.Row
-                    (row,) = db.execute("SELECT * FROM amounts").fetchall()
-                    return token, dict(row)
-                if type(self.adapter) is columns.ColumnStore:
-                    db.row_factory = sqlite3.Row
-                    (row,) = db.execute("SELECT * FROM ledger").fetchall()
-                    snapshot = dict(row)
-                    if snapshot.pop("id") != 1:
-                        raise ValueError("Unexpected ledger identity")
-                    return token, snapshot
-                if type(self.adapter) is journal.JournalStore:
-                    events = db.execute(
-                        "SELECT seq,kind,event FROM journal WHERE seq >= "
-                        "(SELECT max(seq) FROM journal WHERE kind='open') ORDER BY seq"
-                    ).fetchall()
-                    sequence, _, opening = events[0]
-                    image = json.loads(opening)["set"]
-                    for pos, kind, raw in events[1:]:
-                        if pos != sequence + 1 or kind not in ("online", "dispute", "sweep"):
-                            raise ValueError("Journal gap")
-                        sequence = pos
-                        event = json.loads(raw)
-                        if set(event) != {"set", "add"} or event["set"].keys() & event["add"].keys():
-                            raise ValueError("Invalid event")
-                        image = {**image, **event["set"]}
-                        for k, amount in event["add"].items():
-                            image[k] += amount
-                    return token, image
-                raise ValueError("Unsupported synthetic reader")
-        except sqlite3.Error as exc:
-            raise OSError("Readback failed") from exc
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            db.execute("BEGIN")
+            token, = db.execute("SELECT token FROM observation WHERE id=1").fetchone()
+            if type(self.adapter) is demo.Store:
+                (row,) = db.execute("SELECT image FROM ledger").fetchall()
+                return token, json.loads(row[0])
+            if type(self.adapter) in (demo.SQLStore, columns.ColumnStore):
+                db.row_factory = sqlite3.Row
+                sql = "SELECT * FROM amounts" if type(self.adapter) is demo.SQLStore else "SELECT * FROM ledger"
+                (row,) = db.execute(sql).fetchall()
+                snapshot = dict(row)
+                if type(self.adapter) is columns.ColumnStore and snapshot.pop("id") != 1:
+                    raise ValueError("Unexpected ledger identity")
+                return token, snapshot
+            if type(self.adapter) is journal.JournalStore:
+                events = db.execute(
+                    "SELECT seq,kind,event FROM journal WHERE seq >= "
+                    "(SELECT max(seq) FROM journal WHERE kind='open') ORDER BY seq"
+                ).fetchall()
+                sequence, _, opening = events[0]
+                image = json.loads(opening)["set"]
+                for pos, kind, raw in events[1:]:
+                    if pos != sequence + 1 or kind not in ("online", "dispute", "sweep"):
+                        raise ValueError("Journal gap")
+                    sequence = pos
+                    event = json.loads(raw)
+                    if set(event) != {"set", "add"} or event["set"].keys() & event["add"].keys():
+                        raise ValueError("Invalid event")
+                    image = {**image, **event["set"]}
+                    for k, amount in event["add"].items():
+                        image[k] += amount
+                return token, image
+            raise ValueError("Unsupported synthetic reader")
 
 
 class Scenarios(unittest.TestCase):
@@ -171,9 +159,10 @@ class Matrix(unittest.TestCase):
     def capture(cls, change=None, *, profile=None, reference=None):
         profile = cls.profile if profile is None else profile
         reference = cls.reference if reference is None else reference
+        folder = Path(mkdtemp(dir=cls.folder))
         def hosts(b, i):
-            left = demo.Store(cls.folder / f"old-{b}-{i}", COMMON["source"])
-            file = cls.folder / f"new-{b}-{i}"
+            left = demo.Store(folder / f"old-{b}-{i}", COMMON["source"])
+            file = folder / f"new-{b}-{i}"
             artifact = profile["builders"][b]["candidate"]
             if b == 0:
                 right = demo.SQLStore(file, artifact)
@@ -216,8 +205,9 @@ class Matrix(unittest.TestCase):
         third = dict(candidate=sha256(Path(columns.__file__).read_bytes()).hexdigest(),
                      replacement_decoder=digest("ColumnStore"))
         profile = freeze(COMMON, [*BUILDERS, third], SEED)
+        folder = Path(mkdtemp(dir=self.folder))
         def host(i):
-            return IndependentReader(demo.Store(self.folder / f"trio-{i}", COMMON["source"]), self.observer)
+            return IndependentReader(demo.Store(folder / f"trio-{i}", COMMON["source"]), self.observer)
         original = observe_reference(profile, digest(profile), host, self.trust[1])
         reference = dict(reference=original, reference_pin=digest(original))
         data, ledger = self.capture(profile=profile, reference=reference)
@@ -279,7 +269,11 @@ class Matrix(unittest.TestCase):
         data[0][5]["record"]["legacy"][0]["state"]["paid"] += 1
         data[1][7]["receipt"]["verdict"] = "divergent"
         pins = deepcopy(self.inventory)
-        pins["receipts"][0][1] = None
+        for receipt, partial in ((1, None), (None, "0"*64), ("0"*64, "host-mismatch"), ("0"*64, [])):
+            pins["receipts"][0][1], pins["partials"][0][1] = receipt, partial
+            with self.assertRaises(ValueError):
+                self.examine(data, pins)
+        pins["receipts"][0][1] = pins["partials"][0][1] = None
         a, b = self.examine(data, pins)["builders"]
         self.assertEqual(["missing-receipt-pin"], a["cases"][1]["gaps"])
         for cell in (a["cases"][5], b["cases"][3], b["cases"][7]):
@@ -323,13 +317,14 @@ class Matrix(unittest.TestCase):
 
     def test_distinct_runs_and_comparable_baselines(self):
         def change(b, i, left, right):
-            if i == 8 and b == 0:
+            if i in (8, 14) and b == 0:
                 right.adapter.fault = "writer"
-                attest = right.attestation
+                host = right if i == 8 else left
+                attest = host.attestation
                 def swapped_roles():
-                    right.events[-1].update(writer="other", reader="tx")
+                    host.events[-1].update(writer="other", reader="tx")
                     return attest()
-                right.attestation = swapped_roles
+                host.attestation = swapped_roles
             if i == 4:
                 restore = right.restore
                 def repeat(image):
@@ -342,6 +337,7 @@ class Matrix(unittest.TestCase):
         for item in (a, b):
             self.assertEqual("indeterminate", item["verdict"])
             self.assertIn("reused-run", item["cases"][4]["gaps"])
+        self.assertIn("fee-boundary-unobserved", a["cases"][0]["gaps"])
         self.assertIn("legacy-disagreement", b["cases"][9]["gaps"])
         self.assertIn("unverified-evidence", a["cases"][8]["gaps"])
         self.assertEqual("divergent", a["cases"][8]["receipt_verdict"])
@@ -351,7 +347,7 @@ class Matrix(unittest.TestCase):
     def test_incomplete_pairs_cannot_hide_reuse_or_differences(self):
         def change(b, i, left, right):
             if i == 7:
-                left.adapter.path = self.folder / "shared-old"
+                left.adapter.path = left.adapter.path.with_name("shared-old")
                 if b:
                     right.adapter.execute = unittest.mock.Mock(side_effect=OSError)
             if i == 1:
@@ -363,6 +359,10 @@ class Matrix(unittest.TestCase):
             if b:
                 return
             if i == 2:
+                right.adapter.fault = "duplicate"
+                execute = right.adapter.execute
+                right.adapter.execute = lambda cmd: dict(execute(cmd), reply=None)
+            if i == 6:
                 right.adapter.fault = "writer"
                 right.attestation = lambda: {}
             if i == 3:
@@ -385,8 +385,10 @@ class Matrix(unittest.TestCase):
         self.assertTrue({"commit", "state.balance"} <= {d["field"] for d in cut["unverified_differences"]})
         self.assertIn("rollback-changed-state", cells[1]["gaps"])
         self.assertIn("state.balance", {d["field"] for d in cells[1]["unverified_differences"]})
-        self.assertEqual(0, cells[2]["checked_steps"])
-        self.assertEqual("reply.writer", cells[2]["unverified_differences"][0]["field"])
+        self.assertEqual((2, 0, []), tuple(cells[2][k] for k in ("diagnostic_steps", "checked_steps", "differences")))
+        self.assertIn(("retry", "state.balance"), {(d["phase"], d["field"]) for d in cells[2]["unverified_differences"]})
+        self.assertEqual(0, cells[6]["checked_steps"])
+        self.assertEqual("reply.writer", cells[6]["unverified_differences"][0]["field"])
         self.assertEqual(("equivalent", "indeterminate"), (cells[3]["receipt_verdict"], cells[3]["verdict"]))
         self.assertEqual("reply.writer", cells[3]["reference_differences"][0]["field"])
         self.assertTrue(a["observed_differences"])
@@ -418,12 +420,15 @@ class Matrix(unittest.TestCase):
                     token, image = read()
                     return ("stale" if right.events else token), image
                 right.measured_read = cached
+            if b and i == 16:
+                reply = dict(status="ok", writer="none", sent=0, fee=0)
+                left.adapter.execute = lambda cmd: dict(ack=True, commit=True, reply=reply)
             if i == 2:
                 left.adapter.fault = "duplicate"
         a, b = self.examine(*self.capture(change))["builders"]
-        self.assertEqual(["incomplete-observation"], a["cases"][3]["gaps"])
-        self.assertEqual(["incomplete-observation"], a["cases"][5]["gaps"])
-        self.assertEqual(["incomplete-observation"], b["cases"][8]["gaps"])
+        for item, index in ((a, 3), (a, 5), (b, 8)):
+            self.assertEqual(["incomplete-observation"], item["cases"][index]["gaps"])
+        self.assertIn("unexercised-write", b["cases"][16]["gaps"])
         for item in (a, b):
             self.assertEqual(["legacy-disagreement", "unconfirmed-recovery"], item["cases"][2]["gaps"])
             self.assertEqual("divergent", item["cases"][2]["receipt_verdict"])
@@ -450,7 +455,7 @@ class Matrix(unittest.TestCase):
 
         def change(b, i, left, right):
             if i in (6, 7, 8):
-                right.adapter.path = self.folder / f"reused-{i}"
+                right.adapter.path = right.adapter.path.with_name(f"reused-{i}")
                 if b and i != 6:
                     attest = right.attestation
                     def inconsistent():
@@ -493,8 +498,7 @@ class Matrix(unittest.TestCase):
                                    *args], capture_output=True, timeout=45)
         work = self.folder
         for name, value in (("contract", self.profile), ("inventory", self.inventory),
-                            ("reference", self.reference["reference"]),
-                            ("evidence", self.evidence),
+                            ("reference", self.reference["reference"]), ("evidence", self.evidence),
                             ("seed", dict(common=COMMON, builders=BUILDERS, seed=SEED))):
             (work / name).write_bytes(canonical(value))
         (work / "public").write_bytes(self.trust[0])
@@ -507,20 +511,28 @@ class Matrix(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn(b"Replacement 2", result.stdout)
         self.assertNotIn(b"private-id", result.stdout)
-        cell = self.evidence[0][0]["record"]
-        public = deepcopy({key: cell[key] for key in ("plan", "legacy", "replacement")})
-        public["replacement"][-1]["reply"]["fee"] += 1
-        (work / "preview").write_bytes(canonical(public))
-        different = invoke("preview", work / "preview")
-        self.assertEqual(1, different.returncode, different.stderr)
-        self.assertEqual("divergent", json.loads(different.stdout)["verdict"])
-        self.assertNotIn(b"private-id", different.stdout)
-        del public["replacement"][-1]["reply"]["fee"]
-        (work / "preview").write_bytes(canonical(public))
-        missing = invoke("preview", work / "preview")
-        self.assertEqual(2, missing.returncode, missing.stderr)
-        self.assertEqual("indeterminate", json.loads(missing.stdout)["verdict"])
         (work / "inventory").write_bytes(b'{"a":"private-id","a":1}')
         denied = invoke("audit", *paths, digest(self.profile), self.reference["reference_pin"], digest(self.inventory))
         self.assertEqual((2, b""), (denied.returncode, denied.stdout))
         self.assertNotIn(b"private-id", denied.stderr)
+        def change(b, i, left, right):
+            if not b and not i:
+                right.adapter.fault = "writer"
+        evidence, pins = self.capture(change)
+        (work / "inventory").write_bytes(canonical(pins))
+        cell = self.evidence[0][0]["record"]
+        public = deepcopy({key: cell[key] for key in ("plan", "legacy", "replacement")})
+        public["replacement"][-1]["reply"]["fee"] += 1
+        for code, verdict in ((1, "divergent"), (2, "indeterminate")):
+            if code == 2:
+                evidence[0][1] = None
+                del public["replacement"][-1]["reply"]["fee"]
+            (work / "preview").write_bytes(canonical(public))
+            result = invoke("preview", work / "preview")
+            self.assertEqual(code, result.returncode, result.stderr)
+            self.assertEqual(verdict, json.loads(result.stdout)["verdict"])
+            self.assertNotIn(b"private-id", result.stdout)
+            (work / "evidence").write_bytes(canonical(evidence))
+            result = invoke("audit", *paths, digest(self.profile), self.reference["reference_pin"], digest(pins))
+            self.assertEqual(code, result.returncode, result.stderr)
+            self.assertEqual(verdict, json.loads(result.stdout)["builders"][0]["verdict"])

@@ -115,11 +115,11 @@ def _scalar_limits(value):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="mode", required=True)
-    prepare = commands.add_parser("freeze", help="Expand seed into a fixed schedule")
+    prepare = commands.add_parser("freeze", allow_abbrev=False, help="Expand seed into a fixed schedule")
     prepare.add_argument("seed", type=Path)
-    develop = commands.add_parser("preview", help="Unsigned, one-case development comparison")
+    develop = commands.add_parser("preview", allow_abbrev=False, help="Unsigned, one-case development comparison")
     develop.add_argument("records", type=Path)
-    review = commands.add_parser("audit", help="Reproduce individually signed receipts")
+    review = commands.add_parser("audit", allow_abbrev=False, help="Reproduce individually signed receipts")
     for arg in ("contract", "reference", "inventory", "evidence", "judge_public", "observer_public"):
         review.add_argument(arg, type=Path)
     review.add_argument("contract_sha256", help="Independent pre-capture contract digest")

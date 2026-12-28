@@ -8,7 +8,7 @@ from uuid import uuid4
 from lightyear_common.settlement import capture, check, digest, label, state, validate
 from lightyear_common.settlement_proof import separate, signed, witness
 from .settlement import compare, replay, verify
-from .settlement_scenarios import ERRORS, bindings, calibrate, checked
+from .settlement_scenarios import ERRORS, _hex, bindings, calibrate, checked
 
 
 def _shape(matrix, contract):
@@ -55,13 +55,9 @@ class _StableStore:
         if self._pending is not None:
             row = dict(self._pending, state=deepcopy(value))
             short = dict(self._plan, steps=self._plan["steps"][:len(self.prefix) + 1])
-            try:
-                validate(short, [*self.prefix, row])
-            except ValueError:
-                _tail(row, short["steps"][-1], self._before)
-                self.prefix.append(row)
-                raise
-            self.prefix.append(row)
+            _tail(row, short["steps"][-1], self._before)
+            self.prefix.append(row)  # Keep the observation even if the transition fails.
+            validate(short, self.prefix)
             self._pending = None
         self._before = deepcopy(value)
         self._last = digest(value)
@@ -194,7 +190,8 @@ def _locations(plan, result):
     for step, section, *names in result["differences"]:
         command = plan["steps"][step]
         phase = command["cut"]
-        if step and plan["steps"][step - 1]["cut"] != "none":
+        previous = plan["steps"][step-1] if step else None
+        if previous and previous["cut"] != "none" and dict(previous, cut="none") == command:
             phase = "retry"
         yield dict(step=step + 1, entry=command["entry"], phase=phase,
                    field=".".join([section, *names]))
@@ -209,7 +206,7 @@ def preview(plan, legacy, replacement):
 
 
 def _tail(row, command, before):
-    """Validate shape and continuity only. Never admit this row for signed credit."""
+    """Check shape and continuity. Only full transition validation can earn credit."""
     check(set(row) == {"input", "before", "state", "commit", "ack", "reply"}
           and digest(row["input"]) == digest(command) and digest(row["before"]) == digest(before)
           and type(row["commit"]) is type(row["ack"]) is bool)
@@ -337,16 +334,17 @@ def _context_checks(results, records, reference, reserved, completed, profile, w
                 cell["gaps"].append("before-reference")
             try:
                 validate(plan, record[side])
-                if side == "legacy":
-                    legacy[b, i] = record[side]
                 _independent_reads(proof)
                 check(proof["decoder"] == bound[side + "_decoder"])
+                if side == "legacy" and proof["started"] > completed:
+                    legacy[b, i] = record[side]
             except ERRORS:
                 cell["gaps"].append("unverified-evidence")
-        rows = legacy.get((b, i))
+        rows = record["legacy"] if cell["checked_steps"] else legacy.get((b, i))
         if rows is None:
             continue
         if digest(rows) != digest(samples[i]["rows"]):
+            legacy.pop((b, i), None)
             cell["gaps"].append("legacy-disagreement")
             if cell["checked_steps"]:
                 fixed = compare(plan, samples[i]["rows"], record["replacement"])
@@ -365,7 +363,8 @@ def _context_checks(results, records, reference, reserved, completed, profile, w
     for b, row in enumerate(results):
         indices = [i for i, c in enumerate(row) if c["case"] in
                    ("payment-first", "minus-cent", "plus-cent")]
-        fees = {legacy[b, i][-1]["state"]["fee"] for i in indices if (b, i) in legacy}
+        fees = {legacy[b, i][-1]["state"]["fee"] for i in indices if (b, i) in legacy
+                and not {"reused-run", "reused-store"}.intersection(row[i]["gaps"])}
         if len(fees) < 2:
             for i in indices:
                 row[i]["gaps"].append("fee-boundary-unobserved")
@@ -406,6 +405,10 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
     profile = checked(contract, contract_pin)
     for grid in (inventory["receipts"], inventory["partials"], evidence):
         _shape(grid, profile)
+    for pins, extras in zip(inventory["receipts"], inventory["partials"]):
+        for pin, extra in zip(pins, extras):
+            check((pin is None and extra in (None, "host-mismatch"))
+                  or (_hex(pin) and (extra is None or _hex(extra))))
     separate(judge_key, witness_key)
     controls = calibrate()
     reserved, completed = _reference(profile, reference, reference_pin, witness_key)
@@ -419,8 +422,7 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
             row.append(cell)
             if record is not None:
                 records[b, i] = record
-            elif (bundle is not None or inventory["receipts"][b][i] is not None
-                  or inventory["partials"][b][i] not in (None, "host-mismatch")):
+            elif bundle is not None or inventory["receipts"][b][i] is not None:
                 lost = True
         results.append(row)
     _context_checks(results, records, reference, reserved, completed, profile, witness_key)

@@ -1,4 +1,5 @@
 """Independent SQLite synthetic settlement adapter for hosted simulation only."""
+from contextlib import closing, contextmanager
 from pathlib import Path
 import sqlite3
 
@@ -17,47 +18,34 @@ class ColumnStore:
     def __init__(self, path, revision, configuration):
         self.path, self.revision, self.configuration = Path(path), revision, configuration
 
+    @contextmanager
     def _connect(self, *, readonly=False):
         uri = self.path.resolve().as_uri() + ("?mode=ro" if readonly else "?mode=rw")
-        conn = sqlite3.connect(uri, uri=True, isolation_level=None)
-        try:
+        # A failed operation closes without committing its open transaction.
+        with closing(sqlite3.connect(uri, uri=True, isolation_level=None)) as conn:
             conn.execute("PRAGMA query_only = ON" if readonly else "PRAGMA synchronous = FULL")
-            return conn
-        except BaseException:
-            conn.close()
-            raise
+            if not readonly:
+                conn.execute("BEGIN IMMEDIATE")
+            yield conn
 
     def restore(self, image):
         # Caller provisions a private test directory. Never remove a previous store.
         self.path.touch(exist_ok=False)
-        conn = self._connect()
-        try:
-            conn.execute("BEGIN IMMEDIATE")
+        with self._connect() as conn:
             conn.execute(_DDL)
             conn.execute(_INSERT, tuple(image[k] for k in _COLS))
             conn.execute("COMMIT")
-        except BaseException:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
-        finally:
-            conn.close()
 
     def readback(self):
-        reader = self._connect(readonly=True)
-        try:
+        with self._connect(readonly=True) as reader:
             return dict(zip(_COLS, reader.execute(_SELECT).fetchone()))
-        finally:
-            reader.close()
 
     def restart(self):
         # No mutable in-memory state; every step and readback uses a fresh durable SQLite connection.
         return None
 
     def execute(self, cmd):
-        conn = self._connect()
-        try:
-            conn.execute("BEGIN IMMEDIATE")
+        with self._connect() as conn:
             _, bal, frz, paid, fee, rev, ckpt, rcpt = conn.execute(_SELECT).fetchone()
             if cmd["id"] == rcpt:
                 reply = {"status": "replay", "writer": "none", "fee": 0, "sent": 0}
@@ -80,9 +68,3 @@ class ColumnStore:
                 raise ValueError(cut)
             conn.execute("ROLLBACK" if cut == "before" else "COMMIT")
             return {"commit": cut != "before", "ack": cut == "none", "reply": reply if cut == "none" else None}
-        except BaseException:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
-        finally:
-            conn.close()

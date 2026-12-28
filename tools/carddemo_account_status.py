@@ -35,6 +35,7 @@ def _record(proof):
 
 
 def paragraph(record):
+    """Summarise the account proof in one paragraph, including what remains open."""
     if record is None: return 'Account group proof has not been published.'
     score = record['mutation']
     return (f"COACTUPC: {record['validation_paragraph_count']} validation paragraphs in {len(record['groups'])} groups; "
@@ -62,6 +63,7 @@ def outputs(record):
 
 
 def load(root=ROOT):
+    """Return the published record, or None. Refuses if a published file has changed."""
     proof = _proof(root)
     if proof is None: return None
     record = _record(proof)
@@ -72,6 +74,7 @@ def load(root=ROOT):
 
 
 def inputs(root=ROOT):
+    """List the files the account status depends on."""
     proof = _proof(root)
     if proof is None: return []
     record = _record(proof)

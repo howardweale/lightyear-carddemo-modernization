@@ -7,12 +7,14 @@ from tools import carddemo_web_gaps
 
 
 def latest(root, schema="carddemo-slice-evidence/2"):
+    """Return the newest dated receipt with this schema, or None."""
     paths=sorted(p for p in (Path(root)/'docs/modernization').glob('carddemo-slice-1-*.json')
                  if re.fullmatch(r'carddemo-slice-1-\d{4}-\d{2}-\d{2}\.json',p.name))
     return next((p for p in reversed(paths) if json.loads(p.read_bytes()).get("schema")==schema), None)
 
 
 def load(root):
+    """Return the newest data receipt after checking its hash and totals, or None."""
     path=latest(root)
     if path is None:return None
     value=json.loads(path.read_bytes())
@@ -33,6 +35,7 @@ def load(root):
 
 
 def paragraph(value):
+    """Summarise the data receipt in one paragraph, including what remains unproved."""
     if value is None:return 'Current dated CardDemo data evidence is unavailable; screen and native IMS acceptance remain unproved.'
     v=value['volume'];i=value['migrated_ims'];s=value['screens']
     return (f"{v['records']:,} generated records; {v['browse_matched']}/{v['browse_compared']} volume browse comparisons; "
@@ -44,11 +47,13 @@ def paragraph(value):
 
 
 def web_packet_path(path):
+    """Return the review packet path for a dated screen receipt."""
     date=Path(path).stem.removeprefix('carddemo-slice-1-')
     return 'docs/factory/carddemo-web-review-evidence-'+date+'.json'
 
 
 def load_web(root):
+    """Return a short form of the newest screen receipt after checking its hash and gates."""
     root=Path(root);path=latest(root,'carddemo-slice-receipt/1')
     if path is None:return None
     raw=path.read_bytes();value=json.loads(raw)
@@ -82,6 +87,7 @@ def load_web(root):
 
 
 def web_paragraph(value):
+    """Summarise the screen receipt in one paragraph, including what remains unproved."""
     if value is None:return 'Six-screen proof receipt is not available; no measured acceptance is inferred.'
     c=value['status_counts']
     return (f"CI run {value['run_id']}: {value['cases']}/{value['cases']} cases and "

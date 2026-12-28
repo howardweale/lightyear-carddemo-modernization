@@ -188,6 +188,7 @@ def added_lines(patch):
 
 
 def check(root, base):
+    """Check that changed claims, and claims whose receipt changed, have valid evidence."""
     changed_names = set(git(root, "diff", "--no-renames", "--name-only", "-z", base, "HEAD").decode("utf-8").split("\0")) - {""}
     present = set(git(root, "ls-tree", "-rz", "--name-only", "HEAD").decode("utf-8").split("\0")) - {""}
     linked = subprocess.run(["git", "grep", "-l", "-z", "-F", "#sha256=", "HEAD", "--", "docs", "index.html"],

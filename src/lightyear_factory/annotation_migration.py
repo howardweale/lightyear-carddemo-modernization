@@ -4,6 +4,10 @@ from lightyear_control_tower.decisions import verify_envelope, ZERO, digest
 from .annotations import annotation
 
 def propose(raw, public_key):
+    """Turn annotations from a signed legacy ledger into unapproved proposals.
+
+    Checks every signature and the hash chain first. Approvals and outcomes are not carried over.
+    """
     if raw and not raw.endswith(b'\n'):raise ValueError('legacy-ledger-incomplete')
     previous=ZERO;proposals=[];seen=set()
     for sequence,line in enumerate(raw.splitlines(),1):

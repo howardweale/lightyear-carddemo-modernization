@@ -24,6 +24,10 @@ def paired_interval(left, right):
 
 
 def compile_policy(matrix,*,margin,minimum_wilson_lower=.8):
+    """Propose the cheapest model per task that meets the quality rules on every workload.
+
+    The result still needs approval. A task without an eligible model gets no route.
+    """
     if not math.isfinite(margin) or not 0<=margin<=.2:raise ValueError('routing margin')
     if not math.isfinite(minimum_wilson_lower) or not 0<minimum_wilson_lower<=1:raise ValueError('absolute quality floor')
     if matrix['content_sha256']!=digest({k:v for k,v in matrix.items() if k!='content_sha256'}):

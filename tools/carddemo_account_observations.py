@@ -45,6 +45,7 @@ def _screen(actual, expected):
 
 
 def verify_observations(archives, scopes, source):
+    """Check that saved screens, database states and traces agree with the expected results."""
     counts = {}; traces = {}
     for mode in ('api', 'browser', 'mutation'):
         files = archives['carddemo-proof-' + mode]; rows = json_rows(files['reference/cases.json'])

@@ -13,6 +13,7 @@ SHA = re.compile(r"[a-f0-9]{64}")
 
 
 def sha(raw):
+    """Return the SHA-256 of bytes as hex."""
     return hashlib.sha256(raw).hexdigest()
 
 

@@ -5,6 +5,7 @@ import subprocess
 
 
 def check_paths(root, names):
+    """Refuse Windows line endings in source files and damaged text in Markdown."""
     bad = []
     for name in names:
         path = Path(name)

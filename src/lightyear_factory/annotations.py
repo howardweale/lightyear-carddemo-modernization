@@ -23,6 +23,7 @@ PROVENANCE = {"observed", "asserted", "inferred", "verified"}
 
 
 def annotation(body):
+    """Validate an annotation body and return it with an ID made from its content."""
     body = json.loads(canonical(body))
     body.pop("id", None)
     required = {
@@ -105,6 +106,7 @@ def leak_certificate(
 
 
 def outcome_summary(state):
+    """Count the runs that used an annotation, and say if it can be verified or is flagged."""
     runs = list(state["outcomes"].values())
     passes = sum(r["status"] == "passed" for r in runs)
     failures = sum(r["status"] == "failed" for r in runs)
@@ -345,6 +347,7 @@ def descendants(roots, edges):
 def retrieve(
     states, roots, edges, customer_id, *, now=None, include_inferred=False, cap=4096
 ):
+    """Select usable annotations for ``roots``, closest first, within ``cap`` bytes of JSON."""
     today = (now or datetime.now(timezone.utc)).date()
     roots = set(roots)
     parents = ancestors(roots, edges)
@@ -399,6 +402,7 @@ def retrieve(
 
 
 def health(states, *, now=None):
+    """Report status, evidence, outcomes and days to expiry for every annotation."""
     today = (now or datetime.now(timezone.utc)).date()
     rows = []
     for s in states.values():

@@ -14,6 +14,7 @@ WORKLOADS = {"INTCALC", "POSTTRAN", "CREASTMT", "ACCTPL1"}
 
 
 def wilson(successes, count):
+    """Return the 95% Wilson interval for a success rate, or None without runs."""
     if not count:return None
     z=1.959963984540054;p=successes/count;d=1+z*z/count
     center=(p+z*z/(2*count))/d

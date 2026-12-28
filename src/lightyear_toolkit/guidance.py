@@ -5,6 +5,10 @@ from lightyear_control_tower.decisions import canonical
 
 
 def guidance(projection, roots, *, now=None, cap=4096, include_inferred=False, revocations=None):
+    """Select approved annotations for ``roots``, closest first, within ``cap`` bytes of JSON.
+
+    Refuses if the projection has annotations but no live revocation list is given.
+    """
     roots = set(roots)
     ids = {n["id"] for n in projection["nodes"]}
     if not roots <= ids:

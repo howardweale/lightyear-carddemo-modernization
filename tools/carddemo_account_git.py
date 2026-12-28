@@ -5,6 +5,10 @@ from tools.carddemo_account_evidence import canonical_path
 
 
 def verify_git_sources(objects, evidence, source, tested, base, bindings):
+    """Prove from saved Git objects that each source file belongs to the tested commit.
+
+    Refuses if any saved object is missing, altered or unused.
+    """
     if not isinstance(objects, dict) or not isinstance(bindings, dict):
         raise ValueError('account-git-inputs')
     if any(not isinstance(oid, str) or not re.fullmatch('[0-9a-f]{40}', oid)

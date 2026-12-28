@@ -34,6 +34,7 @@ class LocalEmbedding:
 
 
 def indexable(node):
+    """Return False for literals, header paragraphs and names without letters."""
     header=node['name'].upper().rstrip('.')
     invalid='paragraph' in node['kind'].lower() and (header in {'PROGRAM-ID','AUTHOR','INSTALLATION','DATE-WRITTEN','DATE-COMPILED','SECURITY','REMARKS'} or header.startswith('DATE-'))
     return not invalid and 'literal' not in node['kind'].lower() and not re.fullmatch(r'[\W\d_]+',node['name'])
@@ -71,6 +72,10 @@ def abbreviations(nodes):
 
 
 def build_index(projection, provider=None, *, approval=None, trust=None, now=None):
+    """Build the search index for a projection.
+
+    An external embedding provider needs an approval, and confidential projections refuse one.
+    """
     provider = provider or LocalEmbedding()
     authorization = None
     if not provider.local:
@@ -130,6 +135,7 @@ def build_index(projection, provider=None, *, approval=None, trust=None, now=Non
 
 
 def search(projection, query, anchor=None, provider=None, *, top_k=100, kind=''):
+    """Rank nodes by combined word and vector match, favouring those near ``anchor``."""
     if type(top_k) is not int or not 1<=top_k<=1000:raise ValueError('search top_k')
     index = projection["search_index"]
     if (

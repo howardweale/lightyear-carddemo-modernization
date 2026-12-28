@@ -8,11 +8,13 @@ from .annotations import outcome_summary
 
 
 def binding(ledger):
+    """Return the ledger's public key and the channel ID that ties revocations to it."""
     return dict(public_key_pem=ledger.ledger_key.decode(),channel=digest(dict(
         key=ledger.ledger_key.decode(),scope=ledger.scope,inventory=ledger.inventory_sha256)))
 
 
 def replace(path,value):
+    """Write canonical JSON to ``path`` atomically."""
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     temporary=path.with_name(path.name+'.tmp-'+os.urandom(8).hex())
     with temporary.open('xb') as f:
@@ -26,6 +28,7 @@ def validity(now=None):
 
 
 def subscriptions_for(ledger,events=None):
+    """Return the ledger's subscriptions, refusing if the saved registry differs."""
     events=ledger.events() if events is None else events
     expected=[]
     for event in events:
@@ -38,6 +41,7 @@ def subscriptions_for(ledger,events=None):
 
 
 def publish(ledger,signer,subscriptions,*,now=None):
+    """Sign and write the current head and revocation list to every subscribed directory."""
     events=ledger.events();states=ledger.replay(events);today=(now or datetime.now(timezone.utc)).date()
     if subscriptions!=subscriptions_for(ledger,events):raise ValueError('subscription binding')
     common=dict(**validity(now),channel=binding(ledger)['channel'],sequence=len(events)*10000000+today.toordinal(),ledger_sequence=len(events),

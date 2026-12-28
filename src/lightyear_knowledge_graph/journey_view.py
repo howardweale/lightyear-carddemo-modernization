@@ -108,6 +108,7 @@ def pending(root, run_id=None):
 
 
 def read_runs(root):
+    """List up to 100 valid journey runs, newest first."""
     rows = []
     for run in safe(root, RUNS).glob("journey-*"):
         if not (run / "journal/events.sqlite3").exists(): continue
@@ -120,6 +121,7 @@ def read_runs(root):
 
 
 def selected(root, run_id=None):
+    """Return one run, or the newest when ``run_id`` is empty or ``current``."""
     if not run_id or run_id == "current":
         runs = read_runs(root)["runs"]
         if not runs: return {"status": "unavailable", "reason": "No native journeys recorded for iDempiere."}

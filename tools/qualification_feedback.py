@@ -9,6 +9,7 @@ VERSION='qualified-structural-feedback-v3-development'
 
 
 def export(run, declaration, *, root, api):
+    """Collect distinct structural problems from a run, without business values."""
     run=Path(run);root=Path(root);out=[]
     for lane in ('oracle','postgresql'):
         where=run/'cases/operations/1/execution'/lane

@@ -6,12 +6,17 @@ import re
 
 
 def latest(root):
+    """Return the newest dated gap record, or None."""
     paths=sorted(p for p in (Path(root)/'docs/modernization').glob('carddemo-slice-gaps-*.json')
                  if re.fullmatch(r'carddemo-slice-gaps-\d{4}-\d{2}-\d{2}\.json',p.name))
     return paths[-1] if paths else None
 
 
 def project(root, receipt_path, receipt):
+    """Return the open evidence gaps recorded for a receipt.
+
+    Without a gap record it says so, and makes no completeness claim.
+    """
     root=Path(root);path=latest(root)
     if path is None:
         return dict(acceptance_scope='historical work-order proof only; gap addendum unavailable',
@@ -39,6 +44,7 @@ def project(root, receipt_path, receipt):
 
 
 def paragraph(value):
+    """Summarise the acceptance scope and open gaps in one paragraph."""
     gaps=value['remaining_evidence_gaps']
     return ('Acceptance scope: '+value['acceptance_scope']+' Open evidence gaps: '
             +(' '.join(gaps) if gaps else 'None listed in the addendum; this does not expand claim scope.')

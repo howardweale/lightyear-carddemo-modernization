@@ -1,8 +1,10 @@
 """Synthetic hosted matrix tests. No real credentials, processes or customer systems."""
+from contextlib import closing
 from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -29,6 +31,47 @@ COMMON = {k: v for k, v in demo.BIND.items() if k not in ("candidate", "challeng
 BUILDERS = [dict(candidate=demo.BIND["candidate"], replacement_decoder=digest("SQLStore")),
             dict(candidate=sha256(Path(journal.__file__).read_bytes()).hexdigest(),
                  replacement_decoder=digest("JournalStore"))]
+
+
+class IndependentReader(demo.Observed):
+    """Inspect the actual SQLite files without calling supplier decoding code.
+
+    The existing monitor separately records the adapter's view. A mismatch invalidates
+    the signed observer row binding even when a supplier consistently reports its own view.
+    """
+    def readback(self):
+        uri = self.adapter.path.resolve().as_uri() + "?mode=ro"
+        try:
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                db.execute("BEGIN")
+                if type(self.adapter) is demo.Store:
+                    (row,) = db.execute("SELECT image FROM ledger").fetchall()
+                    return json.loads(row[0])
+                if type(self.adapter) is demo.SQLStore:
+                    db.row_factory = sqlite3.Row
+                    (row,) = db.execute("SELECT * FROM amounts").fetchall()
+                    return dict(row)
+                if type(self.adapter) is journal.JournalStore:
+                    events = db.execute(
+                        "SELECT seq,kind,event FROM journal WHERE seq >= "
+                        "(SELECT max(seq) FROM journal WHERE kind='open') ORDER BY seq"
+                    ).fetchall()
+                    sequence, _, opening = events[0]
+                    image = json.loads(opening)["set"]
+                    for pos, kind, raw in events[1:]:
+                        if pos != sequence + 1 or kind not in ("online", "dispute", "sweep"):
+                            raise ValueError("Journal gap")
+                        sequence = pos
+                        event = json.loads(raw)
+                        if set(event) != {"set", "add"} or event["set"].keys() & event["add"].keys():
+                            raise ValueError("Invalid event")
+                        image = {**image, **event["set"]}
+                        for k, amount in event["add"].items():
+                            image[k] += amount
+                    return image
+                raise ValueError("Unsupported synthetic reader")
+        except sqlite3.Error as exc:
+            raise OSError("Readback failed") from exc
 
 
 class Scenarios(unittest.TestCase):
@@ -59,10 +102,14 @@ class Scenarios(unittest.TestCase):
                    return_value=dict(verdict="equivalent", differences=[], steps=1)):
             with self.assertRaises(ValueError):
                 calibrate()
-        self.assertEqual(64, len(calibrate()))
+        self.assertEqual(profile["controls"], calibrate())
+        with patch("lightyear_judge.settlement_scenarios.qualify", return_value="0" * 64):
+            with self.assertRaises(ValueError):
+                calibrate()
 
     def test_schedule_drift_fails_before_adapter(self):
         for mutate in (lambda p: p["cases"].pop(), lambda p: p["cases"].reverse(),
+                       lambda p: p.update(controls="1" * 64),
                        lambda p: p["cases"][1]["plan"]["steps"][1].update(id="different"),
                        lambda p: p["builders"][1].update(p["builders"][0]),
                        lambda p: p["builders"][1].update(replacement_decoder=COMMON["legacy_decoder"]),
@@ -90,7 +137,7 @@ class Matrix(unittest.TestCase):
             setattr(cls, role, service)
         cls.profile = freeze(COMMON, BUILDERS, SEED)
         def host(i):
-            return demo.Observed(demo.Store(cls.folder / f"baseline-{i}", COMMON["source"]), cls.observer)
+            return IndependentReader(demo.Store(cls.folder / f"baseline-{i}", COMMON["source"]), cls.observer)
         original = observe_reference(cls.profile, digest(cls.profile), host, cls.observer.public_key)
         cls.reference = dict(reference=original, reference_pin=digest(original))
         cls.evidence, cls.inventory = cls.capture()
@@ -104,7 +151,7 @@ class Matrix(unittest.TestCase):
             artifact = BUILDERS[b]["candidate"]
             right = (demo.SQLStore(file, artifact) if b == 0 else
                      journal.JournalStore(file, artifact, COMMON["configuration"]))
-            pair = demo.Observed(left, cls.observer), demo.Observed(right, cls.observer)
+            pair = IndependentReader(left, cls.observer), IndependentReader(right, cls.observer)
             if change:
                 change(b, i, *pair)
             return pair
@@ -127,6 +174,10 @@ class Matrix(unittest.TestCase):
                              tuple(item[k] for k in ("verdict", "expected_cases", "checked_steps",
                                                      "differences", "cases_with_gaps")))
         self.assertNotIn("private-id", json.dumps(report))
+        self.assertEqual(COMMON["legacy_binary"], report["legacy_sha256"])
+        self.assertEqual(COMMON["configuration"], report["configuration_sha256"])
+        with self.assertRaises(ValueError):
+            replay(report, bindings(self.profile, 0, 0), *self.trust)
         saved = self.evidence[0][2]
         self.assertEqual("equivalent", replay(saved, bindings(self.profile, 0, 2), *self.trust)["verdict"])
         rows = self.evidence[0][0]["record"]["legacy"]
@@ -215,6 +266,14 @@ class Matrix(unittest.TestCase):
 
     def test_unstable_readbacks_and_unexercised_controls(self):
         def change(b, i, left, right):
+            if b == 0 and i == 5:
+                original = right.adapter.readback
+                def stale():
+                    image = original()
+                    if image["revision"]:
+                        image["balance"] += 1
+                    return image
+                right.adapter.readback = stale
             if not b and i == 3:
                 read = right.readback
                 def unstable():
@@ -228,6 +287,7 @@ class Matrix(unittest.TestCase):
                 left.adapter.fault = "duplicate"
         a, b = self.examine(*self.capture(change))["builders"]
         self.assertEqual(["incomplete-observation"], a["cases"][3]["gaps"])
+        self.assertEqual(["incomplete-observation"], a["cases"][5]["gaps"])
         for item in (a, b):
             self.assertEqual(["legacy-disagreement", "unconfirmed-recovery"], item["cases"][2]["gaps"])
             self.assertEqual("divergent", item["cases"][2]["receipt_verdict"])
@@ -297,6 +357,19 @@ class Matrix(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn(b"Replacement 2", result.stdout)
         self.assertNotIn(b"private-id", result.stdout)
+        cell = self.evidence[0][0]["record"]
+        public = deepcopy({key: cell[key] for key in ("plan", "legacy", "replacement")})
+        public["replacement"][-1]["reply"]["fee"] += 1
+        (work / "preview").write_bytes(canonical(public))
+        different = invoke("preview", work / "preview")
+        self.assertEqual(1, different.returncode, different.stderr)
+        self.assertEqual("divergent", json.loads(different.stdout)["verdict"])
+        self.assertNotIn(b"private-id", different.stdout)
+        del public["replacement"][-1]["reply"]["fee"]
+        (work / "preview").write_bytes(canonical(public))
+        missing = invoke("preview", work / "preview")
+        self.assertEqual(2, missing.returncode, missing.stderr)
+        self.assertEqual("indeterminate", json.loads(missing.stdout)["verdict"])
         (work / "inventory").write_bytes(b'{"a":"private-id","a":1}')
         denied = invoke("audit", *paths, digest(self.profile), self.reference["reference_pin"], digest(self.inventory))
         self.assertEqual((2, b""), (denied.returncode, denied.stdout))

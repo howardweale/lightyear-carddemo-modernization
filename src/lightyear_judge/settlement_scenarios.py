@@ -9,6 +9,16 @@ from .settlement import compare, qualify
 ENTRIES = ("online", "dispute", "sweep")
 MAX_BUILDERS = 4
 ERRORS = (LookupError, TypeError, ValueError, AttributeError, OverflowError, RecursionError)
+PROBES = (("state", "checkpoint"), ("state", "paid"), ("state", "fee"),
+          ("reply", "sent"), ("state", "frozen"), ("state", "balance"))
+LEGACY_CONTROLS = dict(clean="equivalent", writer="divergent", cent="divergent",
+                       duplicate="divergent", missing="indeterminate", rollback="indeterminate")
+
+
+def _expected():
+    return dict(receipt_controls=digest(LEGACY_CONTROLS), profile="settlement-probes/1",
+                clean="equivalent", probes=[[section, key, "divergent", "indeterminate"]
+                                            for section, key in PROBES])
 
 
 def _hex(value, length=64):
@@ -58,7 +68,7 @@ def freeze(common, builders, seed):
         check(_hex(binary) and _hex(decoder) and binary not in artifacts and decoder not in decoders)
         artifacts.add(binary)
         decoders.add(decoder)
-    return deepcopy(dict(schema="settlement-matrix/1", common=common,
+    return deepcopy(dict(schema="settlement-matrix/1", common=common, controls=digest(_expected()),
                          builders=builders, cases=list(_cases(seed))))
 
 
@@ -76,7 +86,8 @@ def bindings(contract, builder, case):
 
 def calibrate():
     """Check the existing judge and independently probe same-status and missing effects."""
-    controls = qualify()
+    controls = _expected()
+    check(qualify() == controls["receipt_controls"])
     initial = dict(merchant="probe", balance=201, frozen=1, paid=0, fee=0,
                    revision=2, checkpoint=0, receipt="prior")
     cmd = dict(entry="sweep", amount=0, id="close", cut="none")
@@ -85,14 +96,13 @@ def calibrate():
     row = dict(input=cmd, before=initial, commit=True, ack=True, state=written,
                reply=dict(status="ok", writer="sweep", fee=1, sent=199))
     check(compare(plan, [row], [deepcopy(row)]) ==
-          dict(verdict="equivalent", steps=1, differences=[]))
-    for section, field in (("state", "checkpoint"), ("state", "paid"), ("state", "fee"),
-                           ("reply", "sent"), ("state", "frozen"), ("state", "balance")):
+          dict(verdict=controls["clean"], steps=1, differences=[]))
+    for section, field, changed, missing in controls["probes"]:
         trial = deepcopy(row)
         trial[section][field] += 1
         check(compare(plan, [row], [trial]) ==
-              dict(verdict="divergent", steps=1, differences=[[0, section, field]]))
+              dict(verdict=changed, steps=1, differences=[[0, section, field]]))
         del trial[section][field]
         check(compare(plan, [row], [trial]) ==
-              dict(verdict="indeterminate", steps=0, differences=[]))
-    return controls
+              dict(verdict=missing, steps=0, differences=[]))
+    return digest(controls)

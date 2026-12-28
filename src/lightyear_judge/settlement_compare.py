@@ -32,9 +32,11 @@ thead{color:white;background:#183849}code,td{overflow-wrap:anywhere}section{over
 b{color:#7d3109}.ok{color:#05604d}p{max-width:75ch}
 @media print{tr,h2{break-inside:avoid}h2{break-after:avoid}thead{color:black;background:white}}
 </style><body><header><h1>Prism settlement comparison</h1>
-<p>This diagnostic compares recorded behavior for the listed cases. It cannot authorize
-release or establish what happened outside these observations. Replay checks the records
-without rerunning either program.</p></header>"""]
+<p>Scope · Synthetic settlement. The comparison covers replies, commit and acknowledgment
+indicators and observed ledger images in serial journeys. Concurrent traffic, external transfers,
+actual host termination and native deployment are outside this profile.</p>
+<p>Replay checks the retained records without rerunning either program. This diagnostic
+cannot authorize release.</p></header>"""]
     for item in report["builders"]:
         status = item["verdict"]
         headline = {"equivalent": "All recorded fields match", "divergent": "Differences found",
@@ -55,7 +57,8 @@ without rerunning either program.</p></header>"""]
     parts.append("<p>Before and after indicate the interruption relative to commit. "
                  "Retry repeats the interrupted command. A case can replay successfully and still "
                  "lack an independent control. Check all gaps before drawing conclusions.</p>")
-    for field in ("contract_sha256", "reference_sha256", "inventory_sha256"):
+    for field in ("profile", "legacy_sha256", "configuration_sha256",
+                  "contract_sha256", "reference_sha256", "inventory_sha256"):
         parts.append(f'<p>{field}<br><code>{escape(report[field])}</code></p>')
     return "\n".join(parts) + "</body></html>"
 

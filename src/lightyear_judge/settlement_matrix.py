@@ -298,7 +298,10 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
         results.append(row)
     _context_checks(results, records, reference, reserved, completed)
     summaries = [_summary(b, row, profile["builders"][b]) for b, row in enumerate(results)]
-    return dict(schema="settlement-diagnostic/1", controls=controls, inventory_sha256=inventory_pin,
+    return dict(schema="settlement-diagnostic/1", profile=profile["schema"],
+                legacy_sha256=profile["common"]["legacy_binary"],
+                configuration_sha256=profile["common"]["configuration"],
+                controls=controls, inventory_sha256=inventory_pin,
                 reference_sha256=reference_pin,
                 contract_sha256=inventory["contract_sha256"], release_authority=False,
                 builders=summaries)

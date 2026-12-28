@@ -40,6 +40,8 @@ A pre-commit cut requires an unchanged image. A post-commit cut requires the com
 
 Count each case once per replacement. Matched, divergent and indeterminate case counts must sum to 16. Repeated changes to the same field are separate observations and may have one root cause. An individual receipt may reproduce even when a cross-case check creates a gap. Retain that receipt outcome separately. Controls stay outside the case counts. No pooling or ranking by partial results.
 
+**Partial evidence.** If capture of the replacement stops, a private wrapper may retain the validated prefix beside the original signed bundle. The inventory binds this prefix to its replacement, case and receipt. The report compares the prefix with the original reference and labels any early discrepancies unverified. They contribute zero verified steps and zero verified differences. The entire case remains indeterminate. Give the individual verifier the inner bundle alone. Loss or alteration of a prefix cannot upgrade the outcome.
+
 ## Operator interface for an authorized environment
 
 Use Python 3.11 or later with the Control Tower dependencies. The JSON commands are modules in the installed package. Use private files and retain stdout as UTF-8. A fingerprint here is SHA-256 over the existing canonical JSON encoding, independent of file whitespace.
@@ -70,7 +72,12 @@ report = audit(contract, contract_pin, inventory, inventory_pin, evidence,
                judge_public, observer_public, reference=reference, reference_pin=reference_pin)
 ```
 
-The legacy factory takes a zero-based case index. The paired factory takes a zero-based builder and case index and returns the two trusted host adapters. Each adapter exposes revision and configuration, restore, readback, execute, restart and attestation. A readback must originate on a fresh committed-state reader. Map storage outages to an I/O error. Never silently fill missing fields. Use immutable local evidence files in a trusted directory. The CLI limits JSON to 8 MiB per file, UTF-8, nesting depth 16, signed 64-bit integers, and 1,024 bytes per string. Duplicate keys and floats are invalid.
+The legacy factory takes a zero-based case index. The paired factory takes a zero-based builder and case index and returns the two trusted host adapters. Each adapter exposes revision and configuration, restore, execute, restart, attestation and the two observation methods below. Map storage outages to an I/O error. Never silently fill missing fields.
+
+- `mark_snapshot(token)` commits an observation marker on a separate connection after restore and after each command or restart. Use a dedicated table outside the business image in an isolated test database only.
+- `measured_read()` returns the observed token and image in one fresh read-only transaction without receiving the expected token. Require two identical reads including the current marker. A repeated stale snapshot cannot show a new marker. This collection guard relies on a trusted adapter. The historical receipt authenticates the observed business rows and does not independently attest to this extra guard.
+
+Use immutable local evidence files in a trusted directory. The CLI limits JSON to 8 MiB per file, UTF-8, nesting depth 16, signed 64-bit integers, and 1,024 bytes per string. Duplicate keys and floats are invalid.
 
 ## Limitations
 

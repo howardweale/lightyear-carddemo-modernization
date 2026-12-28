@@ -15,7 +15,11 @@ from .settlement_scenarios import ERRORS, freeze
 def _detail(cell):
     findings = [f"Step {d['step']} {d['entry']} ({d['phase']}) — {d['field']}"
                 for d in cell["differences"]]
-    return "; ".join(cell["gaps"] + findings) or "All recorded fields match"
+    if cell["diagnostic_steps"]:
+        findings.append(f'Unsigned observations for {cell["diagnostic_steps"]} steps')
+        findings.extend(f'Unverified difference at step {d["step"]} in {d["field"]}'
+                        for d in cell["unverified_differences"])
+    return ". ".join(cell["gaps"] + findings) or "All recorded fields match"
 
 
 def render(report):
@@ -46,7 +50,9 @@ cannot authorize release.</p></header>"""]
         parts.append(f'<p>Of {item["expected_cases"]} cases, {item["matched_cases"]} match, '
                      f'{item["divergent_cases"]} differ and {item["cases_with_gaps"]} have gaps. '
                      f'{item["checked_steps"]} of {item["expected_steps"]} steps replayed. '
-                     f'{item["differences"]} field differences, including repeated effects.</p>')
+                     f'{item["differences"]} recorded field differences, including repeated effects. '
+                     f'{item["incomplete_with_unverified_differences"]} incomplete cases '
+                     'have additional unverified differences.</p>')
         parts.append(f'<p>Artifact <code>{escape(item["candidate_sha256"])}</code></p>')
         parts.append("<table><thead><tr><th>Case</th><th>Assessment</th><th>Evidence and differences</th>"
                      "</tr></thead><tbody>")

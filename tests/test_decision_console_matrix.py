@@ -39,18 +39,25 @@ class IndependentReader(demo.Observed):
     The existing monitor separately records the adapter's view. A mismatch invalidates
     the signed observer row binding even when a supplier consistently reports its own view.
     """
-    def readback(self):
+    def mark_snapshot(self, marker):
+        with closing(sqlite3.connect(self.adapter.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS observation(id INTEGER PRIMARY KEY, token TEXT)")
+            db.execute("INSERT OR REPLACE INTO observation VALUES(1, ?)", (marker,))
+
+    def measured_read(self):
         uri = self.adapter.path.resolve().as_uri() + "?mode=ro"
         try:
             with closing(sqlite3.connect(uri, uri=True)) as db:
                 db.execute("BEGIN")
+                token, = db.execute("SELECT token FROM observation WHERE id=1").fetchone()
                 if type(self.adapter) is demo.Store:
                     (row,) = db.execute("SELECT image FROM ledger").fetchall()
-                    return json.loads(row[0])
+                    return token, json.loads(row[0])
                 if type(self.adapter) is demo.SQLStore:
                     db.row_factory = sqlite3.Row
                     (row,) = db.execute("SELECT * FROM amounts").fetchall()
-                    return dict(row)
+                    return token, dict(row)
                 if type(self.adapter) is journal.JournalStore:
                     events = db.execute(
                         "SELECT seq,kind,event FROM journal WHERE seq >= "
@@ -68,7 +75,7 @@ class IndependentReader(demo.Observed):
                         image = {**image, **event["set"]}
                         for k, amount in event["add"].items():
                             image[k] += amount
-                    return image
+                    return token, image
                 raise ValueError("Unsupported synthetic reader")
         except sqlite3.Error as exc:
             raise OSError("Readback failed") from exc
@@ -247,6 +254,34 @@ class Matrix(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit(self.profile, digest(self.profile), self.inventory, digest(self.inventory), self.evidence, *reversed(self.trust), **self.reference)
 
+    def test_late_capture_failure_keeps_early_warning_outside_the_receipt(self):
+        def change(b, i, left, right):
+            if (b, i) != (0, 0):
+                return
+            execute = right.adapter.execute
+            def stop(cmd):
+                if cmd["entry"] == "sweep":
+                    raise sqlite3.OperationalError("private-id")
+                result = execute(cmd)
+                if cmd["entry"] == "online":
+                    result["reply"]["writer"] = "other"
+                return result
+            right.adapter.execute = stop
+        data, ledger = self.capture(change)
+        report = self.examine(data, ledger)["builders"][0]
+        cell = report["cases"][0]
+        self.assertEqual((2, 0, "indeterminate", []),
+                         (cell["diagnostic_steps"], cell["checked_steps"], cell["verdict"], cell["differences"]))
+        self.assertEqual([dict(step=1, entry="online", phase="none", field="reply.writer")],
+                         cell["unverified_differences"])
+        self.assertEqual(1, report["incomplete_with_unverified_differences"])
+        self.assertEqual("indeterminate", replay(data[0][0]["bundle"], bindings(self.profile, 0, 0),
+                                                 *self.trust)["verdict"])
+        data[0][0]["prefix"][0]["reply"]["writer"] = "online"
+        altered = self.examine(data, ledger)["builders"][0]["cases"][0]
+        self.assertEqual(["unverified-evidence"], altered["gaps"])
+        self.assertEqual([], altered["unverified_differences"])
+
     def test_distinct_runs_and_comparable_baselines(self):
         def change(b, i, left, right):
             if i == 4:
@@ -275,19 +310,26 @@ class Matrix(unittest.TestCase):
                     return image
                 right.adapter.readback = stale
             if not b and i == 3:
-                read = right.readback
+                read = right.measured_read
                 def unstable():
-                    state = read()
+                    token, state = read()
                     if right.events:
                         state["revision"] += 1
-                        right.readback = read
-                    return state
-                right.readback = unstable
+                        right.measured_read = read
+                    return token, state
+                right.measured_read = unstable
+            if b and i == 8:
+                read = right.measured_read
+                def cached():
+                    token, image = read()
+                    return ("stale" if right.events else token), image
+                right.measured_read = cached
             if i == 2:
                 left.adapter.fault = "duplicate"
         a, b = self.examine(*self.capture(change))["builders"]
         self.assertEqual(["incomplete-observation"], a["cases"][3]["gaps"])
         self.assertEqual(["incomplete-observation"], a["cases"][5]["gaps"])
+        self.assertEqual(["incomplete-observation"], b["cases"][8]["gaps"])
         for item in (a, b):
             self.assertEqual(["legacy-disagreement", "unconfirmed-recovery"], item["cases"][2]["gaps"])
             self.assertEqual("divergent", item["cases"][2]["receipt_verdict"])

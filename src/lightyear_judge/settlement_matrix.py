@@ -2,6 +2,8 @@
 from collections import defaultdict
 from copy import deepcopy
 from hashlib import sha256
+import sqlite3
+from uuid import uuid4
 
 from lightyear_common.settlement import capture, check, digest, state, validate
 from lightyear_common.settlement_proof import separate, witness
@@ -16,39 +18,65 @@ def _shape(matrix, contract):
 
 class _StableStore:
     """For an isolated fixture only. Never replace the independent observer with these reads."""
-    def __init__(self, host):
+    def __init__(self, host, plan):
         self._host = host
+        self._plan = plan
+        self.prefix = []
+        self._pending = None
         self.revision = host.revision
         self.configuration = host.configuration
 
+    def _call(self, action, *args):
+        try:
+            return action(*args)
+        except (sqlite3.Error, OverflowError) as exc:
+            raise OSError("Storage adapter unavailable") from exc
+
     def restore(self, image):
         self._last = digest(image)
-        self._host.restore(image)
+        self._call(self._host.restore, image)
 
     def _read(self):
-        value = deepcopy(self._host.readback())
+        token, image = self._call(self._host.measured_read)
+        check(token == self._marker)
+        value = deepcopy(image)
         state(value)
-        check(digest(value) == digest(self._host.readback()))
+        repeated, later = self._call(self._host.measured_read)
+        check(repeated == token and digest(value) == digest(later))
         return value
 
     def readback(self):
+        # Only in an isolated test store. The reader gets no expected token.
+        self._marker = uuid4().hex
+        self._call(self._host.mark_snapshot, self._marker)
         value = self._read()
         if self._last is not None:
             check(digest(value) == self._last)
+        if self._pending is not None:
+            row = dict(self._pending, state=deepcopy(value))
+            short = dict(self._plan, steps=self._plan["steps"][:len(self.prefix) + 1])
+            validate(short, [*self.prefix, row])
+            self.prefix.append(row)
+            self._pending = None
+        self._before = deepcopy(value)
         self._last = digest(value)
         return value
 
     def execute(self, command):
         check(digest(self._read()) == self._last)
         self._last = None
-        return self._host.execute(command)
+        original = deepcopy(command)
+        result = self._call(self._host.execute, command)
+        check(type(result) is dict and set(result) == {"ack", "commit", "reply"})
+        self._pending = dict(deepcopy(result), input=original, before=self._before)
+        return result
 
     def restart(self):
-        self._host.restart()
+        self._call(self._host.restart)
 
     def attestation(self):
         check(digest(self._read()) == self._last)
-        return self._host.attestation()
+        return self._call(self._host.attestation)
 
 
 def observe_reference(contract, contract_pin, legacy_host, witness_key):
@@ -57,7 +85,7 @@ def observe_reference(contract, contract_pin, legacy_host, witness_key):
     calibrate()
     samples = []
     for i, case in enumerate(profile["cases"]):
-        old = _StableStore(legacy_host(i))
+        old = _StableStore(legacy_host(i), case["plan"])
         check(old.revision == profile["common"]["source"]
               and old.configuration == profile["common"]["configuration"])
         rows = capture(deepcopy(case["plan"]), old)
@@ -109,30 +137,38 @@ def collect(contract, contract_pin, adapters, judge, witness_key, *, reference, 
     calibrate()
     separate(judge.public_key, witness_key)
     _reference(profile, reference, reference_pin, witness_key)
-    evidence, receipts = [], []
+    evidence, receipts, partials = [], [], []
     for b in range(len(profile["builders"])):
-        row, pins = [], []
+        row, pins, extra = [], [], []
         for i, case in enumerate(profile["cases"]):
             try:
                 old, new = adapters(b, i)
                 check(old is not new)
-                legacy, candidate = _StableStore(old), _StableStore(new)
+                legacy, candidate = _StableStore(old, case["plan"]), _StableStore(new, case["plan"])
                 check(legacy.revision == profile["common"]["source"]
                       and candidate.revision == profile["builders"][b]["candidate"]
                       and legacy.configuration == candidate.configuration == profile["common"]["configuration"])
-            except (OSError, RuntimeError, *ERRORS):
+            except (OSError, RuntimeError, sqlite3.Error, *ERRORS):
                 # An unavailable cell stays in its assigned slot. Never substitute another.
                 bundle = None
             else:
                 # A judge or signing failure aborts collection. It is not an adapter gap.
                 bundle = verify(bindings(profile, b, i), deepcopy(case["plan"]),
                                 legacy, candidate, judge, witness_key)
-            row.append(bundle)
-            pins.append(None if bundle is None else bundle["receipt"]["content_sha256"])
+            pin = None if bundle is None else bundle["receipt"]["content_sha256"]
+            pins.append(pin)
+            if bundle is not None and bundle["record"]["replacement"] is None and candidate.prefix:
+                # Keep private, unverified observations outside the signed receipt.
+                row.append(dict(bundle=bundle, prefix=candidate.prefix))
+                extra.append(digest([b, i, pin, candidate.prefix]))
+            else:
+                row.append(bundle)
+                extra.append(None)
         evidence.append(row)
         receipts.append(pins)
+        partials.append(extra)
     inventory = dict(schema="settlement-inventory/1", contract_sha256=contract_pin,
-                     reference_sha256=reference_pin,
+                     reference_sha256=reference_pin, partials=partials,
                      judge_sha256=sha256(judge.public_key).hexdigest(),
                      observer_sha256=sha256(witness_key).hexdigest(), receipts=receipts)
     return evidence, inventory
@@ -156,10 +192,11 @@ def preview(plan, legacy, replacement):
                 differences=list(_locations(plan, result)), release_authority=False)
 
 
-def _cell(profile, b, i, bundle, pin, judge_key, witness_key):
+def _cell(profile, b, i, bundle, pin, judge_key, witness_key, partial_pin, original):
     case = profile["cases"][i]
     result = dict(case=case["name"], expected_steps=len(case["plan"]["steps"]),
-                  checked_steps=0, verdict="indeterminate", differences=[], gaps=[])
+                  checked_steps=0, verdict="indeterminate", differences=[], gaps=[],
+                  diagnostic_steps=0, unverified_differences=[])
     if bundle is None:
         result["gaps"].append("missing-capture")
         return result, None
@@ -167,8 +204,20 @@ def _cell(profile, b, i, bundle, pin, judge_key, witness_key):
         result["gaps"].append("missing-receipt-pin")
         return result, None
     try:
+        if partial_pin is not None:
+            check(set(bundle) == {"bundle", "prefix"})
+            prefix, bundle = bundle["prefix"], bundle["bundle"]
+            check(isinstance(prefix, list) and 0 < len(prefix) <= result["expected_steps"]
+                  and digest([b, i, pin, prefix]) == partial_pin)
         body = replay(bundle, bindings(profile, b, i), judge_key, witness_key)
         check(digest(body) == pin)
+        if partial_pin is not None:
+            check(body["verdict"] == "indeterminate" and bundle["record"]["replacement"] is None)
+            n = len(prefix)
+            short = dict(case["plan"], steps=case["plan"]["steps"][:n])
+            partial = compare(short, original[:n], prefix)
+            check(partial["steps"] == n)
+            result.update(diagnostic_steps=n, unverified_differences=list(_locations(short, partial)))
         if body["verdict"] == "indeterminate":
             result["gaps"].append("incomplete-observation")
             return result, None
@@ -261,9 +310,11 @@ def _summary(index, cells, builder):
     different = sum(c["verdict"] == "divergent" for c in cells)
     check(matches + different + gaps == len(cells) > 0)
     differences = sum(len(c["differences"]) for c in cells)
+    partial = sum(bool(c["unverified_differences"]) for c in cells)
     return dict(builder=index + 1, candidate_sha256=builder["candidate"],
                 expected_cases=len(cells), cases_with_gaps=gaps,
                 matched_cases=matches, divergent_cases=different,
+                incomplete_with_unverified_differences=partial,
                 observed_differences=bool(differences), incomplete=bool(gaps),
                 expected_steps=sum(c["expected_steps"] for c in cells),
                 checked_steps=sum(c["checked_steps"] for c in cells),
@@ -275,13 +326,14 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
           *, reference, reference_pin):
     """Recompute from private records and independent trust inputs. No supplied summaries."""
     check(set(inventory) == {"schema", "contract_sha256", "reference_sha256",
-                             "judge_sha256", "observer_sha256", "receipts"}
+                             "judge_sha256", "observer_sha256", "receipts", "partials"}
           and inventory["schema"] == "settlement-inventory/1" and digest(inventory) == inventory_pin
           and inventory["judge_sha256"] == sha256(judge_key).hexdigest()
           and inventory["observer_sha256"] == sha256(witness_key).hexdigest())
     check(inventory["contract_sha256"] == contract_pin and inventory["reference_sha256"] == reference_pin)
     profile = checked(contract, contract_pin)
     _shape(inventory["receipts"], profile)
+    _shape(inventory["partials"], profile)
     _shape(evidence, profile)
     separate(judge_key, witness_key)
     controls = calibrate()
@@ -291,7 +343,8 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
         row = []
         for i, bundle in enumerate(bundles):
             cell, record = _cell(profile, b, i, bundle, inventory["receipts"][b][i],
-                                 judge_key, witness_key)
+                                 judge_key, witness_key, inventory["partials"][b][i],
+                                 reference["samples"][i]["rows"])
             row.append(cell)
             if record is not None:
                 records[b, i] = record

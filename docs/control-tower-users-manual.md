@@ -1,5 +1,185 @@
 # Control Tower user manual
 
+## Settlement review and individual access
+
+Planned qualification on a synthetic workload. No production acceptance or signing authority is implied.
+
+The front page links to **Settlement evidence** (`settlement`) and **People and access** (`people`)
+on the scoped decision console. Start that console separately on its usual loopback port 8766.
+Each link opens a separate tab. Sign in with the identity for that workspace. No session moves between ports.
+The people view shows the current user's roles and expiry. Human campaign authorizers can inspect
+the scoped roster. User creation and role changes stay with the local administrator.
+
+### Organization sign-in
+
+Install the control-tower extra. Register a public native OpenID Connect client with authorization
+code flow and S256 PKCE. Use the exact IPv4 loopback URL including port and trailing slash as the redirect,
+for example `http://127.0.0.1:8766/`. Use a separate registration and authority for front-page
+normalization decisions on 8765. Keep both authorities outside the data root. This is single-host access.
+Leave discovery, campaign credentials, verifier permissions and signing keys separate.
+
+Use `add-identity` and `grant-roles` for each scoped user before enrollment. A new identity starts
+without roles. For the normalization authority use its own operators list with distinct IDs, individual
+credential hashes and explicit roles. Never duplicate a credential. A trusted administrator adds the
+following optional member to the relevant private authority offline. Replace all example values.
+
+```json
+"oidc": {
+  "issuer": "https://issuer.example.org/tenant",
+  "authorization_endpoint": "https://issuer.example.org/authorize",
+  "token_endpoint": "https://issuer.example.org/token",
+  "jwks_uri": "https://issuer.example.org/keys",
+  "client_id": "registered-public-client",
+  "subjects": {"stable-subject-one": "operator-one", "stable-subject-two": "operator-two"}
+}
+```
+
+Copy the exact issuer and HTTPS endpoints from trusted provider metadata. Use RS256 ID tokens with
+a single audience. Map each stable subject to one existing person. Email, display name and provider
+groups never assign roles. Restart after changes. When configured, SSO replaces credential login for
+that authority including noninteractive clients. Never remove it to work around a provider outage.
+Use a separately provisioned scope for automation. No client secret belongs in this configuration.
+
+The scoped console reads `/auth/mode` and posts to `/api/tower/sso-start` and `/api/tower/sso-finish`.
+The front page uses the equivalent `/api/decisions/` endpoints. Finish within three minutes in
+the initiating tab. Sign out of Tower before changing users. This ends the Tower session only.
+Cancel or Escape discards a pending local sign-in. Select a normalization entry to record a review.
+After signing, the decision remains visible. To review it again, explicitly select its card.
+To suspend access, set the operator's `disabled` flag offline and restart to discard old sessions.
+Without a directory feed, provider-only revocation can take until ID token expiry or one hour,
+whichever comes first. Tower caps concurrent sessions at eight per person and 128 per service.
+Authority or roster replacement requires a restart. Administrator enrollment uses the normal
+add-identity path. Revoke access with the disabled flag before removing or reassigning a person.
+
+For faster suspension, configure the optional private `directory` object with a distinct trusted
+`public_key_pem` and a `users` mapping from each local SSO identity to a unique directory ID.
+A trusted connector must atomically replace the authority's sibling `.directory.json` file
+(replacing the .json suffix) with a `tower-directory/1` envelope bearing the connector’s signature. Bind the authority key ID
+in `authority`, OIDC issuer and client_id, integer Unix issued_at and a complete SCIM ListResponse
+in users. Require a new meta.version on each account change. The feed can only deny access.
+Missing, inactive, expired, older or unverifiable records block protected requests. Timestamps
+must increase between snapshots. Keep clocks synchronized and refresh well within 60 seconds.
+The local high-water mark resets on restart. Verify connector freshness separately.
+
+For the Explorer verifier, supply the same operator-managed token to the client and the hidden
+`--prompt-verifier-token` prompt. There is no token in the startup log or command arguments.
+The authenticated views use `/api/tower/people` and `/api/tower/settlement`.
+
+### Reading the three results
+
+1. Review each included, excluded and unresolved occurrence. The inventory records direct, conditional,
+   dispatch and observed use separately from parameter declarations. The coverage check requires
+   retrieval and implementation anchors. A reviewer still checks whether those lines support the rule.
+   Document each gap's owner and consequence. A documented gap still blocks readiness.
+2. Follow Spectrum predecessor IDs, entry, commit, missing acknowledgments and changed field names.
+   A released final observation releases its entire prefix. Check paired predictions against approvals.
+3. Check the Prism receipt and the separate comparison counts. An indeterminate verdict needs better
+   evidence. A divergent verdict needs investigation. An equivalent verdict is limited to the frozen
+   inputs. Ready for review never authorizes a release.
+
+In the default scoped Work queue a human qualification approver can record a
+`settlement-acceptance` decision after viewing the bound request. Use a single
+`settlement_report` evidence entry pointing at `evidence/settlement-review.json`.
+Write canonical JSON with no trailing newline so the byte hash matches the pin.
+Acceptance rechecks the report and blocks unresolved gaps or a missing equivalent
+verdict. Rejection remains possible. This is a scoped review only. Existing factory
+and release decisions remain separate.
+
+The Tower server installs the settlement validator when it creates `ConsoleAPI`.
+For an embedded console, initialize `ConsoleAPI(service)` before taking decisions.
+A bare journal can verify existing entries. It cannot approve a settlement.
+If the validator or its final policy check is missing, acceptance stops before any
+decision is recorded.
+
+The operator-controlled producer uses `lightyear_judge.settlement.verify` with separate trusted host
+adapters for old and new systems and an independent signer. Restore identical initial images, execute
+the same commands and read durable state via independent connections. Adapters must attest artifact
+and configuration identities, isolate candidate execution, witness interruption timing and restart
+after a cut. Never load candidate code in Tower or the judge. The synthetic CI adapter exercises
+record comparison only. It cannot prove live crash timing or qualify a customer database.
+
+### Preparing evidence for the scoped console
+
+1. Freeze the expected schedule, entry point, source digests and required calls, rules and writers
+   independently of the builder. The extractor accepts reviewed free-format COBOL procedure fragments.
+   Its grammar covers USING, simple MOVE, IF and END-IF, literal or mapped CALL and GOBACK. Provide
+   one statement per line. Unsupported statements stop extraction. The schedule supplies the binding,
+   record key, product, transaction order, dates, commit state and applicable route. Every consumed
+   field needs an earlier committed writer or a specific initial field bound to the restored image.
+   Check overlaps manually. A static order cannot establish a concurrent commit order.
+2. Register Spectrum's two predictions and the frozen inventory digest with a separate reviewer before
+   capture. Give the observer the digest of the registration with its signature. Verify that both public branches cover
+   online, dispute and sweep in a single chain. Inspect every prefix before approving its hash. A
+   matching answer distinguishes only the registered rules. An inconclusive pair blocks readiness.
+3. Pin both decoder digests, the measured legacy binary, candidate, source revision, configuration,
+   scope and private challenge. The observer must independently collect each readback and commit,
+   including replacement process identities after interruptions. Use different stores and decoders.
+   A missing or invalid observer record yields an indeterminate result. Prism v3 receipts include
+   the SHA-256 of the observer's exact public PEM bytes. Compare the observer reference in Tower
+   with the current policy. Changing that pin invalidates earlier releases under the new policy.
+   Keep the old policy for historical replay. Qualify a new report before releasing under the new pin.
+   Fields within each comparison section are sorted by name so reloading a canonical archive preserves
+   the order of differences. The synthetic fixtures cannot qualify real process transitions.
+4. Retain the private bundle separately. An auditor can run
+   `python -m lightyear_judge.settlement BUNDLE BINDINGS JUDGE_PUBLIC_KEY WITNESS_PUBLIC_KEY`
+   offline. This checks the signatures, recalibrates the comparator and recomputes differences.
+   Prepare the operator summary with `lightyear_judge.settlement_report.project`. Supply reviewed links,
+   independent implementation line hashes and source line numbers. Check meaning, statement coverage,
+   risk categories and the confidentiality of every identifier. Any open risk blocks acceptance.
+   See `tests/test_decision_console_settlement.py` for synthetic formats.
+5. The independent reviewer signs the entire reviewed summary with a positive increasing version,
+   issued_at and expires_at in Unix seconds. Validity is at most 24 hours. Pin version, inventory,
+   bindings, controls and sha256 in the authority's `settlement` object with public_key_pem for Prism,
+   witness_key_pem for the observer and review_key_pem for the reviewer. Keep all three identities
+   separate from Tower. Place only the countersigned summary at `evidence/settlement-review.json`.
+   Every changed summary needs a new review and pin. Older draft reports are ineligible.
+6. A downstream integration must call `lightyear_control_tower.settlement.require_release` immediately
+   before handoff. Supply the trusted current head, current policy, decision proof, exact request,
+   countersigned report and actual candidate and configuration bytes. Abort on any error. This check has
+   no deployment capability. Existing factory, campaign and production gates still apply.
+
+### Reproduce a Prism receipt offline
+
+Ask the release team for the exact source revision and an independently retained SHA-256 for
+the verifier. On the build host, from the reviewed installation, create a new file with
+
+```text
+python -m lightyear_judge.portable prism.pyz
+```
+
+Compare the printed digest with a second build from the same sources. Record the digest outside
+the package. The archive contains the comparison and verification code and a file manifest.
+It contains no case data, keys or dependencies. Its internal manifest alone cannot establish trust.
+
+On a clean, offline audit host, verify the file digest against that independent record **before**
+opening the program. Use Python 3.11 or later with cryptography 46.x in an isolated environment.
+Retain the exact interpreter and dependency versions with the audit. Supply the private bundle,
+the expected bindings from the review, and the two distinct public PEM files from trusted custody.
+Replace PIN with the lowercase Prism receipt digest from the independent Tower review. Supply it
+exactly once. Multiple digest arguments stop replay before any evidence is read. Keep the original
+PEM bytes intact. Never obtain the expected digest or keys solely from the bundle.
+
+```text
+python -I -B prism.pyz BUNDLE BINDINGS JUDGE_PUBLIC_KEY WITNESS_PUBLIC_KEY --receipt-sha256 PIN
+```
+
+Exit 0 means the receipt was reproduced. Read the verdict too. A difference or an indeterminate
+result still blocks release. Exit 2 means a usage or verification failure. Stop on any nonzero exit.
+Keep the output private. This replay checks the recorded comparison. It does not rerun either system,
+validate current release authority or replace the full custody and journal recovery below.
+
+### Custody and recovery
+
+Use `lightyear_judge.settlement_archive.archive` in an isolated custodian environment. Retain a
+separate immutable copy of the private package. Keep the external package digest, trusted policy,
+verifier build, key history digest, trusted public keys and journal head independently. The second
+custodian uses `recover` to validate the historical copy and replay the comparison. A current release
+still requires fresh authorization. Use `export_events` for a local outbox with a signature on every event without account
+values or operator identities. A collector must verify its signatures, sequence and continuity and
+acknowledge delivery externally. These functions do not configure immutable storage, directory
+synchronization, clock attestation, a deployment system or external monitoring.
+
+
 Revision November 5, 2026 · illustrated edition. Operator guide; not independent attestation.
 
 Changelog: replaces the obsolete 8765 description; adds Discovery navigation,

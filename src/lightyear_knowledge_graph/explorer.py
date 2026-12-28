@@ -1562,7 +1562,7 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/decisions/status" and payload is None:
             self._json({"enabled": service is not None, "supported_decisions": ["normalization"],
                         "workload_id": service.workload_id if service else None,
-                        "authentication": "individual-local-credential",
+                        "authentication": service.oidc.authentication if service and service.oidc else "individual-local-credential",
                         "message": "Sign in to review and sign human decisions. The headless engine owns proof execution." if service else
                         "Decision service is not configured. Start the local Control Tower with an individual operator authority."})
             return
@@ -1575,6 +1575,10 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
             raise DecisionUnauthorized("Decision commands require a local operator connection")
         host = self.headers.get("Host", "")
         allowed = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}", f"[::1]:{self.server.server_port}"}
+        if service.oidc and (host != f"127.0.0.1:{self.server.server_port}"
+                             or len(self.headers.get_all("Host", [])) != 1
+                             or payload is not None and len(self.headers.get_all("Origin", [])) != 1):
+            raise DecisionUnauthorized("Use the registered loopback origin")
         if host not in allowed:
             raise DecisionUnauthorized("Untrusted decision service host")
         if payload is not None and self.headers.get("Origin") != f"http://{host}":
@@ -1594,6 +1598,11 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
                     "workflow_proposals": project_snapshot(read_snapshot(self.server.project_root), action_class="approval-required", limit=20)},
                 "/api/decisions/session-export": lambda: service.export_session(token),
             }
+        if payload is not None and service.oidc and path in ("/api/decisions/sso-start", "/api/decisions/sso-finish"):
+            redirect = "http://" + host + "/"
+            self._json(service.oidc.start(payload.get("binding"), redirect) if path.endswith("start")
+                       else service.front_sso(payload, redirect))
+            return
         if path not in routes:
             self._json({"error": "Unknown decision route"}, HTTPStatus.NOT_FOUND)
             return
@@ -1923,10 +1932,10 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
             return
         content_type, _ = mimetypes.guess_type(candidate.name)
         body = candidate.read_bytes()
-        versioned = bool(urlparse(self.path).query)
+        versioned = bool(urlparse(self.path).query) and candidate.suffix in {".css", ".js"}
         cache_control = (
             "public, max-age=31536000, immutable"
-            if versioned else "no-cache"
+            if versioned else "no-store"
         )
         self._body(body, content_type or "application/octet-stream", cache_control)
 
@@ -1953,6 +1962,9 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(encoded)))
         self.send_header("Cache-Control", cache_control)
         self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         if encoded is not body:
             self.send_header("Content-Encoding", "gzip")
         self.end_headers()
@@ -2042,7 +2054,7 @@ def serve(
     print(f"LIGHTYEAR Graph Explorer: {url}")
     print("Live Evidence Plane: connected")
     print("Operator decisions: " + ("enabled; individual sign-in required" if server.decision_service else "not configured"))
-    print(f"Verifier token (this session only): {server.verifier_token}")
+    print("Verifier access uses a separately supplied credential.")
     print("Customer deployments must place the Control Tower behind approved SSO/OIDC.")
     print("Press Ctrl-C to stop.")
     if open_browser:

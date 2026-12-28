@@ -50,6 +50,8 @@ def default_registry():
     K = DecisionKind
     return KindRegistry(
         [
+            K("settlement-acceptance", ("accepted", "rejected"), ("qualification-approver",),
+              ("settlement_report",), consumer="settlement-review"),
             K("business-rule-disposition", ("preserve", "fix", "investigate"),
               ("business-owner",), ("rule_set", "rule", "receipt"),
               required_fields=("reason", "named_owner", "review_after"),

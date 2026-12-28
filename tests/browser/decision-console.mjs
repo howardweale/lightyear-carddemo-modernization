@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+import { inspectFrontSession } from "./front-session.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const server = spawn(
@@ -40,6 +41,7 @@ try {
   });
   const browser = await chromium.launch({ headless: true });
   try {
+    await inspectFrontSession(browser);
     const page = await browser.newPage({
       viewport: { width: 1440, height: 1000 },
     });

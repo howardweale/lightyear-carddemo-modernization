@@ -234,9 +234,16 @@ a {
 body {
   min-width: 320px;
 }
-#login[hidden] {
+nav[hidden], #sso[hidden], #login[hidden] {
   display: none;
 }
+nav button[aria-current="true"], #sso { background:#17334c; color:white; }
+.report { overflow-x:auto; margin-block:18px; }
+.report h3 { margin-top:0; }
+.report table { font-size:14px; }
+.report th { color:var(--muted); }
+.report td { min-width:7rem; vertical-align:top; }
+.report td:last-child { max-width:32rem; }
 main small {
   display: block;
   margin: 8px 0;

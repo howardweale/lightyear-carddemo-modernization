@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from .decisions import (
     DecisionService,
+    OIDC,
     DecisionConflict,
     DecisionUnauthorized,
     canonical,
@@ -24,7 +25,7 @@ from .decisions import (
 )
 from .identity import LocalIdentityProvider
 from .kinds import default_registry, scoped_registry, ROLES, APPROVING_ROLES
-from .requests import RequestInbox, identifier, read_json
+from .requests import SHA, RequestInbox, identifier, read_json, roster
 from .presentation import evidence_view, age
 from .proposals import proposal_actor
 from .verification import subject
@@ -91,6 +92,9 @@ class ConsoleService(DecisionService):
                 f.write(canonical(identity))
         self.registry = registry or scoped_registry(self.scope)
         self.identity_provider = identity_provider or LocalIdentityProvider()
+        self.oidc = None
+        if "oidc" in config:
+            self.oidc = OIDC(config["oidc"], config["operators"])
         super().__init__(
             Path(root),
             Path(authority),
@@ -104,6 +108,8 @@ class ConsoleService(DecisionService):
         self.validators = (
             {}
         )  # Kind validators are installed by trusted application code.
+        # Installed by the trusted settlement application, never by a request.
+        self.settlement_validator = None
         self.finalizers = {}
         from lightyear_business_rules.tower import inspect as inspect_business_rule
         self.validators["business-rule-disposition"] = lambda item, payload, events, session: inspect_business_rule(self, item)
@@ -146,7 +152,7 @@ class ConsoleService(DecisionService):
         """Local administration only. Deliberately not exposed over HTTP or MCP."""
         reason = text_field(reason, "Role assignment reason")
         roles = sorted(set(roles))
-        config = read_json(self.authority_path)
+        config = self._authority()
         person = next((o for o in config["operators"] if o["id"] == actor_id), None)
         if person is None or not set(roles) <= ROLES:
             raise ValueError("Unknown identity or role")
@@ -158,7 +164,7 @@ class ConsoleService(DecisionService):
             raise DecisionUnauthorized("Auditor credentials are read only")
         if "customer-sponsor" in roles and person.get("identity_kind") != "customer":
             raise DecisionUnauthorized("Sponsor must be a customer identity")
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             return self.append(
                 db,
                 "roles_assigned",
@@ -183,8 +189,8 @@ class ConsoleService(DecisionService):
             raise ValueError("Unsupported identity kind")
         name = text_field(name, "Name", 200)
         token = secrets.token_urlsafe(48)
-        with self.transaction() as db:
-            config = read_json(self.authority_path)
+        with self.operator_transaction() as db:
+            config = self._authority()
             if any(o["id"] == operator_id for o in config["operators"]):
                 raise ValueError("Identity already exists")
             config["operators"].append(
@@ -201,6 +207,7 @@ class ConsoleService(DecisionService):
             with pending.open("xb") as f:
                 f.write(canonical(config) + b"\n")
             os.replace(pending, self.authority_path)
+            self.access.people = roster(config)
             self.append(
                 db,
                 "identity_provisioned",
@@ -214,12 +221,31 @@ class ConsoleService(DecisionService):
             )
         return token
 
+    def _authority(self):
+        return self.access.current()
+
     def login(self, credential):
-        person = self.identity_provider.authenticate(
-            credential, read_json(self.authority_path)["operators"]
-        )
+        if self.oidc:
+            raise DecisionUnauthorized("Use single sign-on")
+        person = self.identity_provider.authenticate(credential, self._authority()["operators"])
+        return self._issue(person, self.identity_provider.authentication, utcnow() + timedelta(hours=1))
+
+    def single_sign_on(self, payload, redirect):
+        from datetime import datetime, timezone
+        if not self.oidc:
+            raise DecisionUnauthorized("SSO unavailable")
+        operator, expiry = self.oidc.finish(payload, redirect)
+        matches = [o for o in self._authority()["operators"] if o["id"] == operator]
+        if len(matches) != 1 or matches[0].get("identity_kind") not in ("customer", "human"):
+            raise DecisionUnauthorized("Operator unavailable")
+        deadline = min(datetime.fromtimestamp(expiry, timezone.utc), utcnow() + timedelta(hours=1))
+        return self._issue(matches[0], self.oidc.authentication, deadline)
+
+    def _issue(self, person, method, deadline):
         token = secrets.token_urlsafe(32)
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
+            if deadline <= utcnow() or person.get("disabled", False):
+                raise DecisionUnauthorized("Operator unavailable")
             session = {
                 "id": str(uuid.uuid4()),
                 "scope": self.scope,
@@ -229,8 +255,8 @@ class ConsoleService(DecisionService):
                     "kind": person.get("identity_kind", "human"),
                 },
                 "roles": self._roles(person["id"], self.events(db)),
-                "authentication": self.identity_provider.authentication,
-                "expires_at": (utcnow() + timedelta(hours=1)).isoformat(),
+                "authentication": method,
+                "expires_at": deadline.isoformat(),
             }
             self.append(
                 db,
@@ -243,24 +269,52 @@ class ConsoleService(DecisionService):
                 session["actor"],
                 session["id"],
             )
-            self.sessions[token] = session
+            self.access.start(token, session)
         return {**session, "token": token}
 
-    def authenticate(self, token, role=None):
+    def _scoped_session(self, token, events):
         session = super().authenticate(token)
-        if session["scope"] != self.scope:
-            raise DecisionUnauthorized("Wrong scope")
-        with self.connect() as db:
-            session = {
-                **session,
-                "roles": self._roles(session["actor"]["id"], self.events(db)),
-            }
+        actor = session["actor"]
+        matches = [o for o in self._authority()["operators"] if o["id"] == actor["id"]]
+        if (session["scope"] != self.scope or len(matches) != 1
+                or matches[0].get("disabled", False)
+                or matches[0].get("identity_kind", "human") != actor["kind"]):
+            raise DecisionUnauthorized("Scope or operator unavailable")
+        return {**session, "roles": self._roles(actor["id"], events)}
+
+    def authenticate(self, token, role=None):
+        with self.access.prepare(), self.lock, self.connect() as db:
+            # Reject an invalid session before scanning the journal.
+            super().authenticate(token)
+            session = self._scoped_session(token, self.verified_events(db))
         if role and role not in session["roles"]:
             raise DecisionUnauthorized("Role required: " + role)
         return session
 
+    def people(self, token):
+        self._read_access(token)
+        with self.operator_transaction() as db:
+            events = self.events(db)
+            session = self._read_access(token, events=events)
+            actor = session["actor"]
+            roster = actor["kind"] == "human" and "campaign-authorizer" in session["roles"]
+            people = [{"id": o["id"], "name": o["name"], "kind": o.get("identity_kind", "human"),
+                       "roles": self._roles(o["id"], events), "disabled": bool(o.get("disabled"))}
+                      for o in self._authority()["operators"] if roster or o["id"] == actor["id"]]
+        return {"roster": roster, "people": people, "method": session["authentication"],
+                "expires_at": session["expires_at"]}
+
+    def _live_write(self, db, token, required=(), *, deciding=False):
+        session = super().authenticate(token)
+        roles = set(self._roles(session["actor"]["id"], self.verified_events(db)))
+        if (not roles or roles & {"auditor", "partner-viewer"}
+                or required and not roles.intersection(required)
+                or deciding and ("agent" in roles or session["actor"]["kind"] == "agent")):
+            raise DecisionUnauthorized("Operator access changed")
+        return session
+
     def _deny(self, session, operation):
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             self.append(
                 db,
                 "action_refused",
@@ -285,8 +339,10 @@ class ConsoleService(DecisionService):
             self._deny(session, operation)
         return session
 
-    def _read_access(self, token):
-        session = self.authenticate(token)
+    def _read_access(self, token, *, events=None):
+        # Inside operator_transaction use the already verified, locked journal.
+        # A separate connection could otherwise supply roles from a different read.
+        session = self.authenticate(token) if events is None else self._scoped_session(token, events)
         if not session["roles"] or "partner-viewer" in session["roles"]:
             raise DecisionUnauthorized("Use the customer's shared view")
         return session
@@ -309,21 +365,25 @@ class ConsoleService(DecisionService):
     def item(self, token, item_id):
         self._read_access(token)
         item = self.inbox.item(item_id)
-        with self.transaction() as db:
-            latest = self._latest(self.events(db), item)
-        return {
-            **item,
-            "latest_decision": latest,
-            "evidence_view": evidence_view(self.root, item),
-            "signature_description": "Service countersignature of authenticated operator intent",
-            "classification_item_ids": self.inbox.classification_ids(item),
-        }
+        view = evidence_view(self.root, item)
+        classification = self.inbox.classification_ids(item)
+        with self.operator_transaction() as db:
+            events = self.events(db)
+            self._read_access(token, events=events)
+            return {
+                **item,
+                "latest_decision": self._latest(events, item),
+                "evidence_view": view,
+                "signature_description": "Service countersignature of authenticated operator intent",
+                "classification_item_ids": classification,
+            }
 
     def queue(self, token):
-        session = self._read_access(token)
+        self._read_access(token)
         inbox = self.inbox.queue()
-        with self.connect() as db:
+        with self.operator_transaction() as db:
             events = self.events(db)
+            session = self._read_access(token, events=events)
             items = []
             for item in inbox:
                 if item["status"] != "invalid":
@@ -369,6 +429,7 @@ class ConsoleService(DecisionService):
                                 decision_refusal="authenticated-proposal-required",
                             )
                 items.append(item)
+            self._read_access(token, events=events)
             return {
                 "schema": "tower-queue/1",
                 "scope": self.scope,
@@ -383,8 +444,9 @@ class ConsoleService(DecisionService):
         item = self.inbox.item(item_id)
         view = evidence_view(self.root, item)
         classification_ids = self.inbox.classification_ids(item)
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             latest = self._latest(self.events(db), item)
+            session = self._live_write(db, token)
             self.append(
                 db,
                 "tower_item_viewed",
@@ -447,7 +509,7 @@ class ConsoleService(DecisionService):
         ):
             raise DecisionUnauthorized("Choose a release role held by this identity")
         with self.connect() as db:
-            prepared_events = self.events(db)
+            prepared_events = self.verified_events(db)
         proposer = item["proposed_by"]
         if kind.independence == "required":
             try:
@@ -478,7 +540,22 @@ class ConsoleService(DecisionService):
         # Parse/hash and execute trusted validators before taking the sole writer lock.
         # A changed journal head invalidates this preparation at commit time.
         validation = None
-        if kind.name in self.validators:
+        confirm = None
+        if kind.name == "settlement-acceptance":
+            if session["actor"]["kind"] != "human":
+                raise DecisionUnauthorized("Human review required")
+            if payload["outcome"] == "accepted":
+                if self.settlement_validator is None:
+                    raise DecisionConflict("Required settlement validator is not configured")
+                validation, confirm = self.settlement_validator.prepare_acceptance(self, item, prepared_events)
+                if (not isinstance(validation, dict) or set(validation) != {"receipt", "review", "version"}
+                        or not isinstance(validation["receipt"], str) or not SHA.fullmatch(validation["receipt"])
+                        or validation["review"] != item["bound"]["settlement_report"]
+                        or type(validation["version"]) is not int or validation["version"] <= 0
+                        or not callable(confirm)):
+                    raise DecisionConflict("Settlement validation incomplete")
+                validation = dict(validation)
+        elif kind.name in self.validators:
             validation = self.validators[kind.name](
                 item, payload, prepared_events, session
             )
@@ -492,7 +569,7 @@ class ConsoleService(DecisionService):
             raise DecisionConflict("Required evidence validator is not configured")
         if self.inbox.item(item["id"])["bound"] != item["bound"]:
             raise DecisionConflict("Evidence changed, review again")
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             events = self.events(db)
             current_roles = self._roles(session["actor"]["id"], events)
             if not set(current_roles) & set(kind.roles) or {
@@ -593,6 +670,14 @@ class ConsoleService(DecisionService):
             if classification_ids:
                 value["classification_item_ids"] = classification_ids
                 value["item_decisions"] = dict(payload["item_decisions"])
+            self._live_write(db, token, [slot] if slot else kind.roles, deciding=True)
+            if confirm is not None:
+                receipt = confirm()
+                policy = self._authority().get("settlement")
+                if (not isinstance(policy, dict) or policy.get("sha256") != validation["review"]
+                        or policy.get("version") != validation["version"]
+                        or receipt != validation["receipt"]):
+                    raise DecisionConflict("Settlement validation incomplete or changed")
             event = self.append(
                 db, "tower_decision", value, session["actor"], session["id"]
             )
@@ -643,7 +728,7 @@ class ConsoleService(DecisionService):
             if typed["workload"] != item.get("workload"):
                 raise DecisionConflict("Rule workload does not match the request")
         # Drafts are journal records only, never engine requests or approvals.
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             for e in self.events(db):
                 if (
                     e["kind"] == "tower_proposal"
@@ -655,6 +740,7 @@ class ConsoleService(DecisionService):
                     ):
                         raise DecisionConflict("Request ID already used")
                     return e
+            self._live_write(db, token, {"agent", "operator", "rule-proposer"})
             return self.append(
                 db,
                 "tower_proposal",
@@ -679,10 +765,11 @@ class ConsoleService(DecisionService):
             )
 
     def export_session(self, token):
-        session = self._read_access(token)
-        with self.transaction() as db:
+        self._read_access(token)
+        with self.operator_transaction() as db:
             events = self.events(db)
-            return self.sign(
+            self._read_access(token, events=events)
+            export = self.sign(
                 {
                     "record_type": "tower-journal-export/1",
                     "scope": self.scope,
@@ -694,6 +781,8 @@ class ConsoleService(DecisionService):
                     "signature_type": "Service countersignature of authenticated operator intent",
                 }
             )
+            self._read_access(token, events=events)
+            return export
 
     def proof(self, token, decision_sha256):
         export = self.export_session(token)

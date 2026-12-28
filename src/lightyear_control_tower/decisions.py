@@ -10,16 +10,20 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from carddemo_oracle.compare import validate_normalization_ledger
 
@@ -113,6 +117,103 @@ def verify_envelope(envelope: dict, public_key: bytes) -> bool:
         return False
 
 
+def require(value):
+    if not value:
+        raise DecisionUnauthorized("Single sign-on refused")
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def fetch(url, form=None):
+    data = urlencode(form).encode("ascii") if form else None
+    request = Request(url, data, {"Accept": "application/json"})
+    with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=5) as response:
+        raw = response.read(262145)
+        require(response.status == 200 and len(raw) <= 262144)
+        return json.loads(raw)
+
+
+def challenge(secret):
+    return base64.urlsafe_b64encode(hashlib.sha256(secret.encode("ascii")).digest()).decode().rstrip("=")
+
+
+class OIDC:
+    authentication = "oidc-code-pkce"
+
+    def __init__(self, policy, operators):
+        require(isinstance(policy, dict) and set(policy) == {
+            "issuer", "authorization_endpoint", "token_endpoint", "jwks_uri", "client_id", "subjects"
+        })
+        for key in ("issuer", "authorization_endpoint", "token_endpoint", "jwks_uri"):
+            url = urlsplit(policy[key])
+            require(url.scheme == "https" and url.hostname and url.username is None
+                    and not url.fragment and not url.query and not url.password)
+        client = policy["client_id"]
+        require(isinstance(client, str) and client.strip())
+        subjects = policy["subjects"]
+        people = {o["id"] for o in operators if o.get("identity_kind", "human") in ("human", "customer")}
+        require(isinstance(subjects, dict) and subjects
+                and all(0 < len(k) <= 255 and k.isascii() and v in people for k, v in subjects.items())
+                and len(set(subjects.values())) == len(subjects))
+        self.policy = policy
+        self.pending = {}
+        self.lock = threading.Lock()
+
+    def start(self, binding, redirect):
+        require(isinstance(binding, str) and re.fullmatch("[a-f0-9]{64}", binding))
+        state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
+        with self.lock:
+            now = time.monotonic()
+            self.pending = {k: v for k, v in self.pending.items() if v[0] > now}
+            require(len(self.pending) < 64)
+            self.pending[state] = now + 180, challenge(binding), nonce, verifier, redirect
+        return {"url": self.policy["authorization_endpoint"] + "?" + urlencode({
+            "response_type": "code", "scope": "openid", "client_id": self.policy["client_id"],
+            "redirect_uri": redirect, "state": state, "nonce": nonce,
+            "code_challenge": challenge(verifier), "code_challenge_method": "S256",
+            "prompt": "select_account",
+        })}
+
+    def finish(self, payload, redirect):
+        try:
+            with self.lock:
+                deadline, binding, nonce, verifier, target = self.pending.pop(payload["state"])
+            require(deadline > time.monotonic() and target == redirect)
+            require(secrets.compare_digest(binding, challenge(payload["binding"])))
+            require(payload.get("iss", self.policy["issuer"]) == self.policy["issuer"])
+            code = payload["code"]
+            require(isinstance(code, str) and 0 < len(code) <= 8192)
+            result = fetch(self.policy["token_endpoint"], {
+                "client_id": self.policy["client_id"], "grant_type": "authorization_code",
+                "code": code, "redirect_uri": target, "code_verifier": verifier,
+            })
+            return self.validate(result["id_token"], nonce)
+        except Exception:
+            # Do not surface provider responses, codes, subjects or transport errors.
+            raise DecisionUnauthorized("Single sign-on refused") from None
+
+    def validate(self, token, nonce):
+        import jwt
+        header = jwt.get_unverified_header(token)
+        require(header["alg"] == "RS256" and header["kid"] and "crit" not in header)
+        keys = [k for k in fetch(self.policy["jwks_uri"])["keys"]
+                if k.get("kid") == header["kid"] and k["kty"] == "RSA"
+                and k.get("use", "sig") == "sig" and k.get("alg", "RS256") == "RS256"]
+        require(len(keys) == 1)
+        client = self.policy["client_id"]
+        claims = jwt.decode(token, jwt.PyJWK.from_dict(keys[0], algorithm="RS256").key,
+                            algorithms=["RS256"], issuer=self.policy["issuer"], audience=client,
+                            options={"require": ["exp", "iat", "sub", "nonce", "iss", "aud"],
+                                     "strict_aud": True})
+        require(claims.get("azp", client) == client and secrets.compare_digest(claims["nonce"], nonce))
+        require(type(claims["iat"]) is int and type(claims["exp"]) is int
+                and time.time() - 300 <= claims["iat"] <= time.time() < claims["exp"])
+        return self.policy["subjects"][claims["sub"]], claims["exp"]
+
+
 class DecisionService:
     def __init__(self, root: Path, authority: Path, database: Path | None = None, graph_identity=None, recover_runs: bool = True, decision_only: bool = True):
         from .kinds import default_registry
@@ -123,7 +224,10 @@ class DecisionService:
         self.root = root.resolve()
         self.decision_only = decision_only
         self.authority_path = authority.resolve()
-        config = json.loads(self.authority_path.read_text())
+        from .requests import Access, read_json
+        config = read_json(self.authority_path)
+        if "console_scope" in config and not hasattr(self, "scope"):
+            raise ValueError("Choose a separate front-page authority")
         if config.get("schema_version") != "1.0":
             raise ValueError("Unsupported decision authority configuration")
         from lightyear_workflow.cloudbank_extensions import WORKLOAD as CLOUDBANK
@@ -137,6 +241,12 @@ class DecisionService:
         self.key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
         self.key_id = hashlib.sha256(self.public_key).hexdigest()
         self.operators = config["operators"]
+        if not hasattr(self, "oidc"):
+            self.oidc = None
+            if "oidc" in config:
+                if "console_scope" in config or self.authority_path.is_relative_to(self.root):
+                    raise ValueError("Use a separate external authority for front-page SSO")
+                self.oidc = OIDC(config["oidc"], self.operators)
         ids = [operator["id"] for operator in self.operators]
         if not ids or len(ids) != len(set(ids)):
             raise ValueError("Operator identities must be nonempty and unique")
@@ -144,6 +254,7 @@ class DecisionService:
         self.database.parent.mkdir(parents=True, exist_ok=True)
         self.graph_identity = graph_identity or (lambda: "")
         self.sessions: dict[str, dict] = {}
+        self.access = Access(self, config)
         self.lock = threading.RLock()
         self.workers: list[threading.Thread] = []
         self.closing = False
@@ -155,7 +266,7 @@ class DecisionService:
         if not verify_envelope(self.sign({"probe": "authority-key-pair"}), self.public_key):
             raise ValueError("Decision signing key does not match the trusted public key")
         # An interrupted process is never silently retried or reported as a pass.
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             for run in self.runs(self.events(db)):
                 if recover_runs and not decision_only and run["status"] == "running":
                     self.append(db, "proof_finished", {**run, "status": "interrupted", "reason": "server-restarted"}, self.system_actor())
@@ -191,15 +302,29 @@ class DecisionService:
 
     @contextmanager
     def transaction(self):
+        """Verify and serialize journal operations, including headless recovery."""
         with self.lock, self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            events = self.events(db)
-            previous = ZERO
-            for sequence, event in enumerate(events, 1):
-                if event.get("sequence") != sequence or event.get("previous_sha256") != previous or not verify_envelope(event, self.public_key):
-                    raise ValueError("Decision journal integrity check failed; commands are blocked")
-                previous = event["content_sha256"]
+            self.verified_events(db)
             yield db
+
+    @contextmanager
+    def operator_transaction(self):
+        """Stage live policy before locking. Never fall back to journal-only access."""
+        if getattr(self, "access", None) is None:
+            raise DecisionUnauthorized("Live operator policy required")
+        with self.access.prepare(), self.transaction() as db:
+            yield db
+
+    def verified_events(self, db):
+        events = self.events(db)
+        previous = ZERO
+        for sequence, event in enumerate(events, 1):
+            if (event.get("sequence") != sequence or event.get("previous_sha256") != previous
+                    or not verify_envelope(event, self.public_key)):
+                raise ValueError("Decision journal integrity check failed; commands are blocked")
+            previous = event["content_sha256"]
+        return events
 
     @staticmethod
     def system_actor():
@@ -210,7 +335,17 @@ class DecisionService:
                 "value": base64.b64encode(self.key.sign(canonical(body))).decode()}}
 
     def events(self, db) -> list[dict]:
-        return [json.loads(row[0]) for row in db.execute("SELECT envelope FROM events ORDER BY sequence")]
+        # Append uses the SQLite key. Check it against both the signed number and
+        # the ordinal here, including for scoped readers that extend events().
+        events = []
+        rows = db.execute("SELECT sequence, envelope FROM events ORDER BY sequence")
+        for ordinal, (key, envelope) in enumerate(rows, 1):
+            event = json.loads(envelope)
+            if (key != ordinal or not isinstance(event, dict)
+                    or type(event.get("sequence")) is not int or event["sequence"] != key):
+                raise ValueError("Decision journal integrity check failed; commands are blocked")
+            events.append(event)
+        return events
 
     def append(self, db, kind: str, payload: dict, actor: dict, session_id: str | None = None) -> dict:
         row = db.execute("SELECT sequence, envelope FROM events ORDER BY sequence DESC LIMIT 1").fetchone()
@@ -222,33 +357,55 @@ class DecisionService:
         db.execute("INSERT INTO events VALUES (?, ?)", (sequence, canonical(event).decode()))
         return event
 
+    def front_policy(self):
+        self.access.current()
+
+    def front_sso(self, payload, redirect):
+        if not self.oidc or hasattr(self, "scope"):
+            raise DecisionUnauthorized("SSO unavailable")
+        self.front_policy()
+        operator_id, expiry = self.oidc.finish(payload, redirect)
+        person = next(o for o in self.operators if o["id"] == operator_id)
+        return self._front_session(person, self.oidc.authentication,
+                                   min(datetime.fromtimestamp(expiry, timezone.utc), utcnow()+timedelta(hours=1)))
+
     def login(self, credential: str) -> dict:
+        if self.oidc:
+            raise DecisionUnauthorized("Use single sign-on")
+        self.front_policy()
         supplied = hashlib.sha256(text_field(credential, "Operator credential", 300).encode()).hexdigest()
-        operator = next((item for item in self.operators if hmac.compare_digest(supplied, item["token_sha256"])), None)
-        if operator is None:
+        matches = [u for u in self.operators if hmac.compare_digest(supplied, u["token_sha256"])]
+        if len(matches) != 1:
             raise DecisionUnauthorized("The operator credential is not valid")
+        operator = matches[0]
+        return self._front_session(operator, "individual-local-credential", utcnow() + timedelta(hours=1))
+
+    def _front_session(self, operator, method, deadline):
+        if operator.get("disabled") or deadline <= utcnow():
+            raise DecisionUnauthorized("Operator unavailable")
         token = secrets.token_urlsafe(32)
         session = {"id": str(uuid.uuid4()), "actor": {"id": operator["id"], "name": operator["name"], "kind": "operator"},
-                   "roles": operator["roles"], "expires_at": (utcnow() + timedelta(hours=1)).isoformat()}
-        with self.transaction() as db:
-            self.append(db, "session_started", {"expires_at": session["expires_at"], "authentication": "individual-local-credential"}, session["actor"], session["id"])
-            self.sessions[token] = session
+                   "roles": operator["roles"], "authentication": method, "expires_at": deadline.isoformat()}
+        with self.operator_transaction() as db:
+            self.append(db, "session_started", {"expires_at": session["expires_at"], "authentication": method}, session["actor"], session["id"])
+            self.access.start(token, session)
         return {**session, "token": token}
 
     def authenticate(self, token: str, role: str | None = None) -> dict:
-        with self.lock:
-            session = self.sessions.get(token)
-            if not session or utcnow() >= datetime.fromisoformat(session["expires_at"]):
-                raise DecisionUnauthorized("Start a new operator session")
+        with self.access.prepare(), self.lock:
+            session = self.access.check(token)
+            if utcnow() >= datetime.fromisoformat(session["expires_at"]):
+                self.access.drop(token)
+                raise DecisionUnauthorized("Session expired")
             if role and role not in session["roles"]:
                 raise DecisionUnauthorized("Your operator role does not permit this action")
             return session
 
     def logout(self, token: str) -> dict:
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             session = self.authenticate(token)
             self.append(db, "session_ended", {}, session["actor"], session["id"])
-            del self.sessions[token]
+            self.access.drop(token)
         return {"status": "ended"}
 
     def ledger(self) -> tuple[dict, str]:
@@ -286,19 +443,22 @@ class DecisionService:
         return result
 
     def queue(self, token: str) -> dict:
-        session = self.authenticate(token)
-        with self.transaction() as db:
+        self.authenticate(token)
+        with self.operator_transaction() as db:
             events = self.events(db)
-            return {"items": self.items(events), "runs": self.runs(events), "session": session,
+            items, runs = self.items(events), self.runs(events)
+            session = self.authenticate(token)
+            return {"items": items, "runs": runs, "session": session,
                     "events": events[-100:], "supported_decisions": ["normalization"],
                     "proof_workloads": [WORKLOAD] if self.workload_id == WORKLOAD else []}
 
     def review(self, token: str, entry_id: str) -> dict:
         session = self.authenticate(token)
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             item = next((item for item in self.items(self.events(db)) if item["id"] == entry_id), None)
             if item is None:
                 raise KeyError(entry_id)
+            session = self.authenticate(token)
             self.append(db, "normalization_viewed", {"entry_id": entry_id, "entry_sha256": item["entry_sha256"],
                         "ledger_sha256": item["ledger_sha256"], "workload_id": self.workload_id}, session["actor"], session["id"])
             return item
@@ -317,7 +477,7 @@ class DecisionService:
             if not utcnow().date() < review_after <= utcnow().date() + timedelta(days=366):
                 raise ValueError("Review date must be in the next 366 days")
         request_id = str(uuid.UUID(text_field(payload.get("request_id"), "Request ID", 36)))
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             session = self.authenticate(token, self.normalization_kind.roles[0])
             events = self.events(db)
             for event in events:
@@ -334,12 +494,13 @@ class DecisionService:
                 raise DecisionConflict("Review the current normalization in this session before deciding")
             if outcome == "approved" and review_after > date.fromisoformat(item["rule"]["review_after"]):
                 raise ValueError("Review date cannot extend the governed ledger review date")
+            session = self.authenticate(token, self.normalization_kind.roles[0])
             return self.append(db, "normalization_decided", {"entry_id": item["id"], "entry_sha256": item["entry_sha256"],
                         "ledger_sha256": item["ledger_sha256"], "workload_id": self.workload_id, "outcome": outcome, "reason": reason,
                         "owner": owner, "review_after": review_after.isoformat() if outcome == "approved" else None,
                         "request_id": request_id, "request_sha256": digest(payload),
                         "previous_decision_sha256": payload.get("previous_decision_sha256"), "channel": "control-tower",
-                        "authentication": "individual-local-credential"}, session["actor"], session["id"])
+                        "authentication": session["authentication"]}, session["actor"], session["id"])
 
     @staticmethod
     def runs(events: list[dict]) -> list[dict]:
@@ -362,7 +523,7 @@ class DecisionService:
         if payload.get("workload_id") != WORKLOAD:
             raise ValueError("No approved proof runner is configured for this workload")
         request_id = str(uuid.UUID(text_field(payload.get("request_id"), "Request ID", 36)))
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             session = self.authenticate(token, "proof-runner")
             if self.closing:
                 raise DecisionConflict("Server is stopping; no new proof run was started")
@@ -409,7 +570,7 @@ class DecisionService:
         except Exception as exc:
             finished = {**run, "status": "failed", "reason": type(exc).__name__}
         finished["finished_at"] = utcnow().isoformat()
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             receipt = self.append(db, "proof_finished", finished, self.system_actor(), session["id"])
         (target / "proof.receipt.json").write_bytes(canonical(receipt) + b"\n")
 
@@ -417,7 +578,7 @@ class DecisionService:
         """Always checks authoritative current state; no trust in a caller-supplied pass."""
         if self.decision_only:
             raise DecisionUnauthorized("Qualification receipts are produced by the headless engine")
-        with self.transaction() as db:
+        with self.operator_transaction() as db:
             events = self.events(db)
             run = next((run for run in self.runs(events) if run["run_id"] == run_id), None)
             if run is None:
@@ -446,14 +607,17 @@ class DecisionService:
             return self.sign(body)
 
     def export_session(self, token: str) -> dict:
-        session = self.authenticate(token)
-        with self.transaction() as db:
+        self.authenticate(token)
+        with self.operator_transaction() as db:
             events = self.events(db)
+            session = self.authenticate(token)
             # Include the full chain so a verifier can verify continuity, plus a session index.
-            return self.sign({"schema_version": "1.0", "record_type": "control-tower-session-export",
-                              "session": session, "exported_at": utcnow().isoformat(), "events": events,
-                              "session_sequences": [e["sequence"] for e in events if e["session_id"] == session["id"]],
-                              "journal_head_sha256": events[-1]["content_sha256"] if events else ZERO})
+            export = self.sign({"schema_version": "1.0", "record_type": "control-tower-session-export",
+                                "session": session, "exported_at": utcnow().isoformat(), "events": events,
+                                "session_sequences": [e["sequence"] for e in events if e["session_id"] == session["id"]],
+                                "journal_head_sha256": events[-1]["content_sha256"] if events else ZERO})
+            self.authenticate(token)
+            return export
 
     def close(self):
         self.closing = True

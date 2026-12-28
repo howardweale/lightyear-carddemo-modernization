@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from .decisions import DecisionConflict, DecisionUnauthorized, canonical
+from . import settlement
 from .requests import identifier
 from .campaign_observer import CampaignRegistry
 from .features import feature
@@ -29,6 +30,8 @@ READ_ROUTES = frozenset(
         "events",
         "arrivals",
         "knowledge",
+        "people",
+        "settlement",
         "business-rules",
         "programs",
         "program",
@@ -48,13 +51,33 @@ class ConsoleAPI:
 
             self.carddemo = CarddemoAPI(service)
             return
+        if "settlement-acceptance" in service.registry.names():
+            service.settlement_validator = settlement
         self.campaigns = CampaignRegistry(service.root, service.scope)
         workflows = feature("workflows")
         workspace = feature("workspace")
         self.workflows = workflows.WorkflowValidation(service) if workflows else None
         self.workspace = workspace.Workspace(service) if workspace else None
 
+    def _settlement_reader(self, token):
+        session = self.service._read_access(token)
+        if self.carddemo or session["actor"]["kind"] != "human" or "agent" in session["roles"]:
+            return None
+        return session["scope"], session["id"], session["actor"]["id"]
+
     def read(self, route, token, args):
+        if route == "people":
+            return self.service.people(token)
+        if route == "settlement":
+            reader = self._settlement_reader(token)
+            if reader is None:
+                return {"available": False}
+            report = settlement.view(self.service)
+            # Assembly runs outside the journal lock. Check the current grant
+            # and the original human session again before disclosing the result.
+            if self._settlement_reader(token) != reader:
+                raise DecisionUnauthorized("Settlement viewer access changed")
+            return report
         if route == "posttran-close-capability":
             session = self.service._read_access(token)
             if (self.service.scope != "factory" or session["actor"]["kind"] != "human"
@@ -244,6 +267,8 @@ def create_server(service, *, port=8766, assets=None):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header(
                 "Content-Security-Policy",
@@ -254,6 +279,11 @@ def create_server(service, *, port=8766, assets=None):
 
         def process(self, write=False):
             try:
+                if len(self.headers.get_all("Host", [])) != 1 or (write and (
+                        len(self.headers.get_all("Origin", [])) != 1
+                        or len(self.headers.get_all("Content-Length", [])) != 1
+                        or "Transfer-Encoding" in self.headers)):
+                    raise DecisionUnauthorized("Ambiguous request")
                 host = self.headers.get("Host", "")
                 allowed = {
                     "127.0.0.1:" + str(self.server.server_port),
@@ -261,6 +291,8 @@ def create_server(service, *, port=8766, assets=None):
                 }
                 if host not in allowed:
                     raise DecisionUnauthorized("Host refused")
+                if service.oidc and host != "127.0.0.1:" + str(self.server.server_port):
+                    raise DecisionUnauthorized("Use the registered loopback redirect")
                 if write and self.headers.get("Origin") != "http://" + host:
                     raise DecisionUnauthorized("Same-origin request required")
                 url = urlsplit(self.path)
@@ -274,6 +306,8 @@ def create_server(service, *, port=8766, assets=None):
                     return self.send(
                         200, path.read_bytes(), content_type=mime + "; charset=utf-8"
                     )
+                if not write and url.path == "/auth/mode":
+                    return self.send(200, {"sso": bool(service.oidc)})
                 if not url.path.startswith("/api/tower/"):
                     return self.send(404, {"error": "route-not-found"})
                 route = url.path.removeprefix("/api/tower/")
@@ -295,6 +329,13 @@ def create_server(service, *, port=8766, assets=None):
                     payload = json.loads(raw)
                     if not isinstance(payload, dict):
                         raise ValueError("Object required")
+                    if route in ("sso-start", "sso-finish"):
+                        if not service.oidc:
+                            raise DecisionUnauthorized("SSO unavailable")
+                        redirect = "http://" + host + "/"
+                        result = (service.oidc.start(payload.get("binding"), redirect)
+                                  if route == "sso-start" else service.single_sign_on(payload, redirect))
+                        return self.send(200, result)
                     result = (
                         service.login(payload.get("credential"))
                         if route == "session"
@@ -316,6 +357,8 @@ def create_server(service, *, port=8766, assets=None):
                 return self.send(200, result)
             except DecisionUnauthorized:
                 return self.send(403, {"error": "role-or-session-refused"})
+            except settlement.SettlementConflict:
+                return self.send(409, {"error": "settlement-evidence-incomplete-or-changed"})
             except DecisionConflict:
                 return self.send(
                     409, {"error": "evidence-or-decision-changed-review-again"}

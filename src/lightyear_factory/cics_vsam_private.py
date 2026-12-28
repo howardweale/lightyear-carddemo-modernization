@@ -1,26 +1,8 @@
 from __future__ import annotations
 
-import importlib.util
-import os
 import sys
-from pathlib import Path
 
-
-def _candidate() -> object:
-    workspace = Path(
-        os.environ.get("LIGHTYEAR_CICS_VSAM_WORKSPACE")
-        or os.environ.get("LIGHTYEAR_FACTORY_WORKSPACE", "")
-    ).resolve()
-    path = workspace / "factory" / "benchmarks" / "cics_vsam_account_candidate.py"
-    if not workspace.is_dir() or workspace not in path.resolve().parents or not path.is_file():
-        raise RuntimeError("CICS/VSAM candidate is unavailable")
-    spec = importlib.util.spec_from_file_location("lightyear_cics_vsam_candidate", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("CICS/VSAM candidate cannot be loaded")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+from .candidate_probe import isolated_candidate, workspace_candidate
 
 
 def policy_checks(candidate: object) -> tuple[bool, ...]:
@@ -60,7 +42,12 @@ def policy_checks(candidate: object) -> tuple[bool, ...]:
 
 
 def main() -> int:
-    checks = policy_checks(_candidate())
+    path = workspace_candidate(
+        "factory/benchmarks/cics_vsam_account_candidate.py", "CICS/VSAM",
+        "LIGHTYEAR_CICS_VSAM_WORKSPACE", "LIGHTYEAR_FACTORY_WORKSPACE",
+    )
+    with isolated_candidate(path) as candidate:
+        checks = policy_checks(candidate)
     if all(checks):
         print("CICS/VSAM private account-view gate passed")
         return 0

@@ -47,12 +47,12 @@ production authorities. No private key is distributed.
 
 Each receipt stores a fingerprint of `__init__.py`, `engine.py`, `language.py` and
 `strength.py`. After any edit to those files, a stored receipt is replayed with the
-code that issued it. `RECORDED` in `evaluator_history.py` maps the fingerprint to a
-commit on `main`.
+code that issued it. `RECORDED` in `engine.py` maps the fingerprint to a commit on
+`main`.
 
 - Comment and layout edits need nothing more, once the fingerprint is recorded.
-- Before editing the evaluator behind a newly stored receipt, add its fingerprint
-  and its commit on `main` to `RECORDED`.
+- If the evaluator behind a newly stored receipt is not in `RECORDED` yet, add its
+  fingerprint and its commit on `main` in the same pull request as the edit.
 - If an edit is meant to change answers, mark the earlier evaluator as superseded in
   the same pull request.
 

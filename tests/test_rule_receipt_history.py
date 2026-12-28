@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from lightyear_business_rules import engine, evaluator_history as history
+from lightyear_business_rules import engine
 from lightyear_business_rules.engine import replay, rules_from_mappings
 from lightyear_business_rules.language import RuleError
 
@@ -22,9 +22,9 @@ DOCS = ROOT / "docs/business-rules"
 MAPPING = ROOT / "knowledge/mappings/carddemo-intcalc-executable.json"
 # One stored receipt from each evaluator: fingerprint, folder, file prefix.
 STORED = (
-    (history.FIRST, DOCS / "evidence", "intcalc"),
-    (history.SECOND, DOCS / "evidence-strength-v1", "new"),
-    (history.THIRD, DOCS / "evidence-strength-v2", "new"),
+    (engine.FIRST, DOCS / "evidence", "intcalc"),
+    (engine.SECOND, DOCS / "evidence-strength-v1", "new"),
+    (engine.THIRD, DOCS / "evidence-strength-v2", "new"),
 )
 
 # Replays the third evaluator's receipt inside a separate copy of the source.
@@ -84,15 +84,15 @@ class ReceiptHistoryTests(unittest.TestCase):
         if main:
             objects = git(ROOT, "rev-parse", "--path-format=absolute", "--git-path", "objects")
             (root / ".git/objects/info/alternates").write_text(objects + "\n", encoding="utf-8", newline="\n")
-            git(root, "update-ref", history.MAIN, main)
+            git(root, "update-ref", engine.MAIN, main)
         return root
 
     def replay_edited_copy(self, edits):
         """Replay the third evaluator's receipt with text added to a copy of the source files."""
-        root = self.repository(git(ROOT, "rev-parse", history.MAIN))
+        root = self.repository(git(ROOT, "rev-parse", engine.MAIN))
         shutil.copytree(ROOT / "src", root / "src", ignore=shutil.ignore_patterns("__pycache__"))
         for name, text in edits.items():
-            with (root / history.PACKAGE / name).open("a", encoding="utf-8", newline="\n") as stream:
+            with (root / engine.PACKAGE / name).open("a", encoding="utf-8", newline="\n") as stream:
                 stream.write(text)
         folder, prefix = STORED[2][1:]
         finished = subprocess.run(
@@ -109,11 +109,11 @@ class ReceiptHistoryTests(unittest.TestCase):
                 self.assertEqual(fingerprint, receipt["evaluator_sha256"])
                 result = replay(receipt, self.rules, records, key)
                 self.assertEqual("passed", result["status"])
-                self.assertEqual(history.RECORDED[fingerprint].commit, result["evaluator"])
+                self.assertEqual(engine.RECORDED[fingerprint].commit, result["evaluator"])
 
     def test_only_the_first_two_evaluators_are_superseded(self):
-        self.assertEqual({history.FIRST: True, history.SECOND: True, history.THIRD: False},
-                         {fingerprint: evaluator.superseded for fingerprint, evaluator in history.RECORDED.items()})
+        self.assertEqual({engine.FIRST: True, engine.SECOND: True, engine.THIRD: False},
+                         {fingerprint: evaluator.superseded for fingerprint, evaluator in engine.RECORDED.items()})
 
     def test_an_altered_receipt_record_or_rule_is_refused(self):
         for _, folder, prefix in STORED:
@@ -128,7 +128,7 @@ class ReceiptHistoryTests(unittest.TestCase):
                 self.refused("rule-replay-mismatch", receipt, records, key, rules)
 
     def test_missing_history_fails_even_where_a_copy_is_kept(self):
-        with mock.patch.object(history, "ROOT", self.repository()):
+        with mock.patch.object(engine, "ROOT", self.repository()):
             for _, folder, prefix in STORED:
                 with self.subTest(folder=folder.name):
                     self.refused("evaluator-history-missing", *stored(folder, prefix))
@@ -136,43 +136,43 @@ class ReceiptHistoryTests(unittest.TestCase):
     def test_a_commit_that_is_not_on_main_is_refused(self):
         for fingerprint, folder, prefix in STORED:
             with self.subTest(folder=folder.name):
-                before = git(ROOT, "rev-parse", history.RECORDED[fingerprint].commit + "^")
-                with mock.patch.object(history, "ROOT", self.repository(before)):
+                before = git(ROOT, "rev-parse", engine.RECORDED[fingerprint].commit + "^")
+                with mock.patch.object(engine, "ROOT", self.repository(before)):
                     self.refused("evaluator-commit-not-on-main", *stored(folder, prefix))
 
     def test_a_commit_with_other_code_is_refused(self):
-        wrong = history.Evaluator(history.RECORDED[history.SECOND].commit, history.FIRST_FILES, superseded=True)
-        with mock.patch.object(history, "RECORDED", {history.FIRST: wrong}):
+        wrong = engine.Evaluator(engine.RECORDED[engine.SECOND].commit, engine.FIRST_FILES, superseded=True)
+        with mock.patch.object(engine, "RECORDED", {engine.FIRST: wrong}):
             self.refused("evaluator-code-mismatch", *stored(*STORED[0][1:]))
 
     def test_an_unrecorded_evaluator_is_refused(self):
-        with mock.patch.object(history, "RECORDED", {}):
+        with mock.patch.object(engine, "RECORDED", {}):
             self.refused("evaluator-not-recorded", *stored(*STORED[0][1:]))
 
     def test_a_slow_or_broken_evaluator_is_refused(self):
-        with mock.patch.object(history, "RUN_SECONDS", 0.001):
+        with mock.patch.object(engine, "RUN_SECONDS", 0.001):
             self.refused("evaluator-run-timed-out", *stored(*STORED[0][1:]))
-        with mock.patch.object(history, "RUNNER", "raise SystemExit(1)"):
+        with mock.patch.object(engine, "RUNNER", "raise SystemExit(1)"):
             self.refused("evaluator-run-failed", *stored(*STORED[0][1:]))
 
     def test_comment_and_layout_edits_pass(self):
         note = "\n\n\n# A note that changes no answer.\n"
-        fingerprint, source = self.replay_edited_copy(dict.fromkeys(history.FILES, note))
+        fingerprint, source = self.replay_edited_copy(dict.fromkeys(engine.FILES, note))
         self.assertNotEqual(engine.implementation_hash(), fingerprint)
-        self.assertEqual(history.RECORDED[history.THIRD].commit, source)
+        self.assertEqual(engine.RECORDED[engine.THIRD].commit, source)
 
     def test_an_edit_that_changes_an_answer_fails(self):
         self.assertEqual("evaluator-answers-changed", self.replay_edited_copy({"engine.py": CHANGED_ANSWER})[1])
 
     def test_a_download_without_git_uses_a_kept_copy_only_while_it_matches(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(history, "ROOT", Path(folder)):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(engine, "ROOT", Path(folder)):
             for fingerprint, evidence, prefix in STORED:
                 with self.subTest(folder=evidence.name):
                     receipt, records, key = stored(evidence, prefix)
                     copies = engine.KEPT_COPIES.get(fingerprint)
-                    files = history.RECORDED[fingerprint].files
+                    files = engine.RECORDED[fingerprint].files
                     package = Path(engine.__file__).parent
-                    if copies and history.code_fingerprint(package, files, copies) == fingerprint:
+                    if copies and engine.code_fingerprint(package, files, copies) == fingerprint:
                         result = replay(receipt, self.rules, records, key)
                         self.assertEqual("kept-copy", result["evaluator"])
                     else:

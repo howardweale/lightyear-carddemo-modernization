@@ -2,6 +2,7 @@
 from contextlib import closing, contextmanager
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -45,6 +46,7 @@ class Station:
         if fault == "alias":
             self.b = self.a
         self.reads = 0
+        self.witnessed_cut_fault = False
         with connection(self.local, create=True) as db:
             if side == "legacy":
                 db.execute("CREATE TABLE ledger (balance, last)")
@@ -82,21 +84,38 @@ class Station:
                 db.execute("BEGIN IMMEDIATE")
             except sqlite3.OperationalError as exc:
                 if exc.sqlite_errorcode == sqlite3.SQLITE_BUSY:
+                    if self.fault == "cut_exit":
+                        self.child.stdin.write(b"exit\n")
+                        self.child.stdin.flush()
+                        if self.child.wait(timeout=15) != 4:
+                            raise AssertionError("missing controlled self-exit")
+                    if self.fault in ("cut_exit", "cut_tail"):
+                        self.witnessed_cut_fault = True
                     return True
                 raise
             db.rollback()
             return False
 
     def _args(self, role):
-        return [sys.executable, "-I", "-B", "-u", str(FIXTURE), role, self.fault]
+        exe = getattr(sys, "_base_executable", None) if os.name == "nt" else None
+        return [exe or sys.executable, "-I", "-B", "-u", str(FIXTURE), role, self.fault]
 
     def start(self):
-        child = subprocess.Popen(self._args(self.side), cwd=self.local, stdin=subprocess.PIPE,
-                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        writer = identifier()
+        self.child = subprocess.Popen(self._args(self.side) + [writer], cwd=self.local,
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL)
         build = PLAN["builds"][self.side]
-        return ProcessWorker(child, executable=build["binary"], decoder=build["decoder"],
-                             configuration=build["configuration"], store=self.a,
-                             process=identifier(), writer=identifier())
+        worker = ProcessWorker(self.child, executable=build["binary"], decoder=build["decoder"],
+                               configuration=build["configuration"], store=self.a,
+                               process=identifier(), writer=writer)
+        try:
+            if (self.local / writer).read_text(encoding="ascii") != str(self.child.pid):
+                raise AssertionError("the direct process must be the database writer")
+        except BaseException:
+            worker.terminate_and_wait()
+            raise
+        return worker
 
     def finish(self, worker):
         worker.child.stdin.close()
@@ -111,11 +130,22 @@ class Station:
 
 
 def exercise(fault="", only_target=False):
+    station = 0
+
     @contextmanager
     def provision(side):
+        nonlocal station
+        station += 1
         with tempfile.TemporaryDirectory() as path:
             mode = "" if only_target and side == "legacy" else fault
-            yield Station(Path(path).resolve(), side, mode)
+            if mode in ("cut_exit", "cut_tail") and station != 2:
+                mode = ""
+            controller = Station(Path(path).resolve(), side, mode)
+            try:
+                yield controller
+            finally:
+                if mode in ("cut_exit", "cut_tail") and not controller.witnessed_cut_fault:
+                    raise AssertionError("test failed to reach the live transaction barrier")
     return probe(PLAN, digest(PLAN), provision)
 
 
@@ -164,6 +194,19 @@ class Recovery(unittest.TestCase):
         report = probe(PLAN, digest(PLAN), suppress)
         self.assertFalse(report["cases"][0]["complete"])
         self.assertEqual(report["status"], "indeterminate")
+
+    def test_self_exit_and_trailing_byte_at_a_real_cut(self):
+        for fault in ("cut_exit", "cut_tail"):
+            with self.subTest(fault=fault):
+                report = exercise(fault)
+                self.assertEqual(report["status"], "indeterminate", report)
+                control, interrupted = report["cases"]
+                self.assertTrue(control["complete"])
+                self.assertEqual(interrupted["cut"], "before_commit")
+                self.assertFalse(interrupted["forced"])
+                self.assertFalse(interrupted["complete"])
+                self.assertEqual([o["point"] for o in interrupted["observations"]],
+                                 ["baseline", "opened"])
 
     def test_missing_evidence_or_early_exit(self):
         for fault in ("early", "exit", "blind", "premature", "alias"):

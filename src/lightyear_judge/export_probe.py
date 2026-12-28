@@ -41,13 +41,14 @@ def _metadata(folder, name, pin):
     return strict_json(raw.decode("utf-8"))
 
 
-def _inputs(folder, plan_pin, inventory_pin):
+def _plan(folder, plan_pin):
     plan = _metadata(folder, "plan.json", plan_pin)
     _keys(plan, "format", "snapshot", "environments", "datasets")
     _require(plan["format"] == "prism-exports/1")
     _pin(plan["snapshot"])
     environments = plan["environments"]
     _keys(environments, *SIDES)
+    _require(len({_pin(value) for value in environments.values()}) == len(SIDES))
     datasets = plan["datasets"]
     _require(type(datasets) is list and 1 <= len(datasets) <= 256)
     schemas = set()
@@ -59,6 +60,12 @@ def _inputs(folder, plan_pin, inventory_pin):
         _number(item["min_rows"])
         _number(item["min_bytes"])
     _require(len(schemas) == len(datasets) and any(d["min_rows"] for d in datasets))
+    return plan
+
+
+def _inputs(folder, plan_pin, inventory_pin):
+    plan = _plan(folder, plan_pin)
+    environments, datasets = plan["environments"], plan["datasets"]
     inventory = _metadata(folder, "inventory.json", inventory_pin)
     _keys(inventory, "plan", *SIDES)
     _require(inventory["plan"] == plan_pin)
@@ -129,8 +136,9 @@ def write_record(stream, profile, key, fields):
 
 def capture(folder, plan_sha256, side, run, index, rows, control_total):
     """Write an ordinary sorted export once. Get control_total from a separate source."""
-    plan = _metadata(Path(folder), "plan.json", plan_sha256)
-    _require(plan["format"] == "prism-exports/1" and side in SIDES)
+    plan = _plan(Path(folder), plan_sha256)
+    _require(side in SIDES and run not in plan["environments"].values())
+    prefix = header(plan_sha256, side, run, index)
     dataset = plan["datasets"][_number(index, 0, len(plan["datasets"]) - 1)]
     _number(control_total)
     path = Path(folder) / f"{side}-{index:03d}.prx"
@@ -144,7 +152,7 @@ def capture(folder, plan_sha256, side, run, index, rows, control_total):
 
     with path.open("xb") as stream:
         sink = Sink()
-        sink.write(header(plan_sha256, side, run, index))
+        sink.write(prefix)
         for key, fields in rows:
             _require(previous is None or previous < key)
             _require(type(fields) in (list, tuple) and len(fields) == dataset["fields"])

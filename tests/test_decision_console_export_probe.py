@@ -71,6 +71,21 @@ class Exports(unittest.TestCase):
         self.assertNotIn("private", output.getvalue())
         return json.loads(output.getvalue())
 
+    def test_invalid_plan_refused_before_extraction(self):
+        rows = [(b"part5", [b"3", None])]
+        self.setup_files([("generic", rows, rows)])
+        path = self.root / "target-000.prx"
+        path.unlink()
+        plan_file = self.root / "plan.json"
+        plan = json.loads(plan_file.read_bytes())
+        del plan["datasets"][0]["schema"]
+        self.plan = save(plan_file, plan)
+        source = iter(rows)
+        with self.assertRaises(ValueError):
+            probe.capture(self.root, self.plan, "target", token("capture"), 0, source, 1)
+        self.assertFalse(path.exists())
+        self.assertEqual(list(source), rows)
+
     def test_capture_with_external_counts(self):
         rows = [(b"part5", [b"3", None])]
         self.setup_files([("generic", rows, rows)])
@@ -147,6 +162,19 @@ class Exports(unittest.TestCase):
         result = self.evaluate(2)
         self.assertEqual(result["pairs"][0]["field_changes"], [0, 1])
         self.assertEqual(result["gaps"], [[1, "capture"]])
+
+    def test_last_digest_failure_keeps_first_pair_difference(self):
+        base = [(b"k", [b"private", b"original"])]
+        other = [(b"k", [b"private", b"edited"])]
+        self.setup_files([("generic", base, other), ("ksds", base, base)])
+        self.inventory["target"]["files"][1]["sha256"] = token("wrong file digest")
+        self.seal()
+        result = self.evaluate(2)
+        self.assertEqual(result["status"], "indeterminate")
+        self.assertEqual(result["gaps"], [[1, "capture"]])
+        self.assertEqual(len(result["pairs"]), 1)
+        self.assertEqual(result["pairs"][0]["index"], 0)
+        self.assertEqual(result["pairs"][0]["field_changes"], [0, 1])
 
     def test_independent_pins_counts_and_floor(self):
         rows = [(b"k", [b"", None])]

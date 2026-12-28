@@ -1,5 +1,7 @@
 """Disposable synthetic applications. Start the sender and receiver separately."""
 import json
+import os
+from pathlib import Path
 import sqlite3
 import sys
 
@@ -24,8 +26,9 @@ def receive(fault):
         db.commit()
 
 
-def send(kind, fault):
+def send(kind, fault, pid_file):
     db = connect()
+    Path(pid_file).write_text(str(os.getpid()), encoding="ascii")
     for line in sys.stdin:
         request = json.loads(line)
         op = request["op"]
@@ -60,7 +63,15 @@ def send(kind, fault):
             result = dict(status="repeat" if repeat else "paid")
         else:
             sys.exit(3)
-        print(json.dumps(dict(op=op, ticket=request["ticket"], value=result)), flush=True)
+        frame = json.dumps(dict(op=op, ticket=request["ticket"], value=result))
+        tail = b"!" if op == "stage" and fault == "cut_tail" else b""
+        sys.stdout.buffer.write(frame.encode("ascii") + b"\n" + tail)
+        sys.stdout.buffer.flush()
+        if op == "stage" and fault == "cut_exit":
+            # Wait until the observer has seen the staged frame and live write lock.
+            if sys.stdin.readline().strip() == "exit":
+                sys.exit(4)
+            sys.exit(5)
         if fault == "premature" and op == "commit":
             print("early reply", flush=True)
     db.close()

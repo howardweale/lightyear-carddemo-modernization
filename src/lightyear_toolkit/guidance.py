@@ -28,12 +28,16 @@ def guidance(projection, roots, *, now=None, cap=4096, include_inferred=False, r
         raise ValueError('live revocation channel required for guidance')
     revoked=revocations.read() if revocations is not None else set()
     below={r:0 for r in roots}
-    todo=list(roots);children={}
+    todo=list(roots)
+    children={}
     for e in projection['edges']:
-        if e['relation']=='CONTAINS':children.setdefault(e['source'],[]).append(e['target'])
+        if e['relation']=='CONTAINS':
+            children.setdefault(e['source'],[]).append(e['target'])
     for n in todo:
         for child in children.get(n,[]):
-            if child not in below:below[child]=below[n]+1;todo.append(child)
+            if child not in below:
+                below[child]=below[n]+1
+                todo.append(child)
     rows = []
     for a in projection.get("annotations", []):
         if (

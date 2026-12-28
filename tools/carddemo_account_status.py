@@ -15,7 +15,8 @@ def encoded(value):
 
 def _proof(root):
     root = Path(root)
-    if not (root/INDEX).exists(): return None
+    if not (root/INDEX).exists():
+        return None
     return load_account_group(root, None, json_document((root/INDEX).read_bytes()))
 
 
@@ -36,7 +37,8 @@ def _record(proof):
 
 def paragraph(record):
     """Summarise the account proof in one paragraph, including what remains open."""
-    if record is None: return 'Account group proof has not been published.'
+    if record is None:
+        return 'Account group proof has not been published.'
     score = record['mutation']
     return (f"COACTUPC: {record['validation_paragraph_count']} validation paragraphs in {len(record['groups'])} groups; "
         f"120 journeys and 678 interactions per API, browser and mutation-reference run. "
@@ -51,7 +53,8 @@ def outputs(record):
     text = '# COACTUPC group proof\n\n' + paragraph(record) + '\n\n'
     text += f"Measurement date: {record['measurement_date']}; original receipt date: {record['original_receipt_date']}.\n\n"
     text += record['measurement_base_note'] + '\n\n| Class | Killed / all |\n| --- | ---: |\n'
-    for name, row in record['classes'].items(): text += f"| {name} | {row['killed']} / {row['total']} |\n"
+    for name, row in record['classes'].items():
+        text += f"| {name} | {row['killed']} / {row['total']} |\n"
     text += '\n' + record['observations']['commarea'] + '\n'
     result = {stem+'.json': encoded(record), stem+'.md': text.encode()}
     for group, scope in record['groups'].items():
@@ -65,7 +68,8 @@ def outputs(record):
 def load(root=ROOT):
     """Return the published record, or None. Refuses if a published file has changed."""
     proof = _proof(root)
-    if proof is None: return None
+    if proof is None:
+        return None
     record = _record(proof)
     for path, raw in outputs(record).items():
         if (Path(root)/path).exists() and (Path(root)/path).read_bytes() != raw:
@@ -76,21 +80,26 @@ def load(root=ROOT):
 def inputs(root=ROOT):
     """List the files the account status depends on."""
     proof = _proof(root)
-    if proof is None: return []
+    if proof is None:
+        return []
     record = _record(proof)
     return [INDEX, *proof['inputs'], *[p for p in outputs(record) if (Path(root)/p).is_file()]]
 
 
 def publish_ci(output, root=ROOT):
     record = load(root)
-    if record is None: raise ValueError('account-publication-input-missing')
+    if record is None:
+        raise ValueError('account-publication-input-missing')
     for path, raw in outputs(record).items():
-        target = Path(output)/path; target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists() and target.read_bytes() != raw: raise ValueError('account-publication-overwrite')
+        target = Path(output)/path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists() and target.read_bytes() != raw:
+            raise ValueError('account-publication-overwrite')
         target.write_bytes(raw)
 
 
 if __name__ == '__main__':
     import argparse
-    parser = argparse.ArgumentParser(); parser.add_argument('--out', required=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--out', required=True)
     publish_ci(parser.parse_args().out)

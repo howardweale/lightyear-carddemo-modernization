@@ -10,7 +10,8 @@ def check_render_route(root,service):
     # Remove comments but retain literals so a commented-out call cannot serve as proof.
     code=re.sub(r'"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*',lambda m:m[0] if m[0].startswith('"') else ' ',service)
     bodies=re.findall(r'private SourceEdits edits\(Commarea area\)\{([^{}]*)\}',code)
-    if bodies!=[BODY]:raise ValueError('render-service-routing')
+    if bodies!=[BODY]:
+        raise ValueError('render-service-routing')
     for name,digest in MODELS.items():
         path=Path(root)/JAVA/name
         if not path.is_file() or sha256(path.read_bytes().replace(b'\r\n',b'\n')).hexdigest()!=digest:

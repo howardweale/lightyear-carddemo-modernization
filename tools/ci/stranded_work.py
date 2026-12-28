@@ -29,7 +29,8 @@ class GitHub:
 
     def request(self, route, method='GET', data=None):
         command = ['gh', 'api', self.prefix + route, '--method', method]
-        if data is not None: command += ['--input', '-']
+        if data is not None:
+            command += ['--input', '-']
         route_label = route.split('?', 1)[0]
         if len(route_label) > 200 or not re.fullmatch(r'[A-Za-z0-9_./-]+', route_label):
             route_label = 'redacted'
@@ -59,9 +60,11 @@ class GitHub:
         result = []
         for page in range(1, 1001):
             batch = self.request(route + ('&' if '?' in route else '?') + f'per_page=100&page={page}')
-            if not isinstance(batch, list): raise ValueError('stranded-work-page')
+            if not isinstance(batch, list):
+                raise ValueError('stranded-work-page')
             result.extend(batch)
-            if len(batch) < 100: return result
+            if len(batch) < 100:
+                return result
         raise ValueError('stranded-work-pagination')
 
 
@@ -77,14 +80,18 @@ def closed_prs(client):
 
 
 def audit(client, now):
-    now = now.astimezone(timezone.utc); cutoff = now - timedelta(days=14)
+    now = now.astimezone(timezone.utc)
+    cutoff = now - timedelta(days=14)
     main = oid(client.request('git/ref/heads/main')['object']['sha'])
     candidates = []
     for pr in closed_prs(client):
-        if not pr.get('merged_at') or pr['base']['ref'] == 'main': continue
+        if not pr.get('merged_at') or pr['base']['ref'] == 'main':
+            continue
         merged = timestamp(pr['merged_at'])
-        if cutoff <= merged <= now: candidates.append(pr)
-    cache = {}; rows = []
+        if cutoff <= merged <= now:
+            candidates.append(pr)
+    cache = {}
+    rows = []
     for pr in sorted(candidates, key=lambda p: p['number']):
         commits = client.pages(f'pulls/{pr["number"]}/commits')
         detail = client.request(f'pulls/{pr["number"]}')
@@ -94,18 +101,22 @@ def audit(client, now):
         if detail['head']['sha'] != pr['head']['sha'] or detail['base']['ref'] != pr['base']['ref']:
             raise ValueError('stranded-work-pr-moved')
         hashes = [oid(c['sha']) for c in commits]
-        if len(hashes) != len(set(hashes)): raise ValueError('stranded-work-duplicate-commit')
+        if len(hashes) != len(set(hashes)):
+            raise ValueError('stranded-work-duplicate-commit')
         missing = []
         for commit in hashes:
             if commit not in cache:
                 comparison = client.request(f'compare/{main}...{commit}')
-                status = comparison['status']; ahead = comparison['ahead_by']
+                status = comparison['status']
+                ahead = comparison['ahead_by']
                 if status not in ('identical', 'behind', 'ahead', 'diverged') or type(ahead) is not int or ahead < 0:
                     raise ValueError('stranded-work-comparison')
                 reachable = status in ('identical', 'behind')
-                if reachable != (ahead == 0): raise ValueError('stranded-work-inconsistent-comparison')
+                if reachable != (ahead == 0):
+                    raise ValueError('stranded-work-inconsistent-comparison')
                 cache[commit] = reachable
-            if not cache[commit]: missing.append(commit)
+            if not cache[commit]:
+                missing.append(commit)
         if missing:
             rows.append(dict(pr=pr['number'], url=pr['html_url'], base=pr['base']['ref'],
                 merged_at=pr['merged_at'], head=oid(pr['head']['sha']),
@@ -124,7 +135,8 @@ def markdown(report):
     for row in report['stranded']:
         lines += [f"- [PR #{row['pr']}]({row['url']}) into `{row['base']}`; merged {row['merged_at']}; unreachable commits:"]
         lines += ['  - `' + commit + '`' for commit in row['unreachable_commits']]
-    if not report['stranded']: lines.append('None. All inspected PR commits are reachable from the pinned main snapshot.')
+    if not report['stranded']:
+        lines.append('None. All inspected PR commits are reachable from the pinned main snapshot.')
     lines += ['', 'Reachability is not a claim of CI success or behavioral equivalence. No merge is performed by this audit.']
     return '\n'.join(lines) + '\n'
 
@@ -132,10 +144,14 @@ def markdown(report):
 def update_issue(client, report):
     matches = [issue for issue in client.pages('issues?state=all')
                if 'pull_request' not in issue and MARKER in (issue.get('body') or '')]
-    if len(matches) > 1: raise ValueError('stranded-work-ambiguous-issue')
-    body = markdown(report); state = 'open' if report['stranded'] else 'closed'
-    if not matches and state == 'closed': return None
-    if matches and matches[0]['body'] == body and matches[0]['state'] == state: return matches[0]
+    if len(matches) > 1:
+        raise ValueError('stranded-work-ambiguous-issue')
+    body = markdown(report)
+    state = 'open' if report['stranded'] else 'closed'
+    if not matches and state == 'closed':
+        return None
+    if matches and matches[0]['body'] == body and matches[0]['state'] == state:
+        return matches[0]
     payload = dict(title='Merged work not reachable from main', body=body)
     if matches:
         payload['state'] = state
@@ -157,8 +173,10 @@ def main(argv=None):
     args.output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     body = markdown(report)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
-        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as stream: stream.write(body)
-    if args.issue: update_issue(client, report)
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as stream:
+            stream.write(body)
+    if args.issue:
+        update_issue(client, report)
     print(body)
     # Existing backlog is a report, not a deadlock that prevents its own landing PRs.
     return 0

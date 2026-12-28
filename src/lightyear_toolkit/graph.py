@@ -47,7 +47,8 @@ class GraphTools:
             from lightyear_knowledge_graph.local_onnx import LocalOnnxEmbedding
             config=trust['local_embeddings']
             provider=LocalOnnxEmbedding(config['directory'],config['manifest'])
-            if provider.version!=data['search_index']['provider']['version']:raise Refused('embedding-binding')
+            if provider.version!=data['search_index']['provider']['version']:
+                raise Refused('embedding-binding')
         return cls(data, manifest, decision, workspace, client,revocations=revocations,embedding_provider=provider)
 
     def _cursor(self, query, offset):
@@ -88,7 +89,8 @@ class GraphTools:
                     consumed += 1
                     page["truncated"] = True
                 break
-            page["items"].append(row); consumed += 1
+            page["items"].append(row)
+            consumed += 1
         more = offset + consumed < len(rows)
         page["truncated"] = page["truncated"] or more
         page["cursor"] = self._cursor(query, offset+consumed) if more else None
@@ -129,7 +131,8 @@ class GraphTools:
             rows.extend(dict(id=n["id"], kind=n["kind"], name=n["name"],
                 summary=n["statement"].split("\n")[0][:240],
                 provenance=self.index.node_by_id[n["id"]]["properties"]["provenance"]) for n in found)
-            if len(found)<100: break
+            if len(found)<100:
+                break
         return self._page(rows, digest(["search",query,kind]),limit,cursor)
 
     def _graph_guidance(self, node_id):

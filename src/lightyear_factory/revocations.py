@@ -15,10 +15,13 @@ def binding(ledger):
 
 def replace(path,value):
     """Write canonical JSON to ``path`` atomically."""
-    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
+    path=Path(path)
+    path.parent.mkdir(parents=True,exist_ok=True)
     temporary=path.with_name(path.name+'.tmp-'+os.urandom(8).hex())
     with temporary.open('xb') as f:
-        f.write(canonical(value));f.flush();os.fsync(f.fileno())
+        f.write(canonical(value))
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(temporary,path)
 
 
@@ -36,14 +39,18 @@ def subscriptions_for(ledger,events=None):
             expected.append(event['payload'])
     registry=ledger.path.with_suffix('.revocation-subscriptions.json')
     actual=json.loads(registry.read_bytes()) if registry.exists() else []
-    if actual != expected:raise ValueError('bound projection subscription missing or changed')
+    if actual != expected:
+        raise ValueError('bound projection subscription missing or changed')
     return expected
 
 
 def publish(ledger,signer,subscriptions,*,now=None):
     """Sign and write the current head and revocation list to every subscribed directory."""
-    events=ledger.events();states=ledger.replay(events);today=(now or datetime.now(timezone.utc)).date()
-    if subscriptions!=subscriptions_for(ledger,events):raise ValueError('subscription binding')
+    events=ledger.events()
+    states=ledger.replay(events)
+    today=(now or datetime.now(timezone.utc)).date()
+    if subscriptions!=subscriptions_for(ledger,events):
+        raise ValueError('subscription binding')
     common=dict(**validity(now),channel=binding(ledger)['channel'],sequence=len(events)*10000000+today.toordinal(),ledger_sequence=len(events),
                 ledger_head=events[-1]['content_sha256'] if events else ZERO)
     # Publish each head first: an interrupted list update refuses guidance.
@@ -54,7 +61,8 @@ def publish(ledger,signer,subscriptions,*,now=None):
         for name in subscription['annotation_ids']:
             s=states.get(name)
             if (not s or s['status'] not in {'approved','proposed'} or outcome_summary(s)['flagged'] or
-                    date.fromisoformat(s.get('review_after',s['annotation']['review_after']))<=today):revoked.append(name)
+                    date.fromisoformat(s.get('review_after',s['annotation']['review_after']))<=today):
+                revoked.append(name)
         replace(directory/'revocations.json',signer.sign(dict(schema='annotation-revocations/1',**common,
             projection_sha256=subscription['projection_sha256'],revoked=sorted(revoked))))
 
@@ -80,5 +88,6 @@ def refresh(ledger,signer,*,now=None):
     Operators schedule this at less than 15 minutes (recommended five). Missing
     subscription state refuses; offline authorities cause readers to fail closed.
     """
-    if signer.public!=ledger.ledger_key:raise ValueError('revocation authority')
+    if signer.public!=ledger.ledger_key:
+        raise ValueError('revocation authority')
     return publish(ledger,signer,subscriptions_for(ledger),now=now)

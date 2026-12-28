@@ -227,7 +227,10 @@ def main():
             report = (state["runner"].report if "runner" in state else
                       dict(schema="verify-smoke-walkthrough/1", steps=[], attempts=[], final_journal_head_sha256=None, model_calls=0))
             report.update(status="failed", error="walkthrough-preflight-or-transport-failure")
-        json.dump(report, output, indent=2);output.write("\n");output.flush();os.fsync(output.fileno())
+        json.dump(report, output, indent=2)
+        output.write("\n")
+        output.flush()
+        os.fsync(output.fileno())
     print(json.dumps({"status":report["status"], "report":str(path), "model_calls":0}))
     return 0 if report["status"] == "passed" else 1
 

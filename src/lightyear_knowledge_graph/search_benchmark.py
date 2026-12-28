@@ -8,13 +8,18 @@ def evaluate(plan,labels,keyword,hybrid):
             digest(labels)!=plan['labels_sha256'] or not 0<plan['minimum_recall5_gain']<1):
         raise ValueError('held-out benchmark binding')
     ids=[r['id'] for r in labels]
-    if len(ids)!=len(set(ids)):raise ValueError('duplicate query')
+    if len(ids)!=len(set(ids)):
+        raise ValueError('duplicate query')
     def score(results):
-        if set(results)!=set(ids):raise ValueError('query results incomplete')
-        recall=[];rr=[]
+        if set(results)!=set(ids):
+            raise ValueError('query results incomplete')
+        recall=[]
+        rr=[]
         for row in labels:
-            relevant=set(row['relevant_ids']);found=results[row['id']]
-            if not relevant or len(found)!=len(set(found)):raise ValueError('query labels or duplicate ranks')
+            relevant=set(row['relevant_ids'])
+            found=results[row['id']]
+            if not relevant or len(found)!=len(set(found)):
+                raise ValueError('query labels or duplicate ranks')
             recall.append(len(relevant&set(found[:5]))/len(relevant))
             rr.append(next((1/i for i,n in enumerate(found,1) if n in relevant),0))
         return dict(recall_at_5=sum(recall)/len(recall),mrr=sum(rr)/len(rr))
@@ -34,14 +39,18 @@ def run(plan,labels,projection,provider,proof,trust,*,now=None):
     from copy import deepcopy
     from lightyear_factory.knowledge_trust import approve
     from .hybrid import build_index,search,LocalEmbedding
-    if digest(projection)!=plan['projection_sha256']:raise ValueError('benchmark projection changed')
+    if digest(projection)!=plan['projection_sha256']:
+        raise ValueError('benchmark projection changed')
     decision=approve(proof,trust,'graph-search-labels',
         dict(plan=digest(plan),labels=digest(labels),projection=digest(projection)),['approved'],now=now)
     if decision['named_owner']!=plan['label_author'] or plan['label_author']==plan['search_tuner']:
         raise ValueError('label owner not bound or also search tuner')
-    if not provider.local:raise ValueError('benchmark requires pinned local provider')
-    if dict(id=provider.provider_id,version=provider.version)!=plan['provider']:raise ValueError('benchmark provider changed')
-    keyword=deepcopy(projection);hybrid=deepcopy(projection)
+    if not provider.local:
+        raise ValueError('benchmark requires pinned local provider')
+    if dict(id=provider.provider_id,version=provider.version)!=plan['provider']:
+        raise ValueError('benchmark provider changed')
+    keyword=deepcopy(projection)
+    hybrid=deepcopy(projection)
     keyword['search_index']=build_index(keyword)
     hybrid['search_index']=build_index(hybrid,provider)
     results=[]

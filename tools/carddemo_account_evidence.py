@@ -96,7 +96,9 @@ class BoundEvidence:
         manifest = json_document(raw)
         if not manifest:
             raise ValueError('account-evidence-empty-manifest')
-        paths = {manifest_path.casefold()}; captured = {}; digests = {}
+        paths = {manifest_path.casefold()}
+        captured = {}
+        digests = {}
         for path, expected in manifest.items():
             path, expected = reference(dict(path=path, sha256=expected))
             if path.casefold() in paths:
@@ -105,7 +107,8 @@ class BoundEvidence:
             data = _read(root, path)
             if sha256(data).hexdigest() != expected:
                 raise ValueError('account-evidence-member-hash')
-            captured[path] = data; digests[path] = expected
+            captured[path] = data
+            digests[path] = expected
         self._raw = MappingProxyType(captured)
         self._digests = MappingProxyType(digests)
         self.inputs = (manifest_path, *sorted(captured))

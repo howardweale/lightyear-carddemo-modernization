@@ -336,11 +336,13 @@ def descendants(roots, edges):
     todo=list(roots)
     children={}
     for edge in edges:
-        if edge['relation']=='CONTAINS':children.setdefault(edge['source'],[]).append(edge['target'])
+        if edge['relation']=='CONTAINS':
+            children.setdefault(edge['source'],[]).append(edge['target'])
     for node in todo:
         for child in children.get(node,[]):
             if child not in distances:
-                distances[child]=distances[node]+1;todo.append(child)
+                distances[child]=distances[node]+1
+                todo.append(child)
     return distances
 
 

@@ -22,9 +22,11 @@ class LocalOnnxEmbedding:
         assets={}
         for name,expected in manifest['files'].items():
             path=root/name
-            if path.is_symlink() or not path.resolve().is_relative_to(root):raise ValueError('embedding path')
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                raise ValueError('embedding path')
             raw=path.read_bytes()
-            if hashlib.sha256(raw).hexdigest()!=expected:raise ValueError('embedding asset hash')
+            if hashlib.sha256(raw).hexdigest()!=expected:
+                raise ValueError('embedding asset hash')
             assets[name]=raw
         self.version=digest(manifest)
         if session_factory is None:
@@ -44,7 +46,8 @@ class LocalOnnxEmbedding:
         result=[]
         for offset in range(0,len(texts),32):
             encoded=self.tokenizer.encode_batch(texts[offset:offset+32])
-            if not encoded:continue
+            if not encoded:
+                continue
             inputs=dict(input_ids=np.asarray([e.ids for e in encoded],dtype=np.int64),
                 attention_mask=np.asarray([e.attention_mask for e in encoded],dtype=np.int64),
                 token_type_ids=np.asarray([e.type_ids for e in encoded],dtype=np.int64))
@@ -57,6 +60,7 @@ class LocalOnnxEmbedding:
             mask=inputs['attention_mask'][...,None]
             pooled=(hidden*mask).sum(axis=1)/np.maximum(mask.sum(axis=1),1)
             norm=np.linalg.norm(pooled,axis=1,keepdims=True)
-            if (norm==0).any():raise ValueError('empty embedding')
+            if (norm==0).any():
+                raise ValueError('empty embedding')
             result.extend((pooled/norm).tolist())
         return result

@@ -26,19 +26,25 @@ def violations(text):
 
 
 def check(root):
-    root=Path(root);failures=[]
+    root=Path(root)
+    failures=[]
     for path in sorted((root/'factory/carddemo-web').rglob('*')):
-        if path.suffix not in {'.py','.java','.sql','.ts','.mjs'}:continue
-        if any(part in {'target','node_modules','dist'} for part in path.parts):continue
+        if path.suffix not in {'.py','.java','.sql','.ts','.mjs'}:
+            continue
+        if any(part in {'target','node_modules','dist'} for part in path.parts):
+            continue
         failures.extend(dict(path=path.relative_to(root).as_posix(),**row)
                         for row in violations(path.read_text(encoding='utf-8')))
-    if failures:raise ValueError('carddemo-sql-order:'+repr(failures))
+    if failures:
+        raise ValueError('carddemo-sql-order:'+repr(failures))
     return failures
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--root',type=Path,default=Path('.'))
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--root',type=Path,default=Path('.'))
     check(p.parse_args().root)
     print('CardDemo SQL ordering: byte keys first; catalog and snapshot exceptions only.')
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    main()

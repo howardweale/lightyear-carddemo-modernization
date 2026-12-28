@@ -28,7 +28,8 @@ def read_run(root, run_id):
         run = safe(root, RUNS / run_id)
         key = authority(root)
         auth = read_json(safe(root, RUNS / run_id / "authorization.json"))
-        plan = read_json(safe(root, RUNS / run_id / "plan.json")); verify(plan)
+        plan = read_json(safe(root, RUNS / run_id / "plan.json"))
+        verify(plan)
         require(verify_envelope(auth, key) and auth["run_id"] == run_id and auth["plan"]["plan_sha256"] == plan["content_sha256"], "Authorization differs")
         safe(root, RUNS / run_id / "journal/events.sqlite3")
         with closing(RunStore(run / "journal", read_only=True)) as store:
@@ -46,16 +47,19 @@ def read_run(root, run_id):
         controller_revisions = 0
         if plan.get("campaign_directory"):
             directory = safe(root, Path(plan["campaign_directory"]))
-            campaign_plan = read_json(directory / "plan.json"); verify(campaign_plan)
+            campaign_plan = read_json(directory / "plan.json")
+            verify(campaign_plan)
             linked = campaign_plan
             matched = False
             for _ in range(20):
                 matched = matched or linked["content_sha256"] == plan["campaign_plan_sha256"]
                 controller_revisions += bool(linked.get('controller_revision'))
                 predecessor = linked.get("prior_plan_sha256")
-                if not predecessor: break
+                if not predecessor:
+                    break
                 require(predecessor and len(predecessor)==64 and all(c in '0123456789abcdef' for c in predecessor), "Campaign ancestry differs")
-                linked = read_json(safe(root, (directory / "history" / (predecessor+'.json')).relative_to(root))); verify(linked)
+                linked = read_json(safe(root, (directory / "history" / (predecessor+'.json')).relative_to(root)))
+                verify(linked)
                 require(linked['content_sha256']==predecessor, "Campaign predecessor changed")
             require(matched and not linked.get('prior_plan_sha256'), "Campaign plan differs")
             campaign_auth = read_json(directory / "authorization.json")
@@ -89,14 +93,16 @@ def read_run(root, run_id):
 
 
 def pending(root, run_id=None):
-    key = authority(root); output = []
+    key = authority(root)
+    output = []
     from lightyear_calibration.journey_contracts import current_contract
     contract = current_contract(root)
     folder = safe(root, CONTROL / "requests")
     for path in sorted(folder.glob("*.json")):
         value = read_json(safe(root, path.relative_to(root)))
         require(verify_envelope(value, key), "Decision request signature differs")
-        if run_id and value["run_id"] != run_id: continue
+        if run_id and value["run_id"] != run_id:
+            continue
         decision_path = safe(root, CONTROL / "decisions" / (value["id"] + ".json"))
         decision = read_json(decision_path) if decision_path.exists() else None
         if decision:
@@ -111,9 +117,11 @@ def read_runs(root):
     """List up to 100 valid journey runs, newest first."""
     rows = []
     for run in safe(root, RUNS).glob("journey-*"):
-        if not (run / "journal/events.sqlite3").exists(): continue
+        if not (run / "journal/events.sqlite3").exists():
+            continue
         result = read_run(root, run.name)
-        if result["status"] == "invalid": continue
+        if result["status"] == "invalid":
+            continue
         rows.append({"run_id": run.name, "started_at": result["started_at"], "terminal": result["status"],
                      "actions_completed": sum(e["type"] == "result" for e in result["events"]), "journal_pruned_at": None})
     rows.sort(key=lambda row: row["started_at"] or "", reverse=True)
@@ -124,6 +132,7 @@ def selected(root, run_id=None):
     """Return one run, or the newest when ``run_id`` is empty or ``current``."""
     if not run_id or run_id == "current":
         runs = read_runs(root)["runs"]
-        if not runs: return {"status": "unavailable", "reason": "No native journeys recorded for iDempiere."}
+        if not runs:
+            return {"status": "unavailable", "reason": "No native journeys recorded for iDempiere."}
         run_id = runs[0]["run_id"]
     return read_run(root, run_id)

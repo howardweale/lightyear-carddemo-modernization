@@ -10,25 +10,31 @@ def api(path):return json.loads(subprocess.check_output(['gh','api','repos/'+REP
 def pages(path,key=None,limit=100):
     rows=[]
     for n in range(1,limit+1):
-        data=api(path+('&' if '?' in path else '?')+f'per_page=100&page={n}');page=data[key] if key else data
+        data=api(path+('&' if '?' in path else '?')+f'per_page=100&page={n}')
+        page=data[key] if key else data
         rows.extend(page)
-        if len(page)<100:return rows
-    if path=='events':return rows # GitHub Events retains at most 300; absence stays unknown.
+        if len(page)<100:
+            return rows
+    if path=='events':
+        return rows # GitHub Events retains at most 300; absence stays unknown.
     raise RuntimeError('pagination bound')
 
 def elapsed(start,end):return (datetime.fromisoformat(end.replace('Z','+00:00'))-datetime.fromisoformat(start.replace('Z','+00:00'))).total_seconds()
 
 def summarize(pr,runs,push_events):
-    head=pr['head']['sha']; latest={}
+    head=pr['head']['sha']
+    latest={}
     for r in runs:
         linked=any(x['number']==pr['number'] for x in r.get('pull_requests',[]))
         # GitHub removes run->PR associations after merge. Only then permit the
         # exact final SHA + source branch fallback; an explicit different PR
         # association never passes this fallback.
         merged_match=pr.get('merged') is True and not r.get('pull_requests') and r.get('head_branch')==pr['head']['ref']
-        if r['head_sha']!=head or r['event']!='pull_request' or not (linked or merged_match):continue
+        if r['head_sha']!=head or r['event']!='pull_request' or not (linked or merged_match):
+            continue
         path=r['path'].split('@')[0]
-        if r['id']>latest.get(path,{}).get('id',-1):latest[path]=r
+        if r['id']>latest.get(path,{}).get('id',-1):
+            latest[path]=r
     green=bool(latest) and '.github/workflows/required-ci.yml' in latest and all(r['status']=='completed' and r['conclusion']=='success' for r in latest.values())
     pushes=[e['created_at'] for e in push_events if e.get('type')=='PushEvent' and e.get('payload',{}).get('head')==head and e['payload'].get('ref')=='refs/heads/'+pr['head']['ref']]
     pushed=min(pushes) if pushes else None
@@ -42,11 +48,14 @@ def summarize(pr,runs,push_events):
 def collect(numbers):
     # GitHub repository Events is retention-limited; never replace a missing push
     # timestamp with a commit author timestamp or claim the proxy is exact.
-    events=pages('events',limit=3);rows=[]
+    events=pages('events',limit=3)
+    rows=[]
     for number in numbers:
-        pr=api(f'pulls/{number}');runs=pages('actions/runs?head_sha='+pr['head']['sha']+'&event=pull_request','workflow_runs')
+        pr=api(f'pulls/{number}')
+        runs=pages('actions/runs?head_sha='+pr['head']['sha']+'&event=pull_request','workflow_runs')
         rows.append(summarize(pr,runs,events))
-    queued=pages('actions/runs?status=queued','workflow_runs');active=pages('actions/runs?status=in_progress','workflow_runs')
+    queued=pages('actions/runs?status=queued','workflow_runs')
+    active=pages('actions/runs?status=in_progress','workflow_runs')
     return dict(schema='pr-push-gate-latencies/1',checked_at=datetime.now(timezone.utc).isoformat(),prs=rows,
                 queued_workflows=len(queued),active_workflows=len(active),post_merge_latency=False)
 
@@ -70,7 +79,12 @@ def preserve_history(result,previous):
     return result
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--prs',nargs='+',type=int,default=[311,312,313,314,315]);p.add_argument('--output',type=Path,required=True)
-    a=p.parse_args();result=collect(a.prs)
-    if a.output.exists():result=preserve_history(result,json.loads(a.output.read_bytes()))
-    a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(result,indent=2)+'\n')
+    p=argparse.ArgumentParser()
+    p.add_argument('--prs',nargs='+',type=int,default=[311,312,313,314,315])
+    p.add_argument('--output',type=Path,required=True)
+    a=p.parse_args()
+    result=collect(a.prs)
+    if a.output.exists():
+        result=preserve_history(result,json.loads(a.output.read_bytes()))
+    a.output.parent.mkdir(parents=True,exist_ok=True)
+    a.output.write_text(json.dumps(result,indent=2)+'\n')

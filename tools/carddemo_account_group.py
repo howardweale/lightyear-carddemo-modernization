@@ -28,10 +28,12 @@ def _required_source_paths(receipt):
         raise ValueError('account-loader-source-inventory')
     paths = set()
     for rows in hashes.values():
-        if not isinstance(rows, list): raise ValueError('account-loader-source-inventory')
+        if not isinstance(rows, list):
+            raise ValueError('account-loader-source-inventory')
         for row in rows:
             path, _ = reference(row)
-            if not path.startswith('work/'): paths.add(path)
+            if not path.startswith('work/'):
+                paths.add(path)
     return paths
 
 
@@ -43,12 +45,15 @@ def _input_closure(desc, evidence, descriptor_path):
             *desc['source_bindings'].values(), *desc.get('git_objects', {}).values()]
     manifest_path, _ = reference(desc['manifest'])
     seen = {descriptor_path.casefold(), manifest_path.casefold()}
-    if len(seen) != 2: raise ValueError('account-loader-input-alias')
+    if len(seen) != 2:
+        raise ValueError('account-loader-input-alias')
     paths = set()
     for value in refs:
         path, _ = reference(value)
-        if path.casefold() in seen: raise ValueError('account-loader-input-alias')
-        seen.add(path.casefold()); paths.add(path)
+        if path.casefold() in seen:
+            raise ValueError('account-loader-input-alias')
+        seen.add(path.casefold())
+        paths.add(path)
         evidence.read(value)
     if set(evidence.inputs) != paths | {manifest_path}:
         raise ValueError('account-loader-input-closure')
@@ -61,7 +66,8 @@ def load_account_group(root, git_root, descriptor_ref):
     from pathlib import Path
     descriptor_path, digest = reference(descriptor_ref)
     raw = _read(Path(root).resolve(strict=True), descriptor_path)
-    if sha256(raw).hexdigest() != digest: raise ValueError('account-loader-descriptor-hash')
+    if sha256(raw).hexdigest() != digest:
+        raise ValueError('account-loader-descriptor-hash')
     desc = json_document(raw)
     keys = {'schema', 'program', 'whole_screen_idiomatic', 'publication_date', 'source_head',
             'tested_commit', 'base_head', 'manifest', 'inventory', 'run', 'archives',
@@ -70,7 +76,8 @@ def load_account_group(root, git_root, descriptor_ref):
         raise ValueError('account-loader-descriptor')
     evidence = BoundEvidence(root, desc['manifest'])
     _input_closure(desc, evidence, descriptor_path)
-    inventory = evidence.document(desc['inventory']); run = evidence.document(desc['run'])
+    inventory = evidence.document(desc['inventory'])
+    run = evidence.document(desc['run'])
     archives = verify_archives(evidence, inventory, desc['archives'])
     member_path, member_digest = reference(desc['receipt_member'])
     if member_path not in archives['carddemo-unsigned-receipt']:
@@ -114,7 +121,8 @@ def load_account_group(root, git_root, descriptor_ref):
             raise ValueError('account-loader-java-source-closure')
         for name in GROUPS[group]:
             path = 'factory/carddemo-web/service/src/main/java/ai/lightyear/carddemo/' + name + '.java'
-            if path not in source_paths: raise ValueError('account-loader-class-source')
+            if path not in source_paths:
+                raise ValueError('account-loader-class-source')
     return {'schema': 'carddemo-account-bound-proof/1', 'identity': identity, 'scope': scope,
             'hash_closure': closure, 'mutation': mutation, 'scenarios': scenarios, 'git_sources': sources,
             'observations': verify_observations(archives, scopes, cobol_source),

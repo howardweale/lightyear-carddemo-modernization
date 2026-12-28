@@ -44,5 +44,6 @@ def check(output):
 
 
 if __name__ == '__main__':
-    p = argparse.ArgumentParser(); p.add_argument('output', type=Path)
+    p = argparse.ArgumentParser()
+    p.add_argument('output', type=Path)
     check(p.parse_args().output)

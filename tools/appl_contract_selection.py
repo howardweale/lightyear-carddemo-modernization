@@ -14,7 +14,8 @@ def load(root):
 
 def markdown(value):
     """Format the selection as a Markdown table with its limits."""
-    if value is None:return 'No current APPL-RESULT contract selection is recorded.'
+    if value is None:
+        return 'No current APPL-RESULT contract selection is recorded.'
     lines=['APPL-RESULT selection as of '+value['prepared_on']+'. Unsigned; no authority inferred.', '',
            '| Program | Selected contract | Members | Template queue ID | Class proof | Re-review required |',
            '|---|---|---:|---|---|---|']

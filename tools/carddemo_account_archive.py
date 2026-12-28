@@ -24,7 +24,9 @@ def verify_archives(evidence, inventory, bindings):
     rows = inventory.get('archives')
     if not isinstance(rows, list) or len(rows) != len(ARCHIVES):
         raise ValueError('account-archive-inventory')
-    captured = {}; artifact_ids = set(); names = set()
+    captured = {}
+    artifact_ids = set()
+    names = set()
     for row in rows:
         if not isinstance(row, dict) or set(row) != {'name', 'sha256', 'size', 'original_artifact_id', 'members'}:
             raise ValueError('account-archive-row')
@@ -40,7 +42,9 @@ def verify_archives(evidence, inventory, bindings):
         raw = evidence.read(bindings[name])
         if digest != row['sha256'] or sha256(raw).hexdigest() != digest or not _size(row['size'], len(raw)):
             raise ValueError('account-archive-hash')
-        members = row['members']; declared = {}; aliases = set()
+        members = row['members']
+        declared = {}
+        aliases = set()
         if not isinstance(members, list) or not members:
             raise ValueError('account-archive-members')
         for member in members:
@@ -49,8 +53,10 @@ def verify_archives(evidence, inventory, bindings):
             path, expected = reference({k:member[k] for k in ('path', 'sha256')})
             if path.casefold() in aliases:
                 raise ValueError('account-archive-alias')
-            aliases.add(path.casefold()); declared[path] = (expected, member['size'])
-        content = {}; all_paths = set()
+            aliases.add(path.casefold())
+            declared[path] = (expected, member['size'])
+        content = {}
+        all_paths = set()
         with ZipFile(BytesIO(raw)) as archive:
             for item in archive.infolist():
                 path = canonical_path(item.filename.rstrip('/') if item.is_dir() else item.filename)
@@ -60,13 +66,15 @@ def verify_archives(evidence, inventory, bindings):
                 mode = item.external_attr >> 16
                 kind = stat.S_IFMT(mode)
                 if item.is_dir():
-                    if kind not in (0, stat.S_IFDIR): raise ValueError('account-archive-file-type')
+                    if kind not in (0, stat.S_IFDIR):
+                        raise ValueError('account-archive-file-type')
                     continue
                 if kind not in (0, stat.S_IFREG) or item.flag_bits & 1:
                     raise ValueError('account-archive-file-type')
                 if path not in declared:
                     raise ValueError('account-archive-undeclared-member')
-                data = archive.read(item); expected, size = declared[path]
+                data = archive.read(item)
+                expected, size = declared[path]
                 if sha256(data).hexdigest() != expected or not _size(size, len(data)):
                     raise ValueError('account-archive-member-hash')
                 content[path] = data
@@ -80,26 +88,32 @@ def verify_archives(evidence, inventory, bindings):
 
 def verify_receipt_hashes(receipt, archives, evidence, source_bindings):
     """Verify every receipt hash; Git head/tree provenance remains a separate check."""
-    hashes = receipt.get('hashes'); artifact_rows = receipt.get('artifacts')
+    hashes = receipt.get('hashes')
+    artifact_rows = receipt.get('artifacts')
     if (not isinstance(hashes, dict) or set(hashes) != HASH_GROUPS
         or not isinstance(artifact_rows, list) or not artifact_rows
         or not isinstance(source_bindings, dict)):
         raise ValueError('account-receipt-inventory')
-    expected_sources = set(); seen = set(); source_count = 0
+    expected_sources = set()
+    seen = set()
+    source_count = 0
     for rows in hashes.values():
         if not isinstance(rows, list) or not rows:
             raise ValueError('account-receipt-inventory')
         for row in rows:
             path, digest = reference(row)
-            if path.casefold() in seen: raise ValueError('account-receipt-alias')
-            seen.add(path.casefold()); source_count += 1
+            if path.casefold() in seen:
+                raise ValueError('account-receipt-alias')
+            seen.add(path.casefold())
+            source_count += 1
             if path.startswith('work/'):
                 hits = [files[path[5:]] for files in archives.values() if path[5:] in files]
                 if not hits or any(sha256(data).hexdigest() != digest for data in hits):
                     raise ValueError('account-receipt-generated-hash')
             else:
                 expected_sources.add(path)
-                if path not in source_bindings: raise ValueError('account-receipt-source-missing')
+                if path not in source_bindings:
+                    raise ValueError('account-receipt-source-missing')
                 _, bound_digest = reference(source_bindings[path])
                 if bound_digest != digest or sha256(evidence.read(source_bindings[path])).hexdigest() != digest:
                     raise ValueError('account-receipt-source-hash')
@@ -108,9 +122,12 @@ def verify_receipt_hashes(receipt, archives, evidence, source_bindings):
     seen = set()
     for row in artifact_rows:
         path, digest = reference(row)
-        if path.casefold() in seen: raise ValueError('account-receipt-alias')
-        seen.add(path.casefold()); prefix = 'work/carddemo-proof-artifacts/'
-        if not path.startswith(prefix): raise ValueError('account-receipt-artifact-path')
+        if path.casefold() in seen:
+            raise ValueError('account-receipt-alias')
+        seen.add(path.casefold())
+        prefix = 'work/carddemo-proof-artifacts/'
+        if not path.startswith(prefix):
+            raise ValueError('account-receipt-artifact-path')
         parts = path[len(prefix):].split('/', 1)
         if len(parts) != 2 or parts[0] not in archives or parts[1] not in archives[parts[0]]:
             raise ValueError('account-receipt-artifact-missing')

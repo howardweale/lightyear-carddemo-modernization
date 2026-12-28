@@ -36,4 +36,5 @@ def main():
     check_paths(Path.cwd(), [name for name in names if name])
 
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    main()

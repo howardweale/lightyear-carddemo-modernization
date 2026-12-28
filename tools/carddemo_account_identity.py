@@ -55,7 +55,8 @@ def verify_receipt_identity(receipt, run, source_head, tested_commit):
     if not _equal(gates['ci-jobs'], expected_ci):
         raise ValueError('account-receipt-ci-jobs')
     measured = run.get('run_started_at', run.get('created_at'))
-    if not isinstance(measured, str): raise ValueError('account-receipt-measurement-date')
+    if not isinstance(measured, str):
+        raise ValueError('account-receipt-measurement-date')
     measurement_date = datetime.fromisoformat(measured.replace('Z', '+00:00')).date().isoformat()
     return {'source_head': source_head, 'tested_commit': tested_commit, 'run_id': run_id,
             'measurement_date': measurement_date,

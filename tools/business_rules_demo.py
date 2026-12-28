@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def write(path, value):
     with path.open("x",encoding="utf-8") as f:
-        json.dump(value,f,indent=2);f.write("\n")
+        json.dump(value,f,indent=2)
+        f.write("\n")
 
 
 def main():
@@ -52,7 +53,8 @@ def main():
         write(args.output/"coverage.json",coverage(rules,point,receipt))
         # Fixture-only signed decision demonstrates existing Tower authorization.
         from lightyear_control_tower.console import ConsoleService,provision
-        data=temp/"data";data.mkdir()
+        data=temp/"data"
+        data.mkdir()
         authority=temp/"authority/authority.json"
         credential=provision(authority,"business-rules-demo","demo-customer","DEMO customer approver",identity_kind="customer").read_text().strip()
         (authority.parent/"judge.public.pem").write_bytes(signer.public)
@@ -71,7 +73,8 @@ def main():
             decision=disposition(rules,rule,receipt,proof,service.public_key,proof["journal"]["journal_head_sha256"],service.scope)
             write(args.output/"tower-test-proof.json",proof)
             (args.output/"tower-test.public.pem").write_bytes(service.public_key)
-        finally: service.close()
+        finally:
+            service.close()
         cat=catalogue(rules,receipt,signer.public,kill_report=kill,decisions={rule["id"]:proof},
                       tower_key=service.public_key,tower_head=proof["journal"]["journal_head_sha256"],tower_scope="business-rules-demo")
         cat["test_authority_only"]=True
@@ -101,4 +104,5 @@ def main():
         print(json.dumps(summary))
 
 
-if __name__ == "__main__":main()
+if __name__ == "__main__":
+    main()

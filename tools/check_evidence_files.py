@@ -33,25 +33,32 @@ def inventory(base, head):
         raise ValueError('Expected exact base and head commits')
     names = git('diff', '--no-renames', '--name-only', '--diff-filter=ACMT', '-z', base+'...'+head, '--').split(b'\0')
     names = [name.decode('utf-8') for name in names if name]
-    if not names:return []
+    if not names:
+        return []
     rows = []
     # Read metadata from Git objects, never follow a working-tree symlink.
     for entry in git('ls-tree', '-rlz', head, '--', *names).split(b'\0'):
-        if not entry:continue
-        meta, name = entry.split(b'\t',1); mode, kind, blob, size = meta.decode().split()
-        if kind == 'blob':rows.append(dict(path=name.decode(),blob=blob,bytes=int(size)))
+        if not entry:
+            continue
+        meta, name = entry.split(b'\t',1)
+        mode, kind, blob, size = meta.decode().split()
+        if kind == 'blob':
+            rows.append(dict(path=name.decode(),blob=blob,bytes=int(size)))
     return rows
 
 
 def grandfather():
     data=json.loads(Path('tools/ci_evidence_grandfather.json').read_bytes())
-    if data['source_commit'] != GRANDFATHER_HEAD:raise ValueError('Grandfather source changed')
+    if data['source_commit'] != GRANDFATHER_HEAD:
+        raise ValueError('Grandfather source changed')
     result={}
     for row in data['files']:
         path=row['path']
-        if not path.startswith(GRANDFATHER_ROOT) or path in result:raise ValueError('Grandfather path')
+        if not path.startswith(GRANDFATHER_ROOT) or path in result:
+            raise ValueError('Grandfather path')
         entry=git('ls-tree','-l',GRANDFATHER_HEAD,'--',path).decode().strip()
-        meta,actual=entry.split('\t',1);_,kind,blob,size=meta.split()
+        meta,actual=entry.split('\t',1)
+        _,kind,blob,size=meta.split()
         if kind!='blob' or actual!=path or blob!=row['blob'] or int(size)!=row['bytes']:
             raise ValueError('Grandfather must match the exact pre-policy published blob')
         result[path]=(blob,int(size))
@@ -62,9 +69,11 @@ def main():
     event=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())
     pr=event.get('pull_request')
     if pr is None:
-        print('Evidence size policy: no PR diff on this event.');return
+        print('Evidence size policy: no PR diff on this event.')
+        return
     check(inventory(pr['base']['sha'],pr['head']['sha']),grandfather())
     print('New tracked evidence policy passed; unchanged historical files preserved.')
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    main()

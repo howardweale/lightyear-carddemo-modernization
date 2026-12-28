@@ -17,7 +17,8 @@ def project(root, receipt_path, receipt):
 
     Without a gap record it says so, and makes no completeness claim.
     """
-    root=Path(root);path=latest(root)
+    root=Path(root)
+    path=latest(root)
     if path is None:
         return dict(acceptance_scope='historical work-order proof only; gap addendum unavailable',
                     remaining_evidence_gaps=['Evidence-gap addendum unavailable; no completeness claim.'])
@@ -30,7 +31,8 @@ def project(root, receipt_path, receipt):
         raise ValueError('carddemo-gap-identities')
     descriptions=[]
     for gap in gaps:
-        if not gap['description'].strip():raise ValueError('carddemo-gap-empty-description')
+        if not gap['description'].strip():
+            raise ValueError('carddemo-gap-empty-description')
         text=gap['description']
         statuses=gap.get('mutation_statuses',[])
         if statuses:

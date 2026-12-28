@@ -33,7 +33,8 @@ def install():
     paths = []
     for name, content in zip(names, contents):
         path = target / Path(name).name
-        with path.open('xb') as stream: stream.write(content)
+        with path.open('xb') as stream:
+            stream.write(content)
         path.chmod(0o700)
         paths.append(path)
     return {

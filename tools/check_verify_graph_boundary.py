@@ -18,8 +18,10 @@ def main():
     paths=subprocess.check_output(["git","diff","--name-only",args.base,"--"],text=True).splitlines()
     paths+=subprocess.check_output(["git","ls-files","--others","--exclude-standard"],text=True).splitlines()
     refused=[path for path in paths if protected(path)]
-    if refused: raise SystemExit("Protected paths changed: "+", ".join(refused))
+    if refused:
+        raise SystemExit("Protected paths changed: "+", ".join(refused))
     print("Verify graph diff: no B05/B06/template-r1/work-ms94 changes")
 
 
-if __name__=="__main__": main()
+if __name__=="__main__":
+    main()

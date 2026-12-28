@@ -1,0 +1,192 @@
+approval or qualification	src/lightyear_calibration/ms94_faults_v2.py
+approval or qualification	src/lightyear_calibration/ms94_v4_judge.py
+approval or qualification	src/lightyear_calibration/qualification_observer_runtime_v4.py
+approval or qualification	src/lightyear_calibration/qualification_observer_v4.py
+approval or qualification	src/lightyear_data/tsql_procedures/coverage.py
+approval or qualification	src/lightyear_data/tsql_procedures/coverage_v2.py
+approval or qualification	src/lightyear_mainframe/scenario_generation.py
+approval or qualification	tools/check_generated_scenarios.py
+approval or qualification	tools/ms94_b06_candidate_result.py
+approval or qualification	tools/ms94_b06_native_gate.py
+approval or qualification	tools/ms94_calendar_native.py
+approval or qualification	tools/ms94_v4_gate.py
+fence	src/lightyear_data/carddemo/auth_edits.py
+fence	src/lightyear_data/carddemo/auth_fraud.py
+fence	src/lightyear_data/carddemo/codec.py
+fence	src/lightyear_data/carddemo/date_edits.py
+fence	src/lightyear_data/carddemo/plan.py
+fence	src/lightyear_data/carddemo/reference_control.py
+fence	src/lightyear_data/carddemo/reference_date.py
+fence	src/lightyear_data/carddemo/reference_declarations.py
+fence	src/lightyear_data/carddemo/reference_fixture.py
+fence	src/lightyear_data/carddemo/reference_menu.py
+fence	src/lightyear_data/carddemo/reference_screens.py
+fence	src/lightyear_data/carddemo/reference_signon.py
+fence	src/lightyear_data/carddemo/reference_source.py
+fence	src/lightyear_data/carddemo/reference_storage.py
+fence	src/lightyear_data/carddemo/reference_values.py
+fence	src/lightyear_data/carddemo/render_edits.py
+fence	src/lightyear_data/carddemo/schema.py
+fence	src/lightyear_data/carddemo/screen_commarea.py
+fence	src/lightyear_data/carddemo/screen_edits.py
+fence	src/lightyear_data/carddemo/screen_projection.py
+fence	src/lightyear_data/carddemo/screen_rules.py
+fence	src/lightyear_data/carddemo/screen_update.py
+fence	src/lightyear_data/carddemo/screens.py
+fence	src/lightyear_data/carddemo/source_closure.py
+fence	src/lightyear_data/carddemo/store.py
+fence	src/lightyear_data/carddemo/update_edits.py
+fence	src/lightyear_data/carddemo/web_bindings.py
+fence	src/lightyear_factory/budgeted_providers.py
+fence	src/lightyear_factory/gates.py
+fence	src/lightyear_factory/ledger.py
+fence	src/lightyear_factory/model_admission.py
+fence	src/lightyear_factory/orchestrator.py
+fence	src/lightyear_factory/workspace.py
+fence	src/lightyear_mainframe/records.py
+fence	src/lightyear_mainframe/source.py
+replay	src/lightyear_business_rules/__init__.py
+replay	src/lightyear_business_rules/engine.py
+replay	src/lightyear_business_rules/engine_v1.py
+replay	src/lightyear_business_rules/engine_v2.py
+replay	src/lightyear_business_rules/language.py
+replay	src/lightyear_business_rules/strength.py
+replay	src/lightyear_business_rules/strength_v2.py
+replay	src/lightyear_common/io.py
+replay	src/lightyear_data/contracts.py
+replay	src/lightyear_data/idempiere_comparison.py
+replay	src/lightyear_data/idempiere_divergence.py
+replay	src/lightyear_data/idempiere_sql.py
+replay	src/lightyear_data/idempiere_triage.py
+replay	src/lightyear_data/semantic_core.py
+replay	src/lightyear_factory/contracts.py
+replay	src/lightyear_mainframe/inventory.py
+sensitive run	src/carddemo_oracle/oracle.py
+sensitive run	src/carddemo_oracle/records.py
+sensitive run	src/lightyear_control_tower/beacon_entitlement.py
+sensitive run	src/lightyear_control_tower/posttran_beacon_authority.py
+sensitive run	src/lightyear_control_tower/syn1_authority.py
+sensitive run	src/lightyear_control_tower/verification.py
+sensitive run	src/lightyear_execution/__init__.py
+sensitive run	src/lightyear_execution/admission.py
+sensitive run	src/lightyear_execution/backend.py
+sensitive run	src/lightyear_execution/contracts.py
+sensitive run	src/lightyear_execution/identity.py
+sensitive run	src/lightyear_execution/integration.py
+sensitive run	src/lightyear_execution/mac_owner_process.py
+sensitive run	src/lightyear_factory/additional_providers.py
+sensitive run	src/lightyear_factory/count_charge_account.py
+sensitive run	src/lightyear_factory/count_request_bound.py
+sensitive run	src/lightyear_factory/flex_billing.py
+sensitive run	src/lightyear_factory/isolation_scan.py
+sensitive run	src/lightyear_factory/model_config.py
+sensitive run	src/lightyear_factory/model_versions.py
+sensitive run	src/lightyear_factory/providers.py
+sensitive run	src/lightyear_factory/tower_authority.py
+sensitive run	src/lightyear_mainframe/claim_scope.py
+sensitive run	src/lightyear_mainframe/generic_scenario_ir.py
+sensitive run	src/lightyear_mainframe/legacy_twin.py
+sensitive run	src/lightyear_mainframe/systematic_mutation.py
+sensitive run	src/lightyear_mainframe/targeted_witness.py
+sensitive run	src/lightyear_mainframe/zos_bindings.py
+sensitive run	tools/check_java_quality_fence.py
+sensitive run	tools/ci/factory_container_probe.py
+sensitive run	tools/intcalc_reference_execution.py
+sensitive run	tools/intcalc_reference_per_run.py
+sensitive run	tools/intcalc_reference_provisional.py
+sensitive run	tools/intcalc_reference_provisional_container.py
+sensitive run	tools/native_owner_rehearsal.py
+sensitive run	tools/native_rehearsal_public_io.py
+sensitive run	tools/posttran_beacon/__init__.py
+sensitive run	tools/posttran_beacon/audit.py
+sensitive run	tools/posttran_beacon/command.py
+sensitive run	tools/posttran_beacon/evidence.py
+sensitive run	tools/posttran_beacon/history.py
+sensitive run	tools/posttran_beacon/installed_lock.py
+sensitive run	tools/posttran_beacon/lock_pins.py
+sensitive run	tools/posttran_beacon/lock_review.py
+sensitive run	tools/posttran_beacon/mandate.py
+sensitive run	tools/posttran_beacon/operator/sign_v3.py
+sensitive run	tools/posttran_beacon/operator_sign.py
+sensitive run	tools/posttran_beacon/paired_run.py
+sensitive run	tools/posttran_beacon/pulse_client.py
+sensitive run	tools/posttran_beacon/round_lock.py
+sensitive run	tools/posttran_beacon/run_record.py
+sensitive run	tools/posttran_beacon/scheduler.py
+sensitive run	tools/posttran_beacon/schema.py
+sensitive run	tools/posttran_beacon/score.py
+sensitive run	tools/posttran_beacon/test_dynamic_round.py
+sensitive run	tools/posttran_beacon/test_lock_review.py
+sensitive run	tools/posttran_beacon/test_mandate.py
+sensitive run	tools/posttran_beacon/test_paired_run.py
+sensitive run	tools/posttran_beacon/test_public_dummy.py
+sensitive run	tools/posttran_beacon/test_rfc3161.py
+sensitive run	tools/posttran_beacon/test_tower_authority.py
+sensitive run	tools/posttran_beacon/test_venue.py
+sensitive run	tools/posttran_hq1_public/audit_hq1.py
+sensitive run	tools/posttran_hq1_public/booking.py
+sensitive run	tools/posttran_hq1_public/hq1.py
+sensitive run	tools/posttran_pair/arm.py
+sensitive run	tools/posttran_pair/audit_bundle.py
+sensitive run	tools/posttran_pair/cli.py
+sensitive run	tools/posttran_pair/evaluate.py
+sensitive run	tools/posttran_pair/isolation.py
+sensitive run	tools/posttran_pair/journal.py
+sensitive run	tools/posttran_pair/launcher_codes.py
+sensitive run	tools/posttran_pair/ledger.py
+sensitive run	tools/posttran_pair/mac_containment.py
+sensitive run	tools/posttran_pair/measurement.py
+sensitive run	tools/posttran_pair/offline_check.py
+sensitive run	tools/posttran_pair/prerequisites.py
+sensitive run	tools/posttran_pair/protocol.py
+sensitive run	tools/posttran_pair/public_kit.py
+sensitive run	tools/posttran_pair/sign_pair.py
+sensitive run	tools/posttran_pair/sitting.py
+sensitive run	tools/posttran_pair/spend.py
+sensitive run	tools/posttran_pair/test_audit.py
+sensitive run	tools/posttran_pair/test_closed_export.py
+sensitive run	tools/posttran_pair/test_ledger.py
+sensitive run	tools/posttran_pair/test_protocol.py
+sensitive run	tools/posttran_pair/test_spend.py
+sensitive run	tools/posttran_pair/wire.py
+sensitive run	tools/posttran_pair/worker.py
+sensitive run	tools/posttran_private/admission.py
+sensitive run	tools/posttran_private/continuity.py
+sensitive run	tools/posttran_private/controls.py
+sensitive run	tools/posttran_private/day_packet.py
+sensitive run	tools/posttran_private/exporter.py
+sensitive run	tools/posttran_private/generator.py
+sensitive run	tools/posttran_private/guest.py
+sensitive run	tools/posttran_private/intel.py
+sensitive run	tools/posttran_private/production.py
+sensitive run	tools/posttran_private/publication.py
+sensitive run	tools/posttran_private/receiver.py
+sensitive run	tools/posttran_private/staging.py
+sensitive run	tools/posttran_private/supervisor.py
+sensitive run	tools/posttran_private/test_admission.py
+sensitive run	tools/posttran_private/test_capture_contract.py
+sensitive run	tools/posttran_private/test_generator.py
+sensitive run	tools/posttran_private/test_intel_boundary.py
+sensitive run	tools/posttran_private/test_intel_sitting.py
+sensitive run	tools/syn1_beacon/build/measure.py
+sensitive run	tools/syn1_beacon/build/test_measure.py
+sensitive run	tools/syn1_beacon/contract.py
+sensitive run	tools/syn1_beacon/coordinator.py
+sensitive run	tools/syn1_beacon/deployment.py
+sensitive run	tools/syn1_beacon/fixtures/crash.py
+sensitive run	tools/syn1_beacon/fixtures/historical_tsa.py
+sensitive run	tools/syn1_beacon/fixtures/java_arms.py
+sensitive run	tools/syn1_beacon/freeze.py
+sensitive run	tools/syn1_beacon/inventory.py
+sensitive run	tools/syn1_beacon/public_dummy.py
+sensitive run	tools/syn1_beacon/scoring.py
+sensitive run	tools/syn1_beacon/seed.py
+sensitive run	tools/syn1_beacon/signer.py
+sensitive run	tools/syn1_beacon/terminal.py
+sensitive run	tools/syn1_beacon/test_deployment.py
+sensitive run	tools/syn1_beacon/test_harness.py
+sensitive run	tools/syn1_beacon/test_protocol.py
+sensitive run	tools/syn1_beacon/test_recovery.py
+sensitive run	tools/syn1_beacon/test_signer.py
+sensitive run	tools/syn1_beacon/test_subscription_adapter.py
+sensitive run	tools/syn1_beacon/venue.py

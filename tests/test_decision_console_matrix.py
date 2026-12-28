@@ -2,6 +2,7 @@
 from contextlib import closing
 from copy import deepcopy
 from hashlib import sha256
+from itertools import count
 import json
 from pathlib import Path
 import sqlite3
@@ -14,7 +15,7 @@ from unittest.mock import patch
 from lightyear_common.settlement import canonical, digest
 from lightyear_control_tower.console import ConsoleService, provision
 from lightyear_judge.settlement import replay
-from lightyear_judge.settlement_compare import _load
+from lightyear_judge.settlement_compare import _load, render
 from lightyear_judge.settlement_matrix import audit, collect, observe_reference, preview
 from lightyear_judge.settlement_scenarios import bindings, calibrate, checked, freeze
 from tests import test_decision_console_settlement as demo
@@ -40,6 +41,14 @@ class IndependentReader(demo.Observed):
     The existing monitor separately records the adapter's view. A mismatch invalidates
     the signed observer row binding even when a supplier consistently reports its own view.
     """
+    _ticks = count(1)
+
+    def attestation(self):
+        # Simulated logical time establishes strict order even on coarse CI clocks.
+        with patch.object(demo, "time") as clock:
+            clock.time.return_value = getattr(self, "tick", next(self._ticks))
+            return super().attestation()
+
     def mark_snapshot(self, marker):
         with closing(sqlite3.connect(self.adapter.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -299,6 +308,7 @@ class Matrix(unittest.TestCase):
         data, ledger = self.capture(change)
         report = self.examine(data, ledger)["builders"][0]
         cell = report["cases"][0]
+        self.assertEqual(1, report["cases_with_gaps"])
         self.assertEqual((2, 0, "indeterminate", []),
                          (cell["diagnostic_steps"], cell["checked_steps"], cell["verdict"], cell["differences"]))
         self.assertEqual([dict(step=1, entry="online", phase="none", field="reply.writer")],
@@ -314,6 +324,7 @@ class Matrix(unittest.TestCase):
     def test_distinct_runs_and_comparable_baselines(self):
         def change(b, i, left, right):
             if i == 8 and b == 0:
+                right.adapter.fault = "writer"
                 attest = right.attestation
                 def swapped_roles():
                     right.events[-1].update(writer="other", reader="tx")
@@ -333,7 +344,51 @@ class Matrix(unittest.TestCase):
             self.assertIn("reused-run", item["cases"][4]["gaps"])
         self.assertIn("legacy-disagreement", b["cases"][9]["gaps"])
         self.assertIn("unverified-evidence", a["cases"][8]["gaps"])
+        self.assertEqual("divergent", a["cases"][8]["receipt_verdict"])
+        self.assertTrue(a["cases"][8]["differences"])
         self.assertNotIn("legacy-disagreement", a["cases"][9]["gaps"])
+
+    def test_incomplete_pairs_cannot_hide_reuse_or_differences(self):
+        def change(b, i, left, right):
+            if i == 7:
+                left.adapter.path = self.folder / "shared-old"
+                if b:
+                    right.adapter.execute = unittest.mock.Mock(side_effect=OSError)
+            if b:
+                return
+            if i == 1:
+                execute = right.adapter.execute
+                def leak(cmd):
+                    execute(dict(cmd, cut="none"))
+                    return dict(commit=False, ack=False, reply=None)
+                right.adapter.execute = leak
+            if i == 2:
+                right.adapter.fault = "writer"
+                right.attestation = lambda: {}
+            if i == 3:
+                left.adapter.fault = right.adapter.fault = "writer"
+            if i == 4:
+                right.tick = max(s["proof"]["completed"] for s in self.reference["reference"]["samples"])
+            if i == 5:
+                right.revision = left.revision
+        report = self.examine(*self.capture(change))
+        html = render(report)
+        self.assertIn("Against frozen original", html)
+        self.assertIn("Unverified difference", html)
+        self.assertNotIn("private-id", html)
+        a, b = report["builders"]
+        for item in (a, b):
+            self.assertIn("reused-store", item["cases"][7]["gaps"])
+        cells = a["cases"]
+        self.assertIn("rollback-changed-state", cells[1]["gaps"])
+        self.assertIn("state.balance", {d["field"] for d in cells[1]["unverified_differences"]})
+        self.assertEqual(0, cells[2]["checked_steps"])
+        self.assertEqual("reply.writer", cells[2]["unverified_differences"][0]["field"])
+        self.assertEqual(("equivalent", "indeterminate"), (cells[3]["receipt_verdict"], cells[3]["verdict"]))
+        self.assertEqual("reply.writer", cells[3]["reference_differences"][0]["field"])
+        self.assertTrue(a["observed_differences"])
+        self.assertIn("before-reference", cells[4]["gaps"])
+        self.assertEqual(["host-mismatch"], cells[5]["gaps"])
 
     def test_unstable_readbacks_and_unexercised_controls(self):
         def change(b, i, left, right):
@@ -413,6 +468,9 @@ class Matrix(unittest.TestCase):
         data = deepcopy(self.evidence)
         data[0][14] = None
         report = self.examine(data)
+        self.assertIn("lost-bundle", report["builders"][0]["cases"][14]["gaps"])
+        self.assertIn("isolation-unconfirmed", report["builders"][1]["cases"][0]["gaps"])
+        self.assertEqual("indeterminate", report["builders"][1]["verdict"])
         self.assertIn("fee-boundary-unobserved", report["builders"][0]["cases"][0]["gaps"])
 
     def test_cli_and_private_error_handling(self):

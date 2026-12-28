@@ -15,8 +15,12 @@ from .settlement_scenarios import ERRORS, freeze
 def _detail(cell):
     findings = [f"Step {d['step']} {d['entry']} ({d['phase']}) — {d['field']}"
                 for d in cell["differences"]]
+    findings.extend(f'Against frozen original at step {d["step"]} in {d["field"]}'
+                    for d in cell["reference_differences"])
+    if cell["gaps"] and cell["receipt_verdict"]:
+        findings.insert(0, f'Receipt alone was {cell["receipt_verdict"]}')
     if cell["diagnostic_steps"]:
-        findings.append(f'Unsigned observations for {cell["diagnostic_steps"]} steps')
+        findings.append(f'Unverified observations for {cell["diagnostic_steps"]} steps')
         findings.extend(f'Unverified difference at step {d["step"]} in {d["field"]}'
                         for d in cell["unverified_differences"])
     return ". ".join(cell["gaps"] + findings) or "All recorded fields match"
@@ -50,7 +54,8 @@ cannot authorize release.</p></header>"""]
         parts.append(f'<p>Of {item["expected_cases"]} cases, {item["matched_cases"]} match, '
                      f'{item["divergent_cases"]} differ and {item["cases_with_gaps"]} have gaps. '
                      f'{item["checked_steps"]} of {item["expected_steps"]} steps replayed. '
-                     f'{item["differences"]} recorded field differences, including repeated effects. '
+                     f'{item["differences"]} replayed field differences, including repeated effects. '
+                     f'{item["reference_differences"]} differences against the frozen original in cases with legacy drift. '
                      f'{item["incomplete_with_unverified_differences"]} incomplete cases '
                      'have additional unverified differences.</p>')
         parts.append(f'<p>Artifact <code>{escape(item["candidate_sha256"])}</code></p>')

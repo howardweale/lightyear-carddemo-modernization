@@ -55,6 +55,11 @@ class _StableStore:
         if self._pending is not None:
             row = dict(self._pending, state=deepcopy(value))
             short = dict(self._plan, steps=self._plan["steps"][:len(self.prefix) + 1])
+            # Retain an observed rollback violation privately, never as a valid step.
+            if row["commit"] is False and digest(value) != digest(self._before):
+                validate(short, [*self.prefix, dict(row, state=self._before)])
+                self.prefix.append(row)
+                raise ValueError("Rollback changed state")
             validate(short, [*self.prefix, row])
             self.prefix.append(row)
             self._pending = None
@@ -154,8 +159,10 @@ def collect(contract, contract_pin, adapters, judge, witness_key, *, reference, 
     for b in range(len(profile["builders"])):
         row, pins, extra = [], [], []
         for i, case in enumerate(profile["cases"]):
+            failure = None
             try:
                 old, new = adapters(b, i)
+                failure = "host-mismatch"
                 check(old is not new)
                 legacy, candidate = _StableStore(old, case["plan"]), _StableStore(new, case["plan"])
                 check(legacy.revision == profile["common"]["source"]
@@ -176,7 +183,7 @@ def collect(contract, contract_pin, adapters, judge, witness_key, *, reference, 
                 extra.append(digest([b, i, pin, candidate.prefix]))
             else:
                 row.append(bundle)
-                extra.append(None)
+                extra.append(failure if bundle is None else None)
         evidence.append(row)
         receipts.append(pins)
         partials.append(extra)
@@ -205,45 +212,65 @@ def preview(plan, legacy, replacement):
                 differences=list(_locations(plan, result)), release_authority=False)
 
 
+def _warnings(cell, plan, original, rows):
+    """Compare usable observations without conferring any signed step credit."""
+    n = len(rows)
+    check(isinstance(rows, list) and 0 < n <= len(original))
+    short = dict(plan, steps=plan["steps"][:n])
+    partial = compare(short, original[:n], rows)
+    if partial["steps"] == n:
+        warnings = list(_locations(short, partial))
+    else:
+        # Only tolerate a final rollback violation here. Check all other fields.
+        last = rows[-1]
+        before, after = last["before"], last["state"]
+        state(after)
+        check(last["commit"] is False and digest(before) != digest(after))
+        validate(short, [*rows[:-1], dict(last, state=before)])
+        warnings = []
+        if n > 1:
+            prior = dict(plan, steps=short["steps"][:-1])
+            warnings.extend(_locations(prior, compare(prior, original[:n-1], rows[:-1])))
+        cell["gaps"].append("rollback-changed-state")
+        warnings.extend(_locations(short, {"differences": [
+            [n-1, "state", k] for k in sorted(after) if before[k] != after[k]]}))
+    cell.update(diagnostic_steps=n, unverified_differences=warnings)
+
+
 def _cell(profile, b, i, bundle, pin, judge_key, witness_key, partial_pin, original):
     case = profile["cases"][i]
-    result = dict(case=case["name"], expected_steps=len(case["plan"]["steps"]),
+    plan = case["plan"]
+    result = dict(case=case["name"], expected_steps=len(plan["steps"]), receipt_verdict=None,
                   checked_steps=0, verdict="indeterminate", differences=[], gaps=[],
-                  diagnostic_steps=0, unverified_differences=[])
+                  reference_differences=[], diagnostic_steps=0, unverified_differences=[])
     if bundle is None:
-        result["gaps"].append("missing-capture")
+        gap = "host-mismatch" if partial_pin == "host-mismatch" else "missing-capture"
+        result["gaps"].append("lost-bundle" if pin is not None else gap)
         return result, None
     if pin is None:
         result["gaps"].append("missing-receipt-pin")
         return result, None
+    record = None
     try:
-        if partial_pin is not None:
-            check(set(bundle) == {"bundle", "prefix"})
-            prefix, bundle = bundle["prefix"], bundle["bundle"]
-            check(isinstance(prefix, list) and 0 < len(prefix) <= result["expected_steps"]
-                  and digest([b, i, pin, prefix]) == partial_pin)
-        body = replay(bundle, bindings(profile, b, i), judge_key, witness_key)
+        inner = bundle.get("bundle", bundle)
+        body = replay(inner, bindings(profile, b, i), judge_key, witness_key)
         check(digest(body) == pin)
+        record = inner["record"]
+        result.update(checked_steps=body["steps"], verdict=body["verdict"], receipt_verdict=body["verdict"],
+                      differences=list(_locations(plan, body)))
         if partial_pin is not None:
-            check(body["verdict"] == "indeterminate" and bundle["record"]["replacement"] is None)
-            n = len(prefix)
-            short = dict(case["plan"], steps=case["plan"]["steps"][:n])
-            partial = compare(short, original[:n], prefix)
-            check(partial["steps"] == n)
-            result.update(diagnostic_steps=n, unverified_differences=list(_locations(short, partial)))
+            check(set(bundle) == {"bundle", "prefix"} and body["verdict"] == "indeterminate"
+                  and record["replacement"] is None and digest([b, i, pin, bundle["prefix"]]) == partial_pin)
+            _warnings(result, plan, original, bundle["prefix"])
+        else:
+            check(inner is bundle)
+            if body["verdict"] == "indeterminate" and record["replacement"] is not None:
+                _warnings(result, plan, original, record["replacement"])
         if body["verdict"] == "indeterminate":
             result["gaps"].append("incomplete-observation")
-            return result, None
-        record = bundle["record"]
-        check(digest(record["plan"]) == digest(case["plan"]))
-        for proof in record["proofs"].values():
-            _independent_reads(proof)
-        result.update(checked_steps=body["steps"], verdict=body["verdict"],
-                      differences=list(_locations(case["plan"], body)))
-        return result, record
     except ERRORS:
         result["gaps"].append("unverified-evidence")
-        return result, None
+    return result, record
 
 
 def _effect(rows):
@@ -270,24 +297,46 @@ def _recovery(clean, rows):
             and (after or retry["reply"] == reference["reply"]))
 
 
-def _context_checks(results, records, reference, reserved, completed):
-    """Fail all affected cells on reused evidence or inconsistent legacy observations."""
+def _context_checks(results, records, reference, reserved, completed, profile, witness_key):
+    """Index each authenticated side, even when its partner failed."""
     identities = defaultdict(list)
+    samples = reference["samples"]
+    legacy = {}
+    common = profile["common"]
+    context = {k: common[k] for k in ("scope", "source", "configuration")}
     for (b, i), record in records.items():
-        cell = results[b][i]
-        for proof in record["proofs"].values():
-            if proof["started"] < completed and "before-reference" not in cell["gaps"]:
-                cell["gaps"].append("before-reference")
+        cell, plan = results[b][i], profile["cases"][i]["plan"]
+        bound = bindings(profile, b, i)
+        for side, artifact in (("legacy", "legacy_binary"), ("replacement", "candidate")):
+            try:
+                proof = witness(record["proofs"][side], witness_key, context, bound[artifact], plan, record[side])
+            except ERRORS:
+                check(cell["receipt_verdict"] == "indeterminate")
+                continue
             for key in ("run", "store"):
                 identities[key, proof[key]].append(cell)
-        rows = record["legacy"]
-        if digest(rows) != digest(reference["samples"][i]["rows"]):
+            if proof["started"] <= completed:
+                cell["gaps"].append("before-reference")
+            try:
+                validate(plan, record[side])
+                if side == "legacy":
+                    legacy[b, i] = record[side]
+                _independent_reads(proof)
+                check(proof["decoder"] == bound[side + "_decoder"])
+            except ERRORS:
+                cell["gaps"].append("unverified-evidence")
+        rows = legacy.get((b, i))
+        if rows is None:
+            continue
+        if digest(rows) != digest(samples[i]["rows"]):
             cell["gaps"].append("legacy-disagreement")
+            if cell["checked_steps"]:
+                fixed = compare(plan, samples[i]["rows"], record["replacement"])
+                cell["reference_differences"] = list(_locations(plan, fixed))
         control = cell["case"].split(".")[0]
         if "." in cell["case"]:
             original = next(j for j, c in enumerate(results[b]) if c["case"] == control)
-            uninterrupted = records.get((b, original))
-            if uninterrupted is None or not _recovery(uninterrupted["legacy"], rows):
+            if not _recovery(samples[original]["rows"], rows):
                 cell["gaps"].append("unconfirmed-recovery")
         elif not _effect(rows):
             cell["gaps"].append("unexercised-write")
@@ -298,7 +347,7 @@ def _context_checks(results, records, reference, reserved, completed):
     for b, row in enumerate(results):
         indices = [i for i, c in enumerate(row) if c["case"] in
                    ("payment-first", "minus-cent", "plus-cent")]
-        fees = {records[b, i]["legacy"][-1]["state"]["fee"] for i in indices if (b, i) in records}
+        fees = {legacy[b, i][-1]["state"]["fee"] for i in indices if (b, i) in legacy}
         if len(fees) < 2:
             for i in indices:
                 row[i]["gaps"].append("fee-boundary-unobserved")
@@ -306,8 +355,7 @@ def _context_checks(results, records, reference, reserved, completed):
 
 def _summary(index, cells, builder):
     for cell in cells:
-        cell["receipt_verdict"] = (cell["verdict"] if cell["checked_steps"]
-                                   or "incomplete-observation" in cell["gaps"] else None)
+        cell["gaps"] = list(dict.fromkeys(cell["gaps"]))
         if cell["gaps"]:
             cell["verdict"] = "indeterminate"
     gaps = sum(bool(c["gaps"]) for c in cells)
@@ -315,12 +363,13 @@ def _summary(index, cells, builder):
     different = sum(c["verdict"] == "divergent" for c in cells)
     check(matches + different + gaps == len(cells) > 0)
     differences = sum(len(c["differences"]) for c in cells)
+    fixed = sum(len(c["reference_differences"]) for c in cells)
     partial = sum(bool(c["unverified_differences"]) for c in cells)
     return dict(builder=index + 1, candidate_sha256=builder["candidate"],
                 expected_cases=len(cells), cases_with_gaps=gaps,
                 matched_cases=matches, divergent_cases=different,
                 incomplete_with_unverified_differences=partial,
-                observed_differences=bool(differences), incomplete=bool(gaps),
+                reference_differences=fixed, observed_differences=bool(differences or fixed), incomplete=bool(gaps),
                 expected_steps=sum(c["expected_steps"] for c in cells),
                 checked_steps=sum(c["checked_steps"] for c in cells),
                 differences=differences, cases=cells,
@@ -343,7 +392,7 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
     separate(judge_key, witness_key)
     controls = calibrate()
     reserved, completed = _reference(profile, reference, reference_pin, witness_key)
-    records, results = {}, []
+    records, results, lost = {}, [], False
     for b, bundles in enumerate(evidence):
         row = []
         for i, bundle in enumerate(bundles):
@@ -353,8 +402,16 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
             row.append(cell)
             if record is not None:
                 records[b, i] = record
+            elif (bundle is not None or inventory["receipts"][b][i] is not None
+                  or inventory["partials"][b][i] not in (None, "host-mismatch")):
+                lost = True
         results.append(row)
-    _context_checks(results, records, reference, reserved, completed)
+    _context_checks(results, records, reference, reserved, completed, profile, witness_key)
+    if lost:
+        for row in results:
+            for cell in row:
+                if not cell["gaps"]:
+                    cell["gaps"].append("isolation-unconfirmed")
     summaries = [_summary(b, row, profile["builders"][b]) for b, row in enumerate(results)]
     return dict(schema="settlement-diagnostic/1", profile=profile["schema"],
                 scope_limits=dict(non_authoritative=True, capture_scope="synthetic-serial",

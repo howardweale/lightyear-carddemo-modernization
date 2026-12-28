@@ -53,6 +53,13 @@ def _cases(seed):
     for name, delta in (("minus-cent", -1), ("plus-cent", 1)):
         yield case(name, [dict(steps[0], amount=steps[0]["amount"] + delta)] + steps[1:])
 
+    # Keep the first batch on disk. Exercise a new posting, changed hold and later sweep.
+    free = (f"later{i}" for i in range(7) if f"later{i}" not in seen)
+    later = [dict(cmd, id=next(free)) for cmd in steps]
+    for name, amount in (("release", 0), ("resize", max(1, steps[1]["amount"] - 1))):
+        later[1]["amount"] = 2 if amount == steps[1]["amount"] else amount
+        yield case(name, steps + later)
+
 
 def freeze(common, builders, seed):
     """Create the independent operator contract before seeing any results."""

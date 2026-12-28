@@ -19,6 +19,7 @@ from lightyear_judge.settlement_matrix import audit, collect, observe_reference,
 from lightyear_judge.settlement_scenarios import bindings, calibrate, checked, freeze
 from tests import test_decision_console_settlement as demo
 from tests import settlement_journal_fixture as journal
+from tests import settlement_columns_fixture as columns
 
 
 SEED = dict(initial=dict(demo.PLAN["initial"], balance=4000, merchant="private-id"),
@@ -58,6 +59,13 @@ class IndependentReader(demo.Observed):
                     db.row_factory = sqlite3.Row
                     (row,) = db.execute("SELECT * FROM amounts").fetchall()
                     return token, dict(row)
+                if type(self.adapter) is columns.ColumnStore:
+                    db.row_factory = sqlite3.Row
+                    (row,) = db.execute("SELECT * FROM ledger").fetchall()
+                    snapshot = dict(row)
+                    if snapshot.pop("id") != 1:
+                        raise ValueError("Unexpected ledger identity")
+                    return token, snapshot
                 if type(self.adapter) is journal.JournalStore:
                     events = db.execute(
                         "SELECT seq,kind,event FROM journal WHERE seq >= "
@@ -98,8 +106,8 @@ class Scenarios(unittest.TestCase):
     def test_schedule_and_calibration(self):
         profile = freeze(COMMON, BUILDERS, SEED)
         cases = profile["cases"]
-        self.assertEqual(16, len({digest(c["plan"]) for c in cases}))
-        self.assertEqual(60, sum(len(c["plan"]["steps"]) for c in cases))
+        self.assertEqual(18, len({digest(c["plan"]) for c in cases}))
+        self.assertEqual(72, sum(len(c["plan"]["steps"]) for c in cases))
         for case in cases:
             steps = case["plan"]["steps"]
             for index, cmd in enumerate(steps):
@@ -151,19 +159,23 @@ class Matrix(unittest.TestCase):
         cls.trust = (cls.judge.public_key, cls.observer.public_key)
 
     @classmethod
-    def capture(cls, change=None):
+    def capture(cls, change=None, *, profile=None, reference=None):
+        profile = cls.profile if profile is None else profile
+        reference = cls.reference if reference is None else reference
         def hosts(b, i):
             left = demo.Store(cls.folder / f"old-{b}-{i}", COMMON["source"])
             file = cls.folder / f"new-{b}-{i}"
-            artifact = BUILDERS[b]["candidate"]
-            right = (demo.SQLStore(file, artifact) if b == 0 else
-                     journal.JournalStore(file, artifact, COMMON["configuration"]))
+            artifact = profile["builders"][b]["candidate"]
+            if b == 0:
+                right = demo.SQLStore(file, artifact)
+            else:
+                adapter = journal.JournalStore if b == 1 else columns.ColumnStore
+                right = adapter(file, artifact, COMMON["configuration"])
             pair = IndependentReader(left, cls.observer), IndependentReader(right, cls.observer)
             if change:
                 change(b, i, *pair)
             return pair
-        return collect(cls.profile, digest(cls.profile), hosts, cls.judge, cls.observer.public_key,
-                       **cls.reference)
+        return collect(profile, digest(profile), hosts, cls.judge, cls.observer.public_key, **reference)
 
     def examine(self, data=None, inventory=None):
         ledger = self.inventory if inventory is None else inventory
@@ -176,8 +188,8 @@ class Matrix(unittest.TestCase):
         self.assertEqual(reference_pin, digest(self.reference["reference"]))
         self.assertFalse(report["release_authority"])
         for item in report["builders"]:
-            self.assertEqual((16, 0), (item["matched_cases"], item["divergent_cases"]))
-            self.assertEqual(("equivalent", 16, 60, 0, 0),
+            self.assertEqual((18, 0), (item["matched_cases"], item["divergent_cases"]))
+            self.assertEqual(("equivalent", 18, 72, 0, 0),
                              tuple(item[k] for k in ("verdict", "expected_cases", "checked_steps",
                                                      "differences", "cases_with_gaps")))
         self.assertNotIn("private-id", json.dumps(report))
@@ -190,6 +202,23 @@ class Matrix(unittest.TestCase):
         rows = self.evidence[0][0]["record"]["legacy"]
         self.assertEqual((60, 11940, 3), tuple(rows[-1]["state"][k] for k in ("fee", "paid", "checkpoint")))
         self.assertEqual(59, self.evidence[0][14]["record"]["legacy"][-1]["state"]["fee"])
+
+    def test_independent_implementations_and_second_settlement(self):
+        third = dict(candidate=sha256(Path(columns.__file__).read_bytes()).hexdigest(),
+                     replacement_decoder=digest("ColumnStore"))
+        profile = freeze(COMMON, [*BUILDERS, third], SEED)
+        def host(i):
+            return IndependentReader(demo.Store(self.folder / f"trio-{i}", COMMON["source"]), self.observer)
+        original = observe_reference(profile, digest(profile), host, self.trust[1])
+        reference = dict(reference=original, reference_pin=digest(original))
+        data, ledger = self.capture(profile=profile, reference=reference)
+        result = audit(profile, digest(profile), ledger, digest(ledger), data, *self.trust, **reference)
+        self.assertEqual([18, 18, 18], [b["matched_cases"] for b in result["builders"]])
+        self.assertTrue(result["scope_limits"]["non_authoritative"])
+        for supplier in data:
+            for i, expected in ((16, (0, 60, 23882, 6)), (17, (2000, 50, 21892, 6))):
+                final = supplier[i]["record"]["replacement"][-1]["state"]
+                self.assertEqual(expected, tuple(final[k] for k in ("balance", "fee", "paid", "checkpoint")))
 
     def test_missing_write_and_unobserved_write_are_distinct(self):
         source = self.evidence[0][0]["record"]
@@ -224,7 +253,7 @@ class Matrix(unittest.TestCase):
         self.assertEqual(("indeterminate", "equivalent"), (a["verdict"], b["verdict"]))
         self.assertEqual(2, a["cases_with_gaps"])
         self.assertTrue(a["observed_differences"] and a["incomplete"])
-        self.assertEqual((11, 3), (a["matched_cases"], a["divergent_cases"]))
+        self.assertEqual((13, 3), (a["matched_cases"], a["divergent_cases"]))
         cells = a["cases"]
         self.assertIn("reply.writer", {d["field"] for d in cells[0]["differences"]})
         self.assertIn(("retry", "state.balance"),
@@ -284,6 +313,12 @@ class Matrix(unittest.TestCase):
 
     def test_distinct_runs_and_comparable_baselines(self):
         def change(b, i, left, right):
+            if i == 8 and b == 0:
+                attest = right.attestation
+                def swapped_roles():
+                    right.events[-1].update(writer="other", reader="tx")
+                    return attest()
+                right.attestation = swapped_roles
             if i == 4:
                 restore = right.restore
                 def repeat(image):
@@ -297,6 +332,7 @@ class Matrix(unittest.TestCase):
             self.assertEqual("indeterminate", item["verdict"])
             self.assertIn("reused-run", item["cases"][4]["gaps"])
         self.assertIn("legacy-disagreement", b["cases"][9]["gaps"])
+        self.assertIn("unverified-evidence", a["cases"][8]["gaps"])
         self.assertNotIn("legacy-disagreement", a["cases"][9]["gaps"])
 
     def test_unstable_readbacks_and_unexercised_controls(self):

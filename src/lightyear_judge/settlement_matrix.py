@@ -95,6 +95,18 @@ def observe_reference(contract, contract_pin, legacy_host, witness_key):
     return reference
 
 
+def _independent_reads(proof):
+    events = proof["events"]
+    check({e["reader"] for e in events}.isdisjoint(e["writer"] for e in events))
+    active, retired = events[0]["process"], set()
+    for event in events:
+        check(event["process"] == active)
+        if event["restart"] is not None:
+            retired.add(active)
+            active = event["restart"]
+            check(active not in retired)
+
+
 def _reference(profile, reference, pin, witness_key):
     check(set(reference) == {"schema", "contract_sha256", "samples"}
           and reference["schema"] == "settlement-reference/1"
@@ -110,6 +122,7 @@ def _reference(profile, reference, pin, witness_key):
         validate(plan, rows)
         manifest = witness(sample["proof"], witness_key, context, shared["legacy_binary"], plan, rows)
         check(manifest["decoder"] == shared["legacy_decoder"])
+        _independent_reads(manifest)
         completed = max(completed, manifest["completed"])
         for key in ("run", "store"):
             identity = (key, manifest[key])
@@ -121,7 +134,7 @@ def _reference(profile, reference, pin, witness_key):
         else:
             check(_effect(rows))
             controls[name] = rows
-            if name != "dispute-first":
+            if name in {"payment-first", "minus-cent", "plus-cent"}:
                 fees.append(rows[-1]["state"]["fee"])
     check(len(set(fees)) > 1)
     return identities, completed
@@ -224,15 +237,7 @@ def _cell(profile, b, i, bundle, pin, judge_key, witness_key, partial_pin, origi
         record = bundle["record"]
         check(digest(record["plan"]) == digest(case["plan"]))
         for proof in record["proofs"].values():
-            events = proof["events"]
-            # Every cut starts a fresh process with no return to an earlier process.
-            active, retired = events[0]["process"], set()
-            for event in events:
-                check(event["process"] == active)
-                if event["restart"] is not None:
-                    retired.add(active)
-                    active = event["restart"]
-                    check(active not in retired)
+            _independent_reads(proof)
         result.update(checked_steps=body["steps"], verdict=body["verdict"],
                       differences=list(_locations(case["plan"], body)))
         return result, record
@@ -352,6 +357,8 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
     _context_checks(results, records, reference, reserved, completed)
     summaries = [_summary(b, row, profile["builders"][b]) for b, row in enumerate(results)]
     return dict(schema="settlement-diagnostic/1", profile=profile["schema"],
+                scope_limits=dict(non_authoritative=True, capture_scope="synthetic-serial",
+                                  excluded=["external-transfers", "concurrency", "native-hosts", "release"]),
                 legacy_sha256=profile["common"]["legacy_binary"],
                 configuration_sha256=profile["common"]["configuration"],
                 controls=controls, inventory_sha256=inventory_pin,

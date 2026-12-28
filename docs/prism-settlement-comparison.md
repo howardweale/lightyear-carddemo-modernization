@@ -26,7 +26,7 @@ The new commands operate separately from the existing portable verifier. They ne
 
 ### Fixed profile
 
-The commands have distinct request IDs. Every interrupted command is immediately followed by its exact retry with the cut removed. All cases start from the same eight-field image. Each full journey contains all three entry points.
+Each new business command within a case has a distinct request ID. The same synthetic IDs recur across isolated cases. Every interrupted command is immediately followed by its exact retry with the cut removed. All cases start from the same eight-field image. Each full journey contains all three entry points.
 
 | Journey | Cases | Steps |
 | --- | ---: | ---: |
@@ -34,11 +34,12 @@ The commands have distinct request IDs. Every interrupted command is immediately
 | Either order with an interruption before commit on one of three entries, then retry | 6 | 24 |
 | Either order with an interruption after commit and before acknowledgment, then retry | 6 | 24 |
 | Payment first with a one-cent decrease or increase to payment | 2 | 6 |
-| **Per replacement** | **16** | **60** |
+| A second payment and sweep on the same ledger, with the hold released or resized | 2 | 12 |
+| **Per replacement** | **18** | **72** |
 
 A pre-commit cut requires an unchanged image. A post-commit cut requires the committed image without a reply. The reference retry must restore the uninterrupted state, and a retry after rollback must also reproduce the ordinary reply. The observed payment, hold and sweep must change their relevant fields. A sweep must advance the checkpoint in the synthetic example. Choose amounts that cross a fee boundary. A suite of inert transactions cannot establish these behaviors.
 
-Count each case once per replacement. Matched, divergent and indeterminate case counts must sum to 16. Repeated changes to the same field are separate observations and may have one root cause. An individual receipt may reproduce even when a cross-case check creates a gap. Retain that receipt outcome separately. Controls stay outside the case counts. No pooling or ranking by partial results.
+Count each case once per replacement. Matched, divergent and indeterminate case counts must sum to 18. Repeated changes to the same field are separate observations and may have one root cause. An individual receipt may reproduce even when a cross-case check creates a gap. Retain that receipt outcome separately. Controls stay outside the case counts. No pooling or ranking by partial results.
 
 **Partial evidence.** If capture of the replacement stops, a private wrapper may retain the validated prefix beside the original signed bundle. The inventory binds this prefix to its replacement, case and receipt. The report compares the prefix with the original reference and labels any early discrepancies unverified. They contribute zero verified steps and zero verified differences. The entire case remains indeterminate. Give the individual verifier the inner bundle alone. Loss or alteration of a prefix cannot upgrade the outcome.
 
@@ -54,7 +55,7 @@ python -m lightyear_judge.settlement_compare audit contract.json reference.json 
 
 The freeze command prints the contract and writes the first fingerprint to stderr. Preview accepts only a plan and the two record lists under `plan`, `legacy` and `replacement`. It checks a single case without signatures. The audit command returns JSON by default or a self-contained HTML report. Exit 0 means matching diagnostic results, 1 means differences without gaps, and 2 means gaps or refusal. On refusal stdout is empty. These statuses do not change the existing individual replay command, where zero means the receipt reproduced.
 
-Use the hosted synthetic example in `tests/test_decision_console_matrix.py` as a concrete fixture. The seed document contains exactly these objects.
+Use the hosted synthetic example in `tests/test_decision_console_matrix.py` as a concrete fixture. The hosted test plan compares a column update, an event journal and a separate transactional adapter against the same legacy reference. These examples test independent implementation paths. They do not establish third-party production support. The seed document contains exactly these objects.
 
 - `common` holds scope, lowercase 40-character source revision and 64-character lowercase hex digests for configuration, legacy_binary and legacy_decoder.
 - `builders` is an ordered list. Each item supplies distinct candidate and replacement_decoder digests. The order defines the replacement numbers.

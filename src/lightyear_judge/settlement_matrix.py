@@ -5,8 +5,8 @@ from hashlib import sha256
 import sqlite3
 from uuid import uuid4
 
-from lightyear_common.settlement import capture, check, digest, state, validate
-from lightyear_common.settlement_proof import separate, witness
+from lightyear_common.settlement import capture, check, digest, label, state, validate
+from lightyear_common.settlement_proof import separate, signed, witness
 from .settlement import compare, replay, verify
 from .settlement_scenarios import ERRORS, bindings, calibrate, checked
 
@@ -55,12 +55,12 @@ class _StableStore:
         if self._pending is not None:
             row = dict(self._pending, state=deepcopy(value))
             short = dict(self._plan, steps=self._plan["steps"][:len(self.prefix) + 1])
-            # Retain an observed rollback violation privately, never as a valid step.
-            if row["commit"] is False and digest(value) != digest(self._before):
-                validate(short, [*self.prefix, dict(row, state=self._before)])
+            try:
+                validate(short, [*self.prefix, row])
+            except ValueError:
+                _tail(row, short["steps"][-1], self._before)
                 self.prefix.append(row)
-                raise ValueError("Rollback changed state")
-            validate(short, [*self.prefix, row])
+                raise
             self.prefix.append(row)
             self._pending = None
         self._before = deepcopy(value)
@@ -146,11 +146,7 @@ def _reference(profile, reference, pin, witness_key):
 
 
 def collect(contract, contract_pin, adapters, judge, witness_key, *, reference, reference_pin):
-    """Operator API. Each call to adapters(builder, case) supplies two fresh trusted hosts.
-
-    Retain inventory independently of the private bundles. No retries or local execution
-    of candidate code here. An operator service controls hosts and the existing signer.
-    """
+    """Use fresh legacy and candidate hosts per case. Retain the inventory independently."""
     profile = checked(contract, contract_pin)
     calibrate()
     separate(judge.public_key, witness_key)
@@ -169,21 +165,21 @@ def collect(contract, contract_pin, adapters, judge, witness_key, *, reference, 
                       and candidate.revision == profile["builders"][b]["candidate"]
                       and legacy.configuration == candidate.configuration == profile["common"]["configuration"])
             except (OSError, RuntimeError, sqlite3.Error, *ERRORS):
-                # An unavailable cell stays in its assigned slot. Never substitute another.
-                bundle = None
-            else:
-                # A judge or signing failure aborts collection. It is not an adapter gap.
-                bundle = verify(bindings(profile, b, i), deepcopy(case["plan"]),
-                                legacy, candidate, judge, witness_key)
-            pin = None if bundle is None else bundle["receipt"]["content_sha256"]
+                row.append(None)
+                pins.append(None)
+                extra.append(failure)
+                continue
+            # A judge or signing failure aborts collection.
+            bundle = verify(bindings(profile, b, i), deepcopy(case["plan"]), legacy, candidate, judge, witness_key)
+            pin = bundle["receipt"]["content_sha256"]
             pins.append(pin)
-            if bundle is not None and bundle["record"]["replacement"] is None and candidate.prefix:
+            if bundle["record"]["replacement"] is None and candidate.prefix:
                 # Keep private, unverified observations outside the signed receipt.
                 row.append(dict(bundle=bundle, prefix=candidate.prefix))
                 extra.append(digest([b, i, pin, candidate.prefix]))
             else:
                 row.append(bundle)
-                extra.append(failure if bundle is None else None)
+                extra.append(None)
         evidence.append(row)
         receipts.append(pins)
         partials.append(extra)
@@ -212,6 +208,18 @@ def preview(plan, legacy, replacement):
                 differences=list(_locations(plan, result)), release_authority=False)
 
 
+def _tail(row, command, before):
+    """Validate shape and continuity only. Never admit this row for signed credit."""
+    check(set(row) == {"input", "before", "state", "commit", "ack", "reply"}
+          and digest(row["input"]) == digest(command) and digest(row["before"]) == digest(before)
+          and type(row["commit"]) is type(row["ack"]) is bool)
+    state(row["state"])
+    reply = row["reply"]
+    check(reply is None or (set(reply) == {"status", "writer", "fee", "sent"}
+          and label(reply["writer"]) and label(reply["status"])
+          and type(reply["sent"]) is type(reply["fee"]) is int))
+
+
 def _warnings(cell, plan, original, rows):
     """Compare usable observations without conferring any signed step credit."""
     n = len(rows)
@@ -221,19 +229,26 @@ def _warnings(cell, plan, original, rows):
     if partial["steps"] == n:
         warnings = list(_locations(short, partial))
     else:
-        # Only tolerate a final rollback violation here. Check all other fields.
-        last = rows[-1]
-        before, after = last["before"], last["state"]
-        state(after)
-        check(last["commit"] is False and digest(before) != digest(after))
-        validate(short, [*rows[:-1], dict(last, state=before)])
+        last, expected = rows[-1], original[n-1]
+        _tail(last, short["steps"][-1], rows[-2]["state"] if n > 1 else plan["initial"])
         warnings = []
         if n > 1:
             prior = dict(plan, steps=short["steps"][:-1])
-            warnings.extend(_locations(prior, compare(prior, original[:n-1], rows[:-1])))
-        cell["gaps"].append("rollback-changed-state")
-        warnings.extend(_locations(short, {"differences": [
-            [n-1, "state", k] for k in sorted(after) if before[k] != after[k]]}))
+            earlier = compare(prior, original[:n-1], rows[:-1])
+            check(earlier["steps"] == n-1)
+            warnings.extend(_locations(prior, earlier))
+        rollback = not last["commit"] and last["state"] != last["before"]
+        cell["gaps"].append("rollback-changed-state" if rollback else "invalid-transition")
+        changes = []
+        for key in ("commit", "ack", "reply", "before", "state"):
+            old, new = expected[key], last[key]
+            if isinstance(old, dict) and isinstance(new, dict):
+                for field in sorted(old):
+                    if old[field] != new[field] or (rollback and key == "state" and new[field] != last["before"][field]):
+                        changes.append([n-1, key, field])
+            elif old != new:
+                changes.append([n-1, key])
+        warnings.extend(_locations(short, {"differences": changes}))
     cell.update(diagnostic_steps=n, unverified_differences=warnings)
 
 
@@ -243,12 +258,11 @@ def _cell(profile, b, i, bundle, pin, judge_key, witness_key, partial_pin, origi
     result = dict(case=case["name"], expected_steps=len(plan["steps"]), receipt_verdict=None,
                   checked_steps=0, verdict="indeterminate", differences=[], gaps=[],
                   reference_differences=[], diagnostic_steps=0, unverified_differences=[])
-    if bundle is None:
+    if bundle is None or pin is None:
         gap = "host-mismatch" if partial_pin == "host-mismatch" else "missing-capture"
+        if bundle is not None:
+            gap = "missing-receipt-pin"
         result["gaps"].append("lost-bundle" if pin is not None else gap)
-        return result, None
-    if pin is None:
-        result["gaps"].append("missing-receipt-pin")
         return result, None
     record = None
     try:
@@ -309,12 +323,16 @@ def _context_checks(results, records, reference, reserved, completed, profile, w
         bound = bindings(profile, b, i)
         for side, artifact in (("legacy", "legacy_binary"), ("replacement", "candidate")):
             try:
-                proof = witness(record["proofs"][side], witness_key, context, bound[artifact], plan, record[side])
+                envelope = record["proofs"][side]
+                # Authenticated identities can disqualify reuse even when events or rows fail.
+                claims = signed(envelope, witness_key, set(envelope) - {"signature", "content_sha256"})
+                for key in ("run", "store"):
+                    if label(claims.get(key)):
+                        identities[key, claims[key]].append(cell)
+                proof = witness(envelope, witness_key, context, bound[artifact], plan, record[side])
             except ERRORS:
                 check(cell["receipt_verdict"] == "indeterminate")
                 continue
-            for key in ("run", "store"):
-                identities[key, proof[key]].append(cell)
             if proof["started"] <= completed:
                 cell["gaps"].append("before-reference")
             try:
@@ -353,9 +371,9 @@ def _context_checks(results, records, reference, reserved, completed, profile, w
                 row[i]["gaps"].append("fee-boundary-unobserved")
 
 
-def _summary(index, cells, builder):
+def _summary(index, cells, builder, lost):
     for cell in cells:
-        cell["gaps"] = list(dict.fromkeys(cell["gaps"]))
+        cell["gaps"] = list(dict.fromkeys(cell["gaps"])) or (["isolation-unconfirmed"] if lost else [])
         if cell["gaps"]:
             cell["verdict"] = "indeterminate"
     gaps = sum(bool(c["gaps"]) for c in cells)
@@ -386,9 +404,8 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
           and inventory["observer_sha256"] == sha256(witness_key).hexdigest())
     check(inventory["contract_sha256"] == contract_pin and inventory["reference_sha256"] == reference_pin)
     profile = checked(contract, contract_pin)
-    _shape(inventory["receipts"], profile)
-    _shape(inventory["partials"], profile)
-    _shape(evidence, profile)
+    for grid in (inventory["receipts"], inventory["partials"], evidence):
+        _shape(grid, profile)
     separate(judge_key, witness_key)
     controls = calibrate()
     reserved, completed = _reference(profile, reference, reference_pin, witness_key)
@@ -407,18 +424,10 @@ def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key,
                 lost = True
         results.append(row)
     _context_checks(results, records, reference, reserved, completed, profile, witness_key)
-    if lost:
-        for row in results:
-            for cell in row:
-                if not cell["gaps"]:
-                    cell["gaps"].append("isolation-unconfirmed")
-    summaries = [_summary(b, row, profile["builders"][b]) for b, row in enumerate(results)]
+    summaries = [_summary(b, row, profile["builders"][b], lost) for b, row in enumerate(results)]
     return dict(schema="settlement-diagnostic/1", profile=profile["schema"],
                 scope_limits=dict(non_authoritative=True, capture_scope="synthetic-serial",
                                   excluded=["external-transfers", "concurrency", "native-hosts", "release"]),
-                legacy_sha256=profile["common"]["legacy_binary"],
-                configuration_sha256=profile["common"]["configuration"],
-                controls=controls, inventory_sha256=inventory_pin,
-                reference_sha256=reference_pin,
-                contract_sha256=inventory["contract_sha256"], release_authority=False,
-                builders=summaries)
+                legacy_sha256=profile["common"]["legacy_binary"], configuration_sha256=profile["common"]["configuration"],
+                controls=controls, inventory_sha256=inventory_pin, reference_sha256=reference_pin,
+                contract_sha256=contract_pin, release_authority=False, builders=summaries)

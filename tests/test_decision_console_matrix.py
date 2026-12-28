@@ -354,14 +354,14 @@ class Matrix(unittest.TestCase):
                 left.adapter.path = self.folder / "shared-old"
                 if b:
                     right.adapter.execute = unittest.mock.Mock(side_effect=OSError)
-            if b:
-                return
             if i == 1:
                 execute = right.adapter.execute
                 def leak(cmd):
                     execute(dict(cmd, cut="none"))
-                    return dict(commit=False, ack=False, reply=None)
+                    return dict(commit=bool(b), ack=False, reply=None)
                 right.adapter.execute = leak
+            if b:
+                return
             if i == 2:
                 right.adapter.fault = "writer"
                 right.attestation = lambda: {}
@@ -380,6 +380,9 @@ class Matrix(unittest.TestCase):
         for item in (a, b):
             self.assertIn("reused-store", item["cases"][7]["gaps"])
         cells = a["cases"]
+        cut = b["cases"][1]
+        self.assertEqual(("indeterminate", 0), (cut["verdict"], cut["checked_steps"]))
+        self.assertTrue({"commit", "state.balance"} <= {d["field"] for d in cut["unverified_differences"]})
         self.assertIn("rollback-changed-state", cells[1]["gaps"])
         self.assertIn("state.balance", {d["field"] for d in cells[1]["unverified_differences"]})
         self.assertEqual(0, cells[2]["checked_steps"])
@@ -446,10 +449,21 @@ class Matrix(unittest.TestCase):
                   self.evidence, *self.trust, **self.reference)
 
         def change(b, i, left, right):
-            if i == 6:
-                right.adapter.path = self.folder / "reused"
+            if i in (6, 7, 8):
+                right.adapter.path = self.folder / f"reused-{i}"
+                if b and i != 6:
+                    attest = right.attestation
+                    def inconsistent():
+                        if i == 7:
+                            right.events[0]["reader"] = right.events[0]["writer"]
+                        else:
+                            right.rows[0]["before"]["balance"] += 1
+                        return attest()
+                    right.attestation = inconsistent
         for item in self.examine(*self.capture(change))["builders"]:
-            self.assertIn("reused-store", item["cases"][6]["gaps"])
+            for i in (6, 7, 8):
+                self.assertIn("reused-store", item["cases"][i]["gaps"])
+                self.assertEqual("indeterminate", item["cases"][i]["verdict"])
 
     def test_same_status_boundary_drift_and_missing_fee_contrast(self):
         def fault(b, i, left, right):

@@ -1,0 +1,304 @@
+"""Compare independent suppliers using existing settlement receipts. No release authority."""
+from collections import defaultdict
+from copy import deepcopy
+from hashlib import sha256
+
+from lightyear_common.settlement import capture, check, digest, state, validate
+from lightyear_common.settlement_proof import separate, witness
+from .settlement import compare, replay, verify
+from .settlement_scenarios import ERRORS, bindings, calibrate, checked
+
+
+def _shape(matrix, contract):
+    check(isinstance(matrix, list) and len(matrix) == len(contract["builders"])
+          and all(isinstance(row, list) and len(row) == len(contract["cases"]) for row in matrix))
+
+
+class _StableStore:
+    """For an isolated fixture only. Never replace the independent observer with these reads."""
+    def __init__(self, host):
+        self._host = host
+        self.revision = host.revision
+        self.configuration = host.configuration
+
+    def restore(self, image):
+        self._last = digest(image)
+        self._host.restore(image)
+
+    def _read(self):
+        value = deepcopy(self._host.readback())
+        state(value)
+        check(digest(value) == digest(self._host.readback()))
+        return value
+
+    def readback(self):
+        value = self._read()
+        if self._last is not None:
+            check(digest(value) == self._last)
+        self._last = digest(value)
+        return value
+
+    def execute(self, command):
+        check(digest(self._read()) == self._last)
+        self._last = None
+        return self._host.execute(command)
+
+    def restart(self):
+        self._host.restart()
+
+    def attestation(self):
+        check(digest(self._read()) == self._last)
+        return self._host.attestation()
+
+
+def observe_reference(contract, contract_pin, legacy_host, witness_key):
+    """Measure the legacy program alone. Keep a separate pin before admitting suppliers."""
+    profile = checked(contract, contract_pin)
+    calibrate()
+    samples = []
+    for i, case in enumerate(profile["cases"]):
+        old = _StableStore(legacy_host(i))
+        check(old.revision == profile["common"]["source"]
+              and old.configuration == profile["common"]["configuration"])
+        rows = capture(deepcopy(case["plan"]), old)
+        samples.append(dict(rows=rows, proof=deepcopy(old.attestation())))
+    reference = dict(schema="settlement-reference/1", contract_sha256=contract_pin, samples=samples)
+    _reference(profile, reference, digest(reference), witness_key)
+    return reference
+
+
+def _reference(profile, reference, pin, witness_key):
+    check(set(reference) == {"schema", "contract_sha256", "samples"}
+          and reference["schema"] == "settlement-reference/1"
+          and reference["contract_sha256"] == digest(profile) and digest(reference) == pin)
+    samples = reference["samples"]
+    check(isinstance(samples, list) and len(samples) == len(profile["cases"]))
+    shared = profile["common"]
+    context = {k: shared[k] for k in ("scope", "source", "configuration")}
+    identities, controls, fees, completed = set(), {}, [], 0
+    for case, sample in zip(profile["cases"], samples):
+        check(set(sample) == {"rows", "proof"})
+        rows, plan = sample["rows"], case["plan"]
+        validate(plan, rows)
+        manifest = witness(sample["proof"], witness_key, context, shared["legacy_binary"], plan, rows)
+        check(manifest["decoder"] == shared["legacy_decoder"])
+        completed = max(completed, manifest["completed"])
+        for key in ("run", "store"):
+            identity = (key, manifest[key])
+            check(identity not in identities)
+            identities.add(identity)
+        name = case["name"]
+        if "." in name:
+            check(_recovery(controls[name.split(".")[0]], rows))
+        else:
+            check(_effect(rows))
+            controls[name] = rows
+            if name != "dispute-first":
+                fees.append(rows[-1]["state"]["fee"])
+    check(len(set(fees)) > 1)
+    return identities, completed
+
+
+def collect(contract, contract_pin, adapters, judge, witness_key, *, reference, reference_pin):
+    """Operator API. Each call to adapters(builder, case) supplies two fresh trusted hosts.
+
+    Retain inventory independently of the private bundles. No retries or local execution
+    of candidate code here. An operator service controls hosts and the existing signer.
+    """
+    profile = checked(contract, contract_pin)
+    calibrate()
+    separate(judge.public_key, witness_key)
+    _reference(profile, reference, reference_pin, witness_key)
+    evidence, receipts = [], []
+    for b in range(len(profile["builders"])):
+        row, pins = [], []
+        for i, case in enumerate(profile["cases"]):
+            try:
+                old, new = adapters(b, i)
+                check(old is not new)
+                legacy, candidate = _StableStore(old), _StableStore(new)
+                check(legacy.revision == profile["common"]["source"]
+                      and candidate.revision == profile["builders"][b]["candidate"]
+                      and legacy.configuration == candidate.configuration == profile["common"]["configuration"])
+            except (OSError, RuntimeError, *ERRORS):
+                # An unavailable cell stays in its assigned slot. Never substitute another.
+                bundle = None
+            else:
+                # A judge or signing failure aborts collection. It is not an adapter gap.
+                bundle = verify(bindings(profile, b, i), deepcopy(case["plan"]),
+                                legacy, candidate, judge, witness_key)
+            row.append(bundle)
+            pins.append(None if bundle is None else bundle["receipt"]["content_sha256"])
+        evidence.append(row)
+        receipts.append(pins)
+    inventory = dict(schema="settlement-inventory/1", contract_sha256=contract_pin,
+                     reference_sha256=reference_pin,
+                     judge_sha256=sha256(judge.public_key).hexdigest(),
+                     observer_sha256=sha256(witness_key).hexdigest(), receipts=receipts)
+    return evidence, inventory
+
+
+def _locations(plan, result):
+    for step, section, *names in result["differences"]:
+        command = plan["steps"][step]
+        phase = command["cut"]
+        if step and plan["steps"][step - 1]["cut"] != "none":
+            phase = "retry"
+        yield dict(step=step + 1, entry=command["entry"], phase=phase,
+                   field=".".join([section, *names]))
+
+
+def preview(plan, legacy, replacement):
+    """Unsigned development diagnostic. No raw values and no acceptance semantics."""
+    calibrate()
+    result = compare(plan, legacy, replacement)
+    return dict(mode="diagnostic", verdict=result["verdict"], steps=result["steps"],
+                differences=list(_locations(plan, result)), release_authority=False)
+
+
+def _cell(profile, b, i, bundle, pin, judge_key, witness_key):
+    case = profile["cases"][i]
+    result = dict(case=case["name"], expected_steps=len(case["plan"]["steps"]),
+                  checked_steps=0, verdict="indeterminate", differences=[], gaps=[])
+    if bundle is None:
+        result["gaps"].append("missing-capture")
+        return result, None
+    if pin is None:
+        result["gaps"].append("missing-receipt-pin")
+        return result, None
+    try:
+        body = replay(bundle, bindings(profile, b, i), judge_key, witness_key)
+        check(digest(body) == pin)
+        if body["verdict"] == "indeterminate":
+            result["gaps"].append("incomplete-observation")
+            return result, None
+        record = bundle["record"]
+        check(digest(record["plan"]) == digest(case["plan"]))
+        for proof in record["proofs"].values():
+            events = proof["events"]
+            # Every cut starts a fresh process with no return to an earlier process.
+            active, retired = events[0]["process"], set()
+            for event in events:
+                check(event["process"] == active)
+                if event["restart"] is not None:
+                    retired.add(active)
+                    active = event["restart"]
+                    check(active not in retired)
+        result.update(checked_steps=body["steps"], verdict=body["verdict"],
+                      differences=list(_locations(case["plan"], body)))
+        return result, record
+    except ERRORS:
+        result["gaps"].append("unverified-evidence")
+        return result, None
+
+
+def _effect(rows):
+    """A matching refusal on every step would exercise none of the intended writes."""
+    field = {"online": "balance", "dispute": "frozen", "sweep": "paid"}
+    for row in rows:
+        entry = row["input"]["entry"]
+        before, after = row["before"], row["state"]
+        if (not row["commit"] or before[field[entry]] == after[field[entry]]
+                or (entry == "sweep" and after["checkpoint"] <= before["checkpoint"])):
+            return False
+    return True
+
+
+def _recovery(clean, rows):
+    """Check the legacy control against the uninterrupted journey, independent of suppliers."""
+    i = next(n for n, r in enumerate(rows) if r["input"]["cut"] != "none")
+    interrupted, retry = rows[i:i+2]
+    after = interrupted["input"]["cut"] == "after"
+    reference = clean[i]
+    return (rows[:i] == clean[:i] and rows[i+2:] == clean[i+1:]
+            and interrupted["state"] == reference["state" if after else "before"]
+            and retry["state"] == reference["state"] and retry["commit"]
+            and (after or retry["reply"] == reference["reply"]))
+
+
+def _context_checks(results, records, reference, reserved, completed):
+    """Fail all affected cells on reused evidence or inconsistent legacy observations."""
+    identities = defaultdict(list)
+    for (b, i), record in records.items():
+        cell = results[b][i]
+        for proof in record["proofs"].values():
+            if proof["started"] < completed and "before-reference" not in cell["gaps"]:
+                cell["gaps"].append("before-reference")
+            for key in ("run", "store"):
+                identities[key, proof[key]].append(cell)
+        rows = record["legacy"]
+        if digest(rows) != digest(reference["samples"][i]["rows"]):
+            cell["gaps"].append("legacy-disagreement")
+        control = cell["case"].split(".")[0]
+        if "." in cell["case"]:
+            original = next(j for j, c in enumerate(results[b]) if c["case"] == control)
+            uninterrupted = records.get((b, original))
+            if uninterrupted is None or not _recovery(uninterrupted["legacy"], rows):
+                cell["gaps"].append("unconfirmed-recovery")
+        elif not _effect(rows):
+            cell["gaps"].append("unexercised-write")
+    for (key, value), group in identities.items():
+        if len(group) > 1 or (key, value) in reserved:
+            for cell in group:
+                cell["gaps"].append("reused-" + key)
+    for b, row in enumerate(results):
+        indices = [i for i, c in enumerate(row) if c["case"] in
+                   ("payment-first", "minus-cent", "plus-cent")]
+        fees = {records[b, i]["legacy"][-1]["state"]["fee"] for i in indices if (b, i) in records}
+        if len(fees) < 2:
+            for i in indices:
+                row[i]["gaps"].append("fee-boundary-unobserved")
+
+
+def _summary(index, cells, builder):
+    for cell in cells:
+        cell["receipt_verdict"] = (cell["verdict"] if cell["checked_steps"]
+                                   or "incomplete-observation" in cell["gaps"] else None)
+        if cell["gaps"]:
+            cell["verdict"] = "indeterminate"
+    gaps = sum(bool(c["gaps"]) for c in cells)
+    matches = sum(c["verdict"] == "equivalent" for c in cells)
+    different = sum(c["verdict"] == "divergent" for c in cells)
+    check(matches + different + gaps == len(cells) > 0)
+    differences = sum(len(c["differences"]) for c in cells)
+    return dict(builder=index + 1, candidate_sha256=builder["candidate"],
+                expected_cases=len(cells), cases_with_gaps=gaps,
+                matched_cases=matches, divergent_cases=different,
+                observed_differences=bool(differences), incomplete=bool(gaps),
+                expected_steps=sum(c["expected_steps"] for c in cells),
+                checked_steps=sum(c["checked_steps"] for c in cells),
+                differences=differences, cases=cells,
+                verdict="indeterminate" if gaps else "divergent" if differences else "equivalent")
+
+
+def audit(contract, contract_pin, inventory, inventory_pin, evidence, judge_key, witness_key,
+          *, reference, reference_pin):
+    """Recompute from private records and independent trust inputs. No supplied summaries."""
+    check(set(inventory) == {"schema", "contract_sha256", "reference_sha256",
+                             "judge_sha256", "observer_sha256", "receipts"}
+          and inventory["schema"] == "settlement-inventory/1" and digest(inventory) == inventory_pin
+          and inventory["judge_sha256"] == sha256(judge_key).hexdigest()
+          and inventory["observer_sha256"] == sha256(witness_key).hexdigest())
+    check(inventory["contract_sha256"] == contract_pin and inventory["reference_sha256"] == reference_pin)
+    profile = checked(contract, contract_pin)
+    _shape(inventory["receipts"], profile)
+    _shape(evidence, profile)
+    separate(judge_key, witness_key)
+    controls = calibrate()
+    reserved, completed = _reference(profile, reference, reference_pin, witness_key)
+    records, results = {}, []
+    for b, bundles in enumerate(evidence):
+        row = []
+        for i, bundle in enumerate(bundles):
+            cell, record = _cell(profile, b, i, bundle, inventory["receipts"][b][i],
+                                 judge_key, witness_key)
+            row.append(cell)
+            if record is not None:
+                records[b, i] = record
+        results.append(row)
+    _context_checks(results, records, reference, reserved, completed)
+    summaries = [_summary(b, row, profile["builders"][b]) for b, row in enumerate(results)]
+    return dict(schema="settlement-diagnostic/1", controls=controls, inventory_sha256=inventory_pin,
+                reference_sha256=reference_pin,
+                contract_sha256=inventory["contract_sha256"], release_authority=False,
+                builders=summaries)

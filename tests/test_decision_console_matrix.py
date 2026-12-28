@@ -1,0 +1,303 @@
+"""Synthetic hosted matrix tests. No real credentials, processes or customer systems."""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from lightyear_common.settlement import canonical, digest
+from lightyear_control_tower.console import ConsoleService, provision
+from lightyear_judge.settlement import replay
+from lightyear_judge.settlement_compare import _load
+from lightyear_judge.settlement_matrix import audit, collect, observe_reference, preview
+from lightyear_judge.settlement_scenarios import bindings, calibrate, checked, freeze
+from tests import test_decision_console_settlement as demo
+from tests import settlement_journal_fixture as journal
+
+
+SEED = dict(initial=dict(demo.PLAN["initial"], balance=4000, merchant="private-id"),
+            steps=[dict(entry="online", amount=10001, id="charge", cut="none"),
+                   dict(entry="dispute", amount=2001, id="hold", cut="none"),
+                   dict(entry="sweep", amount=0, id="close", cut="none")])
+COMMON = {k: v for k, v in demo.BIND.items() if k not in ("candidate", "challenge", "replacement_decoder")}
+
+
+BUILDERS = [dict(candidate=demo.BIND["candidate"], replacement_decoder=digest("SQLStore")),
+            dict(candidate=sha256(Path(journal.__file__).read_bytes()).hexdigest(),
+                 replacement_decoder=digest("JournalStore"))]
+
+
+class Scenarios(unittest.TestCase):
+    def test_bounded_json_profile(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder).resolve(strict=True) / "record"
+            example = {"label": '}"[' * 10}
+            path.write_bytes(canonical(example))
+            self.assertEqual(example, _load(path))
+            for invalid in (b"1.0", b"1e9999", b"9223372036854775808", b'{"n":1,"n":2}',
+                            b"[" * 17 + b"]" * 17, b'"' + b"a" * 1025 + b'"',
+                            b'\xef\xbb\xbf{}', b'"\\udfff"', b'{}{}', b'\xff'):
+                path.write_bytes(invalid)
+                with self.assertRaises(ValueError):
+                    _load(path)
+
+    def test_schedule_and_calibration(self):
+        profile = freeze(COMMON, BUILDERS, SEED)
+        cases = profile["cases"]
+        self.assertEqual(16, len({digest(c["plan"]) for c in cases}))
+        self.assertEqual(60, sum(len(c["plan"]["steps"]) for c in cases))
+        for case in cases:
+            steps = case["plan"]["steps"]
+            for index, cmd in enumerate(steps):
+                if cmd["cut"] != "none":
+                    self.assertEqual(dict(cmd, cut="none"), steps[index + 1])
+        with patch("lightyear_judge.settlement_scenarios.compare",
+                   return_value=dict(verdict="equivalent", differences=[], steps=1)):
+            with self.assertRaises(ValueError):
+                calibrate()
+        self.assertEqual(64, len(calibrate()))
+
+    def test_schedule_drift_fails_before_adapter(self):
+        for mutate in (lambda p: p["cases"].pop(), lambda p: p["cases"].reverse(),
+                       lambda p: p["cases"][1]["plan"]["steps"][1].update(id="different"),
+                       lambda p: p["builders"][1].update(p["builders"][0]),
+                       lambda p: p["builders"][1].update(replacement_decoder=COMMON["legacy_decoder"]),
+                       lambda p: p["cases"][0]["plan"]["steps"][0].update(amount=True),
+                       lambda p: p["cases"][0]["plan"]["steps"][0].update(id="hold")):
+            profile = freeze(COMMON, BUILDERS, SEED)
+            mutate(profile)
+            with self.assertRaises(ValueError):
+                collect(profile, digest(profile), self.fail, None, None, reference={}, reference_pin=None)
+        with self.assertRaises(ValueError):
+            checked(freeze(COMMON, BUILDERS, SEED), "0" * 64)
+
+
+class Matrix(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        work = TemporaryDirectory()
+        cls.addClassCleanup(work.cleanup)
+        cls.folder = Path(work.name).resolve(strict=True)
+        for role in ("judge", "observer"):
+            path = cls.folder / "isolated" / (role + ".json")
+            provision(path, "test-" + role, "fixture", "Synthetic")
+            service = ConsoleService(cls.folder / role, path)
+            cls.addClassCleanup(service.close)
+            setattr(cls, role, service)
+        cls.profile = freeze(COMMON, BUILDERS, SEED)
+        def host(i):
+            return demo.Observed(demo.Store(cls.folder / f"baseline-{i}", COMMON["source"]), cls.observer)
+        original = observe_reference(cls.profile, digest(cls.profile), host, cls.observer.public_key)
+        cls.reference = dict(reference=original, reference_pin=digest(original))
+        cls.evidence, cls.inventory = cls.capture()
+        cls.trust = (cls.judge.public_key, cls.observer.public_key)
+
+    @classmethod
+    def capture(cls, change=None):
+        def hosts(b, i):
+            left = demo.Store(cls.folder / f"old-{b}-{i}", COMMON["source"])
+            file = cls.folder / f"new-{b}-{i}"
+            artifact = BUILDERS[b]["candidate"]
+            right = (demo.SQLStore(file, artifact) if b == 0 else
+                     journal.JournalStore(file, artifact, COMMON["configuration"]))
+            pair = demo.Observed(left, cls.observer), demo.Observed(right, cls.observer)
+            if change:
+                change(b, i, *pair)
+            return pair
+        return collect(cls.profile, digest(cls.profile), hosts, cls.judge, cls.observer.public_key,
+                       **cls.reference)
+
+    def examine(self, data=None, inventory=None):
+        ledger = self.inventory if inventory is None else inventory
+        return audit(self.profile, digest(self.profile), ledger, digest(ledger),
+                     self.evidence if data is None else data, *self.trust, **self.reference)
+
+    def test_complete_matrix_and_legacy_receipt_replay(self):
+        reference_pin = digest(self.reference["reference"])
+        report = self.examine(json.loads(canonical(self.evidence)))
+        self.assertEqual(reference_pin, digest(self.reference["reference"]))
+        self.assertFalse(report["release_authority"])
+        for item in report["builders"]:
+            self.assertEqual((16, 0), (item["matched_cases"], item["divergent_cases"]))
+            self.assertEqual(("equivalent", 16, 60, 0, 0),
+                             tuple(item[k] for k in ("verdict", "expected_cases", "checked_steps",
+                                                     "differences", "cases_with_gaps")))
+        self.assertNotIn("private-id", json.dumps(report))
+        saved = self.evidence[0][2]
+        self.assertEqual("equivalent", replay(saved, bindings(self.profile, 0, 2), *self.trust)["verdict"])
+        rows = self.evidence[0][0]["record"]["legacy"]
+        self.assertEqual((60, 11940, 3), tuple(rows[-1]["state"][k] for k in ("fee", "paid", "checkpoint")))
+        self.assertEqual(59, self.evidence[0][14]["record"]["legacy"][-1]["state"]["fee"])
+
+    def test_missing_write_and_unobserved_write_are_distinct(self):
+        source = self.evidence[0][0]["record"]
+        rows = deepcopy(source["replacement"])
+        rows[-1]["state"]["paid"] = rows[-1]["before"]["paid"]
+        result = preview(source["plan"], source["legacy"], rows)
+        self.assertEqual("divergent", result["verdict"])
+        self.assertEqual(["state.paid"], [d["field"] for d in result["differences"]])
+        del rows[-1]["state"]["paid"]
+        self.assertEqual("indeterminate", preview(source["plan"], source["legacy"], rows)["verdict"])
+        self.assertNotIn("private-id", json.dumps(result))
+
+    def test_delayed_post_with_same_final_row_and_reply(self):
+        record = self.evidence[0][2]["record"]
+        rows = deepcopy(record["replacement"])
+        rows[0]["state"] = rows[1]["before"] = rows[0]["before"]
+        self.assertEqual(rows[-1], record["legacy"][-1])
+        result = preview(record["plan"], record["legacy"], rows)
+        self.assertEqual("divergent", result["verdict"])
+        self.assertEqual([(step, f"{section}.{field}") for step, section in
+                          ((1, "state"), (2, "before")) for field in ("balance", "receipt", "revision")],
+                         [(d["step"], d["field"]) for d in result["differences"]])
+
+    def test_retains_real_differences_when_one_capture_is_missing(self):
+        def change(b, i, left, right):
+            if b == 0 and i in (0, 2, 3, 7):
+                right.adapter.fault = {0: "writer", 2: "duplicate", 3: "missing", 7: "cent"}[i]
+            if b == 0 and i == 10:
+                raise OSError("private-id")
+        report = self.examine(*self.capture(change))
+        a, b = report["builders"]
+        self.assertEqual(("indeterminate", "equivalent"), (a["verdict"], b["verdict"]))
+        self.assertEqual(2, a["cases_with_gaps"])
+        self.assertTrue(a["observed_differences"] and a["incomplete"])
+        self.assertEqual((11, 3), (a["matched_cases"], a["divergent_cases"]))
+        cells = a["cases"]
+        self.assertIn("reply.writer", {d["field"] for d in cells[0]["differences"]})
+        self.assertIn(("retry", "state.balance"),
+                      {(d["phase"], d["field"]) for d in cells[2]["differences"]})
+        self.assertIn("state.paid", {d["field"] for d in cells[7]["differences"]})
+        self.assertEqual(["incomplete-observation"], cells[3]["gaps"])
+        self.assertEqual("indeterminate", cells[3]["receipt_verdict"])
+        self.assertEqual(["missing-capture"], cells[10]["gaps"])
+        self.assertNotIn("private-id", json.dumps(report))
+
+    def test_no_cross_supplier_pooling_or_unpinned_results(self):
+        data = deepcopy(self.evidence)
+        data[1][3] = deepcopy(data[0][3])
+        data[0][5]["record"]["legacy"][0]["state"]["paid"] += 1
+        data[1][7]["receipt"]["verdict"] = "divergent"
+        pins = deepcopy(self.inventory)
+        pins["receipts"][0][1] = None
+        a, b = self.examine(data, pins)["builders"]
+        self.assertEqual(["missing-receipt-pin"], a["cases"][1]["gaps"])
+        for cell in (a["cases"][5], b["cases"][3], b["cases"][7]):
+            self.assertIn("unverified-evidence", cell["gaps"])
+            self.assertEqual(0, cell["checked_steps"])
+        with self.assertRaises(ValueError):
+            self.examine(data[:1])
+        with self.assertRaises(ValueError):
+            audit(self.profile, digest(self.profile), pins, digest(self.inventory), self.evidence, *self.trust, **self.reference)
+        with self.assertRaises(ValueError):
+            audit(self.profile, digest(self.profile), self.inventory, digest(self.inventory), self.evidence, *reversed(self.trust), **self.reference)
+
+    def test_distinct_runs_and_comparable_baselines(self):
+        def change(b, i, left, right):
+            if i == 4:
+                restore = right.restore
+                def repeat(image):
+                    restore(image)
+                    right.run = "shared"
+                right.restore = repeat
+            if b == 1 and i == 9:
+                left.adapter.fault = "writer"
+        a, b = self.examine(*self.capture(change))["builders"]
+        for item in (a, b):
+            self.assertEqual("indeterminate", item["verdict"])
+            self.assertIn("reused-run", item["cases"][4]["gaps"])
+        self.assertIn("legacy-disagreement", b["cases"][9]["gaps"])
+        self.assertNotIn("legacy-disagreement", a["cases"][9]["gaps"])
+
+    def test_unstable_readbacks_and_unexercised_controls(self):
+        def change(b, i, left, right):
+            if not b and i == 3:
+                read = right.readback
+                def unstable():
+                    state = read()
+                    if right.events:
+                        state["revision"] += 1
+                        right.readback = read
+                    return state
+                right.readback = unstable
+            if i == 2:
+                left.adapter.fault = "duplicate"
+        a, b = self.examine(*self.capture(change))["builders"]
+        self.assertEqual(["incomplete-observation"], a["cases"][3]["gaps"])
+        for item in (a, b):
+            self.assertEqual(["legacy-disagreement", "unconfirmed-recovery"], item["cases"][2]["gaps"])
+            self.assertEqual("divergent", item["cases"][2]["receipt_verdict"])
+            self.assertEqual("indeterminate", item["cases"][2]["verdict"])
+
+    def test_legacy_preflight_blocks_substitution_before_first_candidate(self):
+        sample = deepcopy(self.reference["reference"])
+        sample["samples"][0]["rows"][0]["state"]["paid"] += 1
+        for pin in (self.reference["reference_pin"], digest(sample)):
+            with self.assertRaises(ValueError):
+                collect(self.profile, digest(self.profile), self.fail, self.judge, self.trust[1],
+                        reference=sample, reference_pin=pin)
+
+    def test_judge_failure_stops_collection(self):
+        with patch.object(self.judge, "sign", side_effect=RuntimeError("unavailable")) as sign:
+            with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                self.capture()
+            sign.assert_called_once()
+
+    def test_wrong_contract_and_aliased_stores(self):
+        with self.assertRaises(ValueError):
+            audit(self.profile, "0" * 64, self.inventory, digest(self.inventory),
+                  self.evidence, *self.trust, **self.reference)
+
+        def change(b, i, left, right):
+            if i == 6:
+                right.adapter.path = self.folder / "reused"
+        for item in self.examine(*self.capture(change))["builders"]:
+            self.assertIn("reused-store", item["cases"][6]["gaps"])
+
+    def test_same_status_boundary_drift_and_missing_fee_contrast(self):
+        def fault(b, i, left, right):
+            if b == 0 and i == 14:
+                original = right.adapter.execute
+                def drift(cmd):
+                    result = original(cmd)
+                    if cmd["entry"] == "sweep":
+                        result["reply"]["fee"] += 1
+                    return result
+                right.adapter.execute = drift
+        a, b = self.examine(*self.capture(fault))["builders"]
+        self.assertEqual(("divergent", "equivalent"), (a["verdict"], b["verdict"]))
+        self.assertEqual([dict(step=3, entry="sweep", phase="none", field="reply.fee")],
+                         a["cases"][14]["differences"])
+        data = deepcopy(self.evidence)
+        data[0][14] = None
+        report = self.examine(data)
+        self.assertIn("fee-boundary-unobserved", report["builders"][0]["cases"][0]["gaps"])
+
+    def test_cli_and_private_error_handling(self):
+        def invoke(*args):
+            return subprocess.run([sys.executable, "-B", "-m", "lightyear_judge.settlement_compare",
+                                   *args], capture_output=True, timeout=45)
+        work = self.folder
+        for name, value in (("contract", self.profile), ("inventory", self.inventory),
+                            ("reference", self.reference["reference"]),
+                            ("evidence", self.evidence),
+                            ("seed", dict(common=COMMON, builders=BUILDERS, seed=SEED))):
+            (work / name).write_bytes(canonical(value))
+        (work / "public").write_bytes(self.trust[0])
+        (work / "monitor").write_bytes(self.trust[1])
+        frozen = invoke("freeze", work / "seed")
+        self.assertEqual(self.profile, json.loads(frozen.stdout))
+        self.assertIn(digest(self.profile).encode(), frozen.stderr)
+        paths = [work / k for k in ("contract", "reference", "inventory", "evidence", "public", "monitor")]
+        result = invoke("audit", *paths, digest(self.profile), self.reference["reference_pin"], digest(self.inventory), "--html")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn(b"Replacement 2", result.stdout)
+        self.assertNotIn(b"private-id", result.stdout)
+        (work / "inventory").write_bytes(b'{"a":"private-id","a":1}')
+        denied = invoke("audit", *paths, digest(self.profile), self.reference["reference_pin"], digest(self.inventory))
+        self.assertEqual((2, b""), (denied.returncode, denied.stdout))
+        self.assertNotIn(b"private-id", denied.stderr)

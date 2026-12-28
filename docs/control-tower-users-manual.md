@@ -70,7 +70,9 @@ The authenticated views use `/api/tower/people` and `/api/tower/settlement`.
 Use [verification scope](verification-scope.md) for historical INTCALC and native
 platform claims. The Settlement panel distinguishes the machine verdict, independent
 reproduction, the latest human decision for the exact review and the separate release
-check. The operator ID comes from the verified journal. A missing attestation leaves
+check. The operator ID comes from the verified journal. Tower checks the human
+identity, matching open session, scope, channel and role grant at the decision time.
+A rejection for another report cannot hide a refusal on this one. A missing attestation leaves
 replay unconfirmed. Even a confirmed replay can reproduce a divergent verdict.
 
 1. Review each included, excluded and unresolved occurrence. The inventory records direct, conditional,
@@ -202,11 +204,16 @@ They cannot establish native IBM behavior, third-party provenance or production 
    lock occupancy on an isolated single-writer store. Production hosts must distinguish
    a commit from a rollback and identify the writer. Keep signing services outside the workers.
 4. **Interrupt.** The process adapter in `lightyear_execution.settlement_process`
-   uses newline-delimited JSON. Open returns `ready`. Stage receives only the entry,
+   uses newline-delimited JSON. Each response echoes the exact `op` and fresh
+   `ticket` with a `value`. Unsolicited output at a cut invalidates the observation.
+   Open returns `ready`. Stage receives only the entry,
    amount and ID, and returns `staged`. Commit returns `committed`. Reply returns
    status, writer, fee and sent amount. Include online, dispute and sweep entries.
    Interrupt once before commit and once after commit before reply. Read the store
-   before and after a fresh start. Retry each interrupted input exactly once.
+   before and after a fresh start. Each command has a unique ID except the one
+   mandatory immediate retry of each interrupted input. The controller requires a
+   confirmed stop followed by SIGKILL on POSIX or a matching forced termination
+   code on Windows. An unconfirmed stop cannot establish equivalence.
 5. **Retain.** The private directory contains `order.json`, `prism.pyz`,
    `bundle.json` and finally `complete.json`. A missing marker requires reconciliation.
    A marker can also document a difference or missing evidence. For operator effort,

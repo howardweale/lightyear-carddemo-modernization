@@ -40,15 +40,19 @@ def validate_plan(plan):
     check(set(plan) == {"initial", "steps"} and isinstance(plan["steps"], list)
           and 0 < len(plan["steps"]) <= 4096)
     state(plan["initial"])
-    entries, cuts = set(), set()
+    entries, cuts, ids = set(), set(), set()
     for i, step in enumerate(plan["steps"]):
         check(set(step) == {"id", "entry", "amount", "cut"} and label(step["id"])
               and type(step["amount"]) is int)
         entries.add(step["entry"])
-        cuts.add(step["cut"])
+        retry = i and plan["steps"][i-1]["cut"] != "none"
+        check(retry or step["id"] not in ids)
+        ids.add(step["id"])
         if step["cut"] != "none":
+            check(step["cut"] not in cuts)
+            cuts.add(step["cut"])
             check(i+1 < len(plan["steps"]) and plan["steps"][i+1] == dict(step, cut="none"))
-    check(entries == {"online", "dispute", "sweep"} and cuts == {"before", "after", "none"})
+    check(entries == {"online", "dispute", "sweep"} and cuts == {"before", "after"})
 
 
 class MeasuredHost:

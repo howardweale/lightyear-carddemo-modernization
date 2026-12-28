@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 import uuid
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from lightyear_common.settlement import digest
 from lightyear_control_tower.console import ConsoleService, provision
@@ -43,7 +43,7 @@ END = r"""
         response = "committed"
     elif op == "reply":
         response = reply
-    print(json.dumps(response), flush=True)
+    print(json.dumps(dict(op=op, ticket=req["ticket"], value=response)), flush=True)
 """
 OLD = START + r"""
         row = json.loads(db.execute("select image from state").fetchone()[0])
@@ -168,6 +168,8 @@ class PilotMeasurements(unittest.TestCase):
         self.assertFalse(result["gaps"])
         self.assertNotIn("synthetic", json.dumps(result))
         self.assertIn("s/owner", assess([r for r in schedule() if r["id"] != "job"])["gaps"])
+        with self.assertRaises(ValueError):
+            workflow_gaps(schedule(), SOURCES, PLAN["initial"], "s", {"s": iter(["missing"])})
 
     def test_ungraded_arm_does_not_count_as_zero_misses(self):
         from lightyear_execution.pilot_measurements import paired_summary, ARMS
@@ -297,6 +299,42 @@ class SingleProgram(unittest.TestCase):
         result = self.execute()
         self.assertEqual(result["verdict"], "indeterminate")
         self.audit(result)
+
+    def test_early_reply_at_cut_invalidates_the_capture(self):
+        self.new.binary = self.new.binary.replace(
+            b", flush=True)", b""" + ('\\n' + json.dumps(reply) if op == 'commit' and cmd['entry'] == 'sweep' else ''), flush=True)""")
+        self.freeze()
+        self.assertEqual(self.execute()["verdict"], "indeterminate")
+        self.assertEqual(self.new.starts, 2)
+
+    def test_wrong_ticket_on_reply_is_indeterminate(self):
+        self.new.binary = self.new.binary.replace(
+            b'ticket=req["ticket"]', b'ticket="old" if op=="reply" else req["ticket"]')
+        self.freeze()
+        self.assertEqual(self.execute()["verdict"], "indeterminate")
+
+    def test_nonzero_self_exit_does_not_prove_interruption(self):
+        from lightyear_execution.settlement_process import _interrupt
+        child = Mock(pid=123, _handle=1)
+        child.wait.return_value = 23
+        if os.name == "nt":
+            with patch("_winapi.TerminateProcess"):
+                self.assertFalse(_interrupt(child, 1))
+        else:
+            with patch("os.kill") as send, patch("os.waitpid", return_value=(123, 23 << 8)):
+                self.assertFalse(_interrupt(child, 1))
+                self.assertEqual(send.call_count, 1)
+
+    def test_extra_retry_or_cut_refused_before_reservation(self):
+        steps = deepcopy(self.plan["steps"])
+        for extra in ([steps[-1]], [steps[1]], [dict(s, id="extra") for s in steps[:2]],
+                      [dict(s, id="extra") for s in steps[-2:]]):
+            self.plan["steps"] = steps + extra
+            self.freeze()
+            with self.assertRaises(ValueError):
+                self.execute()
+            self.assertFalse((self.root / self.pin).exists())
+        self.assertEqual(self.old.starts + self.new.starts, 0)
 
     def test_replay_rejects_changed_completion_and_wrong_runtime(self):
         result = self.execute()

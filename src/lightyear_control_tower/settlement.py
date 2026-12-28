@@ -1,4 +1,5 @@
 """Strict projection and independent settlement release check. No execution routes."""
+from datetime import datetime
 from hashlib import sha256
 import re
 import time
@@ -177,6 +178,30 @@ def view(service, events=None):
     return _view_for_policy(service, events, service._authority().get("settlement"))
 
 
+def _operator(event, events, scope):
+    p, actor, sid = event["payload"], event["actor"], event["session_id"]
+    check(p["schema"] == "tower-decision/1" and p["kind_version"] == 1
+          and p["channel"] == "control-tower" and p["scope"] == scope
+          and p["outcome"] in {"accepted", "rejected"}
+          and actor == p["actor"] and actor["kind"] == "human"
+          and isinstance(actor["id"], str) and 0 < len(actor["id"]) <= 200
+          and label(sid) and sid == p["session_id"] and isinstance(p["roles_held"], list)
+          and "qualification-approver" in p["roles_held"])
+    prior = events[:event["sequence"] - 1]
+    roles = next((e["payload"]["roles"] for e in reversed(prior)
+                  if e["kind"] == "roles_assigned" and e["payload"].get("scope") == scope
+                  and e["payload"].get("actor_id") == actor["id"]), [])
+    check(isinstance(roles, list) and set(p["roles_held"]) <= set(roles))
+    session = [e for e in prior if e["session_id"] == sid and e["kind"] in {"session_started", "session_ended"}]
+    check(len(session) == 1 and session[0]["kind"] == "session_started")
+    start = session[0]
+    check(start["actor"] == actor and start["payload"]["scope"] == scope
+          and start["payload"]["authentication"] == p["authentication"]
+          and datetime.fromisoformat(start["occurred_at"]) <= datetime.fromisoformat(event["occurred_at"])
+          < datetime.fromisoformat(start["payload"]["expires_at"]))
+    return actor["id"]
+
+
 def _view_for_policy(service, events, policy):
     if policy is None:
         return {"available": False}
@@ -195,11 +220,12 @@ def _view_for_policy(service, events, policy):
                 and history[-1]["payload"]["outcome"] == "accepted"))
         # Project only a decision about this exact review. A verified signature on a
         # report cannot tell us whether a separate auditor reproduced its receipt.
-        payload = history[-1]["payload"] if history else {}
+        match = next((e for e in reversed(history)
+                      if e["payload"]["bound"]["settlement_report"] == report["digest"]), None)
         decision, operator = "pending", None
-        if payload.get("bound", {}).get("settlement_report") == report["digest"]:
-            operator = history[-1]["actor"]["id"]
-            check(isinstance(operator, str) and 0 < len(operator) <= 200)
+        if match:
+            operator = _operator(match, events, service.scope)
+            payload = match["payload"]
             if payload.get("outcome") == "accepted":
                 check(payload.get("validation") == dict(review=report["digest"],
                       receipt=report["prism"]["receipt"], version=report["version"]))
@@ -227,6 +253,7 @@ def require_release(proof, trusted_key, scope, fresh_head, policy, report, reque
     decision = verify_decision(proof, trusted_key, KIND, bound,
                                expected_head=fresh_head, scope=scope, outcomes={"accepted"})
     latest = decisions(proof["journal"]["events"])[-1]
+    _operator(latest, proof["journal"]["events"], scope)
     check(latest["content_sha256"] == proof["decision_sha256"]
           and decision["validation"] == {"version": v["version"], "receipt": v["prism"]["receipt"],
                                          "review": v["digest"]})

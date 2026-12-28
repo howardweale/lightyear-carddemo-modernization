@@ -690,6 +690,32 @@ class SettlementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspect(self.snapshot, policy, self.service.public_key, "demo", time.time())
 
+    def test_human_projection_requires_matching_identity_and_review(self):
+        from lightyear_control_tower.settlement import view
+        self.pin(self.draft()[1])
+        self.service.grant_roles("howard", ["qualification-approver"], reason="Fixture")
+        action = self.payload(item_id="review", outcome="rejected")
+        self.assertEqual(200, self.call("decide", data=action)[0])
+        events = self.service.export_session(self.token)["events"]
+        event = events[-1]
+        self.assertEqual("tower_decision", event["kind"])
+        def replacement(**changes):
+            body = {k: v for k, v in event.items() if k not in {"signature", "content_sha256"}}
+            return self.service.sign(dict(body, **changes))
+        p = event["payload"]
+        agent = dict(event["actor"], kind="agent")
+        customer = dict(event["actor"], kind="customer")
+        for change in [dict(actor=agent, payload=dict(p, actor=agent)), dict(actor=dict(agent, kind="service")),
+                       dict(actor=customer, payload=dict(p, actor=customer)),
+                       dict(actor=dict(event["actor"], id="other")), dict(session_id="other"),
+                       dict(session_id="other", payload=dict(p, session_id="other")),
+                       dict(payload=dict(p, channel="other")), dict(payload=dict(p, scope="other"))]:
+            with self.assertRaises(ValueError):
+                view(self.service, events[:-1] + [replacement(**change)])
+        later = replacement(payload=dict(p, bound=dict(p["bound"], settlement_report="a"*64)),
+                            sequence=len(events)+1, previous_sha256=event["content_sha256"])
+        self.assertEqual(view(self.service, events + [later])["audit"]["decision"], "not accepted")
+
     def test_report_through_http_and_open_gap(self):
         from lightyear_control_tower.settlement import require_release
         from lightyear_judge.settlement_archive import archive, recover, export_events

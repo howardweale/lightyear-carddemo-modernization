@@ -39,7 +39,7 @@ def workflow_gaps(schedule, sources, initial, target, required):
     rows = discover(schedule, sources, initial)
     result = trace(rows, target)
     nodes = {node["id"]: node["properties"] for node in result["graph"]["nodes"]}
-    check(required and all(label(name) and fields and all(map(label, fields))
+    check(required and all(label(name) and isinstance(fields, (list, tuple)) and fields and all(map(label, fields))
                            for name, fields in required.items()))
     missing = set(result["missing"])
     for name, fields in required.items():

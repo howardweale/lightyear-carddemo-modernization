@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import hashlib
-import json
 from pathlib import Path
 from typing import Any
 
+from lightyear_common.canonical_json import canonical_digest
 from lightyear_common.io import write_json
 from lightyear_common.pli_build_trust import EXPECTED_WORKFLOW, trusted_development_attestation
 
@@ -22,21 +21,11 @@ GATE_NAMES = {
 
 
 def _canonical_hash(payload: dict[str, Any]) -> str:
-    body = {key: value for key, value in payload.items() if key != "content_sha256"}
-    return hashlib.sha256(
-        json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    return canonical_digest(payload, without=("content_sha256",), allow_nan=True)
 
 
 def _unsigned_hash(payload: dict[str, Any]) -> str:
-    body = {
-        key: value
-        for key, value in payload.items()
-        if key not in {"content_sha256", "signature"}
-    }
-    return hashlib.sha256(
-        json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-    ).hexdigest()
+    return canonical_digest(payload, without=("content_sha256", "signature"), allow_nan=True)
 
 
 def _gate(number: int, status: str, evidence: list[str], gap: str | None = None) -> dict[str, Any]:

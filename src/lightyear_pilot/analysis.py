@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Mapping
 
+from lightyear_common.canonical_json import canonical_digest
 from lightyear_common.io import normalize_logical_source
 from lightyear_knowledge_graph.model import KnowledgeGraph, evidence, graph_hash
 from lightyear_knowledge_graph.ontology import load_ontology, ontology_identity
@@ -36,10 +37,7 @@ class AnalysisError(ValueError):
 
 
 def _canonical_hash(payload: Mapping[str, Any]) -> str:
-    body = {key: value for key, value in payload.items() if key != "content_sha256"}
-    return hashlib.sha256(
-        json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    return canonical_digest(payload, without=("content_sha256",), allow_nan=True)
 
 
 def _path_token(path: str) -> str:

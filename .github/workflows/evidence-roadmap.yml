@@ -2,6 +2,7 @@ name: Oracle reporting and evidence boundaries
 on:
   pull_request:
     paths:
+      - 'src/lightyear_common/canonical_json.py'
       - 'src/lightyear_common/evidence.py'
       - 'src/lightyear_audit/policy.py'
       - 'src/lightyear_data/**'
@@ -15,6 +16,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'src/lightyear_common/canonical_json.py'
       - 'src/lightyear_common/evidence.py'
       - 'src/lightyear_audit/policy.py'
       - 'src/lightyear_data/**'

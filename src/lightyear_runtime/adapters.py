@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from typing import Any, Protocol
 
 from carddemo_oracle.demo import create_demo_inputs
 from carddemo_oracle.oracle import run_directory
+from lightyear_common.canonical_json import canonical_digest
 
 from .contracts import CaptureBundle
 
@@ -105,5 +105,4 @@ def _observation(entity_id: str, operation: str, details: dict[str, Any]) -> dic
 
 
 def _receipt_identity(receipt: dict[str, Any]) -> str:
-    encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return canonical_digest(receipt, allow_nan=True)

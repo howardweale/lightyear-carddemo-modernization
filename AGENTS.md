@@ -84,6 +84,8 @@ Work outside the critical path is drafts only. It touches no run-bound paths, us
 
 Tests live in `tests/test_<area>*.py` and run with `PYTHONPATH=src:.:tests python -B -m unittest <module>`, in CI only. `verify.sh` runs the full discovery suite.
 
+A changed Python file may not gain Ruff findings, and a new one starts clean. `tools/check_changed_python.py` lists the rules. Comments that silence Ruff do not count.
+
 ## Before asking for approval
 
 - CI on the final head is green.

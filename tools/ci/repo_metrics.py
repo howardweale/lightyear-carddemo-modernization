@@ -14,7 +14,7 @@ LAYERS = {
                'lightyear_agent', 'lightyear_audit', 'lightyear_cloud_runner', 'lightyear_extensions'],
     'estates': ['lightyear_mainframe', 'lightyear_calibration', 'carddemo_oracle'],
     'apps': ['lightyear_control_tower', 'lightyear_pilot', 'lightyear_readiness',
-             'lightyear_qualification', 'lightyear_toolkit'],
+             'lightyear_qualification', 'lightyear_toolkit', 'lightyear_preview'],
 }
 LEVEL = {package: index for index, packages in enumerate(LAYERS.values()) for package in packages}
 

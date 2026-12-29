@@ -11,7 +11,7 @@
 }
 * {box-sizing: border-box}
 body, h1, h2, h3, p {margin: 0}
-header, .intro, .row {display: flex; align-items: center; justify-content: space-between; gap: 1rem}
+header, .intro {display: flex; align-items: center; justify-content: space-between; gap: 1rem}
 header {background: var(--paper); padding: 1rem 5vw; border-bottom: 1px solid var(--line)}
 .brand {letter-spacing: .11em; border-left: .42rem solid #ff5a36; padding-left: .7rem; margin-right: 1em}
 .tag, .eyebrow {font-size: .78rem; color: var(--accent); text-transform: uppercase; letter-spacing: .08em; font-weight: 700}
@@ -25,7 +25,6 @@ button {color: inherit; background: var(--paper); font: inherit; font-weight: 60
   border-radius: 8px; padding: .58rem .92rem; border: 1px solid var(--line); cursor: pointer}
 button:hover {border-color: var(--accent); background: #edf6f1}
 button:focus-visible {outline: 3px solid var(--accent); outline-offset: 2px}
-button:disabled {cursor: wait}
 button small {display: block; font-weight: 400; margin-top: .15rem}
 #notice {font-size: .9rem; margin: 1rem 0; color: var(--sub)}
 .workspace {display: grid; grid-template-columns: minmax(228px, 28%) 1fr; gap: 1.4rem; align-items: start}

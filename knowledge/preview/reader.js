@@ -166,7 +166,7 @@ async function refresh() {
   current = request;
   const live = () => current === request && !request.signal.aborted && !document.hidden;
   const started = performance.now();
-  let deadline = started + 15000;
+  let deadline = started + 15000, inspect = true;
   const guard = setTimeout(() => {
     if (current === request) clear("Access check timed out. Refresh the catalog.");
   }, 5000);
@@ -188,6 +188,9 @@ async function refresh() {
         body.age_ms < 0 || body.age_ms >= 30000 ||
         body.selection_generation !== query.selection_generation || body.request_sequence !== request_sequence ||
         !Number.isFinite(body.session_ms) || !body.registry_revision) throw Error();
+    inspect = inspect && body.allowed_actions.includes("inspect");
+    if (!inspect) body.allowed_actions = [];
+    if (name === "evidence" && !inspect) throw 403;
     if (name !== "catalog" && (args.registry_revision !== body.registry_revision ||
         fields.some(k => args[k] !== body.scope[k]))) throw Error();
     deadline = Math.min(deadline, started + body.session_ms, started + 30000 - body.age_ms);
@@ -222,7 +225,8 @@ async function refresh() {
           const args = {...scope, ...filters(state.path, i), ...(state.pair || {start: "1"})};
           if (state.cursors[i]) args.cursor = state.cursors[i];
           const page = await get(resources[i], args);
-          if (i === 2 && state.path.length > 2 && !page.allowed_actions.includes("inspect")) throw 403;
+          if (!live()) return;
+          if (state.path.length > 2 && !inspect) throw 403;
           if (!state.pair) state.pair = {navigation_id: page.navigation_id, snapshot_id: page.snapshot_id};
           pages.push(page);
         }

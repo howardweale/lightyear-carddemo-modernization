@@ -87,6 +87,7 @@ export async function inspectWorkloads(browser, root) {
     await check("Observed differences · hold_status");
     await choose(/attempt-2/);
     await check("100 / 101 observations");
+    await check("Gap · Different");
     await check("Missing fields · final_stock");
     await page.screenshot({path: resolve(root, "work/browser-inspection/workloads.png"), fullPage: true});
     await page.setViewportSize({width: 390, height: 800});
@@ -115,8 +116,8 @@ export async function inspectWorkloads(browser, root) {
       await check("Paired · " + count + " / 4");
     }
 
-    // Attempt rows are still readable without an evidence grant.
-    await page.route("**/attempts?**", async route => {
+    // A narrower summary grant wins even if attempts still advertise inspection.
+    await page.route("**/summary?**", async route => {
       if (new URL(route.request().url()).searchParams.get("estate") !== "logistics-demo") return route.continue();
       const response = await route.fetch();
       await route.fulfill({response, json: {...await response.json(), allowed_actions: []}});

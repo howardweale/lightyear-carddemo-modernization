@@ -115,11 +115,10 @@ class Handler(BaseHTTPRequestHandler):
         # Correlate even the first history reply before either tab has a known pair.
         # This public nonce grants no access. Never echo arbitrary header text.
         requests = self.headers.get_all("X-Preview-Request") or []
-        if len(requests) != 1 or not re.fullmatch(r"[0-9a-f]{32}", requests[0]):
-            raise Refusal(400)
+        valid = len(requests) == 1 and re.fullmatch(r"[0-9a-f]{32}", requests[0]) is not None
         pairs = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True,
                           max_num_fields=24, errors="strict")
-        data = reader.read(parts.path[len(PREFIX):], pairs, user.epoch)
+        data = reader.read(parts.path[len(PREFIX):], pairs, user.epoch, valid_request=valid)
         data["request_id"] = requests[0]
         body = json.dumps(data).encode()
         if reader.authorize(user.epoch) != user:

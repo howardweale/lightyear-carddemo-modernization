@@ -182,15 +182,15 @@ class Reader:
                 or any(not re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", v) for v in q.values())):
             raise Refusal(400)
 
-    def read(self, resource, pairs, epoch):
+    def read(self, resource, pairs, epoch, *, valid_request=True):
         user = self.authorize(epoch)
         try:
-            return self._read(resource, pairs, user)
+            return self._read(resource, pairs, user, valid_request)
         finally:
             if self.authorize(epoch) != user:
                 raise Refusal(403)
 
-    def _read(self, resource, pairs, user):
+    def _read(self, resource, pairs, user, valid_request):
         with self.lock:
             if self.authorize(user.epoch) != user:
                 raise Refusal(403)
@@ -198,7 +198,7 @@ class Reader:
             self._expire(now, user)
             q = dict(pairs)
             scope = self._visible(resource, q, user)
-            if len(q) != len(pairs):
+            if not valid_request or len(q) != len(pairs):
                 raise Refusal(400)
             self._shape(resource, q)
             view = None
@@ -306,18 +306,18 @@ def _items(campaigns, resource, filters):
     if not selected:
         raise Refusal(404)
     if resource == "runs":
-        rows = []
+        groups = {}
         for c in selected:
-            for key in {a.run for a in c.observations}:
-                attempts = sorted((a for a in c.observations if a.run == key), key=lambda a: a.sequence)
-                rows.append(dict(run=key, campaign=c.campaign, sequence=attempts[0].sequence,
-                                 status=attempts[-1].status))
-        return rows
+            for a in c.observations:
+                groups.setdefault((c.campaign, a.run), []).append(a)
+        # Registration order and unresolved observations survive a clean retry.
+        return [dict(run=key, campaign=parent, sequence=min(a.sequence for a in rows),
+                     status=_history_status(rows)) for (parent, key), rows in groups.items()]
     candidates = [a for a in selected[0].observations if a.run == run]
     if not candidates:
         raise Refusal(404)
     if resource == "attempts":
-        return [dict(attempt=a.attempt, sequence=a.sequence, status=a.status) for a in candidates]
+        return [dict(attempt=a.attempt, sequence=a.sequence, status=_history_status([a])) for a in candidates]
     for a in candidates:
         if a.attempt == attempt:
             reader = SCOPES[selected[0].scope].reader
@@ -330,3 +330,11 @@ def _items(campaigns, resource, filters):
                          required=a.required, missing=list(a.missing), differences=list(a.differences),
                          source="Synthetic fixture", reader=reader, **counts)]
     raise Refusal(404)
+
+
+def _history_status(rows):
+    gap = any(a.missing for a in rows)
+    different = any(a.differences for a in rows)
+    if gap:
+        return "Gap · Different" if different else "Gap"
+    return "Different" if different else "Illustrative match"

@@ -38,10 +38,7 @@ class Reading(unittest.TestCase):
         self.reader = Reader(lambda: self.user, lambda: self.feed, lambda: self.now)
 
     def get(self, path, *args, **kwargs):
-        query = BASE.copy()
-        for scope in args:
-            query.update(scope)
-        query.update(kwargs)
+        query = {k: v for params in (BASE, *args, kwargs) for k, v in params.items()}
         return self.reader.read(path, list(query.items()), "session")
 
     def refused(self, status, *args, **kwargs):
@@ -66,8 +63,14 @@ class Reading(unittest.TestCase):
     def test_catalog_empty_and_hidden_scope(self):
         self.assertEqual([i["name"] for i in self.get("catalog")["items"]],
                          ["CardDemo", "iDempiere", "CloudBank", "Retail", "Logistics", "APAC Accounting"])
-        for i in range(6):
-            self.assertTrue(self.get("summary", selection(i))["blocker"])
+        for i, workload in enumerate(REGISTRY):
+            scope = selection(i)
+            summary = self.get("summary", scope)
+            self.assertTrue(summary["blocker"])
+            self.assertEqual(summary["checklist"], list(workload.checklist))
+            self.refused(404, "summary", scope, workload=REGISTRY[i - 1].workload)
+            first, second = handles(self.start(scope)), handles(self.start(scope))
+            self.refused(409, "campaigns", scope, first, snapshot_id=second["snapshot_id"])
         for i in (3, 5):
             empty = self.start(selection(i))
             self.assertEqual((empty["status"], empty["total"], empty["next_cursor"]), ("empty", 0, None))
@@ -98,7 +101,9 @@ class Reading(unittest.TestCase):
         self.assertEqual(pinned["items"][0]["missing"], ["final_stock"])
         self.assertEqual(self.get("evidence", STOCK, RUN, second, attempt="attempt-2")["items"][0]["observed"], 101)
         self.assertEqual(self.get("runs", STOCK, TARGET, first)["total"], 1)
-        self.assertEqual(self.get("runs", STOCK, TARGET, second)["total"], 2)
+        runs = self.get("runs", STOCK, TARGET, second)
+        self.assertEqual([x["status"] for x in runs["items"]], ["Illustrative match", "Gap · Different"])
+        self.assertEqual(runs["items"][1]["sequence"], 17)
         self.refused(409, "evidence", STOCK, RUN, first, attempt="attempt-2", snapshot_id=second["snapshot_id"])
         self.refused(404, "runs", STOCK, TARGET, first, navigation_id="foreign", registry_revision="old")
         self.refused(400, "campaigns", STOCK, first, start="1")
@@ -197,7 +202,9 @@ class Reading(unittest.TestCase):
             return self.feed
 
         self.reader.feed = change
-        self.refused(403, "summary", STOCK)
+        for i in range(6):
+            self.user = original
+            self.refused(403, "summary", selection(i))
         self.user = replace(original, epoch="replacement", actor="second")
         self.refused(401, "catalog")
 
@@ -256,6 +263,8 @@ class Transport(unittest.TestCase):
         start = PREFIX + "campaigns?" + urlencode(query)
         for invalid in ("", "a" * 33, "not-an-id"):
             self.assertEqual(self.request(start, **{"X-Preview-Request": invalid})[0], 400)
+        hidden = start.replace("logistics-demo", "unknown")
+        self.assertEqual(self.request(hidden, **{"X-Preview-Request": ""})[0], 404)
         self.assertFalse(self.server.reader.views)
         results = []
         for request_id in ("a" * 32, "b" * 32):

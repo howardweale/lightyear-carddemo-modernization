@@ -4,6 +4,42 @@ import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { resolve } from "node:path";
 
+async function swapInitialReplies(context, url) {
+  const tabs = await Promise.all([context.newPage(), context.newPage()]);
+  const responses = [];
+  try {
+    await Promise.all(tabs.map(async tab => {
+      await tab.route("**/campaigns?**", async route => {
+        const response = await route.fetch();
+        responses.push({route, response, body: await response.json()});
+        if (responses.length === 2) {
+          const [a, b] = responses;
+          await Promise.all([a.route.fulfill({response: b.response}), b.route.fulfill({response: a.response})]);
+        }
+      }, {times: 1});
+      await tab.goto(url);
+      await tab.getByRole("button", {name: /Logistics/}).click();
+      await tab.getByRole("button", {name: "Inspect history"}).click();
+      await tab.getByText(/This view is unavailable/).waitFor({timeout: 10000});
+      assert.equal(await tab.locator("#detail > *").count(), 0);
+    }));
+    const [a, b] = responses.map(item => item.body);
+    assert.equal(a.request_sequence, b.request_sequence);
+    assert.equal(a.selection_generation, b.selection_generation);
+    assert.notEqual(a.request_id, b.request_id);
+    assert.notEqual(a.navigation_id, b.navigation_id);
+    assert.notEqual(a.snapshot_id, b.snapshot_id);
+    await Promise.all(tabs.map(async tab => {
+      await tab.getByRole("button", {name: "Refresh catalog"}).click();
+      await tab.getByRole("button", {name: /Logistics/}).click();
+      await tab.getByRole("button", {name: "Inspect history"}).click();
+      await tab.getByRole("button", {name: /race-01/}).waitFor();
+    }));
+  } finally {
+    await Promise.all(tabs.map(tab => tab.close()));
+  }
+}
+
 // Only the hosted browser job starts the isolated examples. No action server or stored user.
 export async function inspectWorkloads(browser, root) {
   const server = spawn(process.env.PYTHON || "python", ["-B", "-m", "lightyear_preview", "--synthetic"], {
@@ -17,6 +53,12 @@ export async function inspectWorkloads(browser, root) {
       once(server, "exit").then(() => { throw Error("Preview exited before startup"); })
     ]);
     assert.match(url, /^http:\/\/localhost:\d+\/$/);
+    const context = await browser.newContext();
+    try {
+      await swapInitialReplies(context, url);
+    } finally {
+      await context.close();
+    }
     page = await browser.newPage({viewport: {width: 1280, height: 840}});
     const errors = [];
     const writes = [];

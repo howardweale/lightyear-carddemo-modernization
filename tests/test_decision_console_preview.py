@@ -172,7 +172,8 @@ class Transport(unittest.TestCase):
 
     def request(self, path, method="GET", **overrides):
         conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        headers = {"Host": self.server.host, "X-Preview-Epoch": self.server.user.epoch}
+        headers = {"Host": self.server.host, "X-Preview-Epoch": self.server.user.epoch,
+                   "X-Preview-Request": "a" * 32}
         headers.update(overrides)
         try:
             conn.request(method, path, headers=headers)
@@ -207,6 +208,23 @@ class Transport(unittest.TestCase):
             for method in ("POST", "PUT", "DELETE", "PATCH"):
                 self.assertEqual(self.request(path, method)[0], 405)
         self.assertFalse(self.server.reader.views)
+
+    def test_first_history_replies_have_distinct_request_ids(self):
+        query = dict(BASE, **STOCK, start="1")
+        query["registry_revision"] = "examples-1"
+        start = PREFIX + "campaigns?" + urlencode(query)
+        for invalid in ("", "a" * 33, "not-an-id"):
+            self.assertEqual(self.request(start, **{"X-Preview-Request": invalid})[0], 400)
+        self.assertFalse(self.server.reader.views)
+        results = []
+        for request_id in ("a" * 32, "b" * 32):
+            status, body = self.request(start, **{"X-Preview-Request": request_id})
+            self.assertEqual(status, 200)
+            result = json.loads(body)
+            self.assertEqual(result["request_id"], request_id)
+            self.assertEqual(result["request_sequence"], "1")
+            results.append(handles(result))
+        self.assertNotEqual(results[0], results[1])
 
     def test_real_operator_menu_and_no_forwarding(self):
         # Only the static viewer. No graph, decision service or job store installed.

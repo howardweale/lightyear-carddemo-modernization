@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -103,9 +104,15 @@ class Handler(BaseHTTPRequestHandler):
             raise Refusal(401)
         reader = self.server.reader
         user = reader.authorize(supplied[0])
+        # Correlate even the first history reply before either tab has a known pair.
+        # This public nonce grants no access. Never echo arbitrary header text.
+        requests = self.headers.get_all("X-Preview-Request") or []
+        if len(requests) != 1 or not re.fullmatch(r"[0-9a-f]{32}", requests[0]):
+            raise Refusal(400)
         pairs = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True,
                           max_num_fields=24, errors="strict")
         data = reader.read(parts.path[len(PREFIX):], pairs, user.epoch)
+        data["request_id"] = requests[0]
         body = json.dumps(data).encode()
         if reader.authorize(user.epoch) != user:
             raise Refusal(403)

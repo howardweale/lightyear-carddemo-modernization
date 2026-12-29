@@ -156,16 +156,18 @@ async function refresh() {
     if (current === request) clear("Access check timed out. Refresh the catalog.");
   }, 5000);
   async function get(name, args) {
+    // Duplicated tabs can start at the same sequence number. Never persist this ID.
+    const requestId = crypto.randomUUID().replaceAll("-", "");
     const request_sequence = String(++sequence);
     const query = {schema, selection_generation: String(generation), request_sequence, ...args};
     const response = await fetch("/api/tower/v1/" + name + "?" + new URLSearchParams(query), {
       signal: request.signal, cache: "no-store", credentials: "omit", redirect: "error",
-      headers: {"X-Preview-Epoch": epoch}
+      headers: {"X-Preview-Epoch": epoch, "X-Preview-Request": requestId}
     });
     if (!live()) throw Error();
     if (!response.ok) throw response.status;
     const body = await response.json();
-    if (!live() || body.schema !== schema || body.index_state !== "healthy" ||
+    if (!live() || body.request_id !== requestId || body.schema !== schema || body.index_state !== "healthy" ||
         !["ok", "empty"].includes(body.status) || !Number.isFinite(body.age_ms) ||
         body.age_ms < 0 || body.age_ms >= 30000 ||
         body.selection_generation !== query.selection_generation || body.request_sequence !== request_sequence ||

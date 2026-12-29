@@ -1,21 +1,9 @@
 from __future__ import annotations
 
-import os
 import sys
-import types
 from decimal import Decimal
-from pathlib import Path
 
-
-def _candidate() -> object:
-    workspace = Path(os.environ.get("LIGHTYEAR_FACTORY_WORKSPACE", "")).resolve()
-    path = workspace / "factory" / "benchmarks" / "intcalc_candidate.py"
-    if not workspace.is_dir() or workspace not in path.resolve().parents or not path.is_file():
-        raise RuntimeError("Factory candidate is unavailable")
-    module = types.ModuleType("lightyear_factory_candidate")
-    module.__file__ = str(path)
-    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), module.__dict__)
-    return module
+from .candidate_probe import isolated_candidate, workspace_candidate
 
 
 def policy_checks(candidate: object) -> tuple[bool, ...]:
@@ -50,8 +38,9 @@ def policy_checks(candidate: object) -> tuple[bool, ...]:
 
 
 def main() -> int:
-    candidate = _candidate()
-    checks = policy_checks(candidate)
+    path = workspace_candidate("factory/benchmarks/intcalc_candidate.py", "Factory")
+    with isolated_candidate(path) as candidate:
+        checks = policy_checks(candidate)
     if all(checks):
         print("INTCALC private policy gate passed")
         return 0

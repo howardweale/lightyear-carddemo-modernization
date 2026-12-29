@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from types import ModuleType
-import importlib.util
 import json
 from pathlib import Path
-import sys
+
+from .candidate_probe import isolated_candidate
 
 
 def _fixture() -> list[dict[str, object]]:
@@ -96,13 +96,8 @@ def all_checks_pass(candidate: ModuleType) -> bool:
 
 def main() -> int:
     path = Path(__file__).resolve().parents[2] / "factory/benchmarks/ims_expiry_candidate.py"
-    spec = importlib.util.spec_from_file_location("factorydark_ims_candidate", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("IMS candidate cannot be loaded")
-    candidate = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = candidate
-    spec.loader.exec_module(candidate)
-    checks = policy_checks(candidate)
+    with isolated_candidate(path) as candidate:
+        checks = policy_checks(candidate)
     print(json.dumps({"checks": checks, "status": "passed" if all(checks.values()) else "failed"}, indent=2, sort_keys=True))
     return 0 if all(checks.values()) else 1
 

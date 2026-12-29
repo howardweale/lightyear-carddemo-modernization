@@ -1,20 +1,12 @@
 from __future__ import annotations
 
-import os
 import sys
-import types
-from pathlib import Path
+
+from .candidate_probe import isolated_candidate, workspace_candidate
 
 
-def main() -> int:
-    workspace = Path(os.environ.get("LIGHTYEAR_FACTORY_WORKSPACE", "")).resolve()
-    path = workspace / "factory/benchmarks/statement_candidate.py"
-    if not workspace.is_dir() or workspace not in path.resolve().parents or not path.is_file():
-        raise RuntimeError("Statement candidate is unavailable")
-    candidate = types.ModuleType("statement_candidate")
-    candidate.__file__ = str(path)
-    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), candidate.__dict__)
-    checks = (
+def policy_checks(candidate: object) -> tuple[bool, ...]:
+    return (
         candidate.STATEMENT_JOB == "CREASTMT",
         candidate.STATEMENT_PROGRAM == "CBSTM03A",
         candidate.STATEMENT_RECORD_LENGTH == 80,
@@ -26,6 +18,12 @@ def main() -> int:
         candidate.should_render(True, True) is True,
         candidate.should_render(True, False) is False,
     )
+
+
+def main() -> int:
+    path = workspace_candidate("factory/benchmarks/statement_candidate.py", "Statement")
+    with isolated_candidate(path) as candidate:
+        checks = policy_checks(candidate)
     if all(checks):
         print("CREASTMT private policy gate passed")
         return 0

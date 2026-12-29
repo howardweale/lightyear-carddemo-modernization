@@ -110,8 +110,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(supplied) != 1:
             raise Refusal(401)
         reader = self.server.reader
-        user = reader.authorize(supplied[0])
-        self.request_user = user
+        user = self.request_user = reader.authorize(supplied[0])
         # Correlate even the first history reply before either tab has a known pair.
         # This public nonce grants no access. Never echo arbitrary header text.
         requests = self.headers.get_all("X-Preview-Request") or []
@@ -120,10 +119,7 @@ class Handler(BaseHTTPRequestHandler):
                           max_num_fields=24, errors="strict")
         data = reader.read(parts.path[len(PREFIX):], pairs, user.epoch, valid_request=valid)
         data["request_id"] = requests[0]
-        body = json.dumps(data).encode()
-        if reader.authorize(user.epoch) != user:
-            raise Refusal(403)
-        self._response(200, body)
+        self._response(200, json.dumps(data).encode())
 
 
 def main():

@@ -190,7 +190,7 @@ async function refresh() {
         !Number.isFinite(body.session_ms) || !body.registry_revision) throw Error();
     inspect = inspect && body.allowed_actions.includes("inspect");
     if (!inspect) body.allowed_actions = [];
-    if (name === "evidence" && !inspect) throw 403;
+    if (!inspect && historyState?.path.length > 2) throw 403;
     if (name !== "catalog" && (args.registry_revision !== body.registry_revision ||
         fields.some(k => args[k] !== body.scope[k]))) throw Error();
     deadline = Math.min(deadline, started + body.session_ms, started + 30000 - body.age_ms);
@@ -226,7 +226,6 @@ async function refresh() {
           if (state.cursors[i]) args.cursor = state.cursors[i];
           const page = await get(resources[i], args);
           if (!live()) return;
-          if (state.path.length > 2 && !inspect) throw 403;
           if (!state.pair) state.pair = {navigation_id: page.navigation_id, snapshot_id: page.snapshot_id};
           pages.push(page);
         }

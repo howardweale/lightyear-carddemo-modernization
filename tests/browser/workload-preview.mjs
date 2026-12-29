@@ -60,8 +60,7 @@ export async function inspectWorkloads(browser, root) {
       await context.close();
     }
     page = await browser.newPage({viewport: {width: 1280, height: 840}});
-    const errors = [];
-    const writes = [];
+    const errors = [], writes = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("request", req => {
       if (req.method() !== "GET" || !req.url().startsWith(url)) writes.push(req.method());
@@ -116,12 +115,18 @@ export async function inspectWorkloads(browser, root) {
       await check("Paired · " + count + " / 4");
     }
 
-    // A narrower summary grant wins even if attempts still advertise inspection.
+    // Withhold the next history response. Losing inspect on the summary must clear open evidence first.
+    let withdrawn = false;
+    await page.route("**/campaigns?**", route => { if (!withdrawn) return route.continue(); });
     await page.route("**/summary?**", async route => {
-      if (new URL(route.request().url()).searchParams.get("estate") !== "logistics-demo") return route.continue();
       const response = await route.fetch();
+      withdrawn = true;
       await route.fulfill({response, json: {...await response.json(), allowed_actions: []}});
     });
+    await check("Access ended");
+    assert.equal(await page.locator("#detail > *").count(), 0);
+    await page.unroute("**/campaigns?**");
+    await choose("Refresh catalog");
     await choose(/Logistics/);
     await choose("Inspect history");
     await choose(/race-01/);

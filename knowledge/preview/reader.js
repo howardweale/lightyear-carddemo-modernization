@@ -1,0 +1,236 @@
+"use strict";
+// All state is tab-local. No saved handles, URL parameters, operator credentials or writes.
+const schema = "tower.read/1.5";
+const epoch = document.body.dataset.epoch;
+const catalog = document.querySelector("#catalog");
+const detail = document.querySelector("#detail");
+const notice = document.querySelector("#notice");
+const resources = ["campaigns", "runs", "attempts", "evidence"];
+const fields = ["estate", "problem", "workload", "reader"];
+let generation = 1, sequence = 0, current, renewal, expiry;
+let selected, signature, catalogSignature, historyState;
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function button(label, handler, className) {
+  const node = element("button", label, className);
+  node.type = "button";
+  node.addEventListener("click", handler);
+  return node;
+}
+
+function clear(message) {
+  generation++;
+  current?.abort();
+  current = selected = historyState = signature = catalogSignature = null;
+  clearTimeout(renewal);
+  clearTimeout(expiry);
+  catalog.replaceChildren();
+  detail.replaceChildren();
+  notice.textContent = message;
+}
+
+function discover() {
+  clear("Checking access…");
+  if (!document.hidden) refresh();
+}
+
+function select(item, revision) {
+  clear("Reading the selected workload…");
+  selected = {item, revision};
+  refresh();
+}
+
+function move(state) {
+  generation++;
+  current?.abort();
+  historyState = state;
+  signature = null;
+  detail.replaceChildren();
+  notice.textContent = "Checking this view…";
+  refresh();
+}
+
+function drawCatalog(data) {
+  const next = JSON.stringify([data.items, selected?.item, data.registry_revision]);
+  if (catalogSignature === next) return;
+  catalogSignature = next;
+  catalog.replaceChildren();
+  for (const item of data.items) {
+    const option = button(item.name, () => select(item, data.registry_revision));
+    option.append(element("small", item.title));
+    if (selected && fields.every(k => selected.item[k] === item[k])) option.setAttribute("aria-current", "true");
+    catalog.append(option);
+  }
+}
+
+function descend(depth, row) {
+  const next = historyState.path.slice(0, depth);
+  next.push(row);
+  move({...historyState, path: next, cursors: historyState.cursors.slice(0, depth + 1)});
+}
+
+function pageAt(depth, cursor) {
+  const cursors = historyState.cursors.slice(0, depth);
+  cursors[depth] = cursor;
+  move({...historyState, path: historyState.path.slice(0, depth), cursors});
+}
+
+function historyPanel(data, depth) {
+  const stage = element("section", "", "stage");
+  stage.append(element("h3", ["Campaigns", "Recorded runs", "Attempts", "Evidence"][depth]));
+  if (!data.total) {
+    stage.append(element("p", "No recorded examples in this view."));
+    return stage;
+  }
+  if (depth === 3) {
+    const row = data.items[0];
+    stage.append(element("div", row.observed + " / " + row.required + " observations", "metric"));
+    const bar = element("progress", "");
+    bar.max = row.required;
+    bar.value = row.observed;
+    bar.setAttribute("aria-label", "Observed checkpoints");
+    stage.append(bar, element("p", row.source + " · " + row.reader + " · " + row.status));
+    if (row.missing.length) stage.append(element("p", "Missing fields · " + row.missing.join(", "), "issue"));
+    if (row.differences.length) stage.append(element("p", "Observed differences · " + row.differences.join(", ")));
+    stage.append(element("small", "Inspection only. No approval or release is available."));
+    return stage;
+  }
+  if (data.total > data.returned) stage.append(element("small", data.returned + " shown of " + data.total));
+  for (const row of data.items) {
+    const key = ["campaign", "run", "attempt"][depth];
+    const active = historyState.path[depth]?.[key] === row[key];
+    const option = button(row[key], () => descend(depth, row), active ? "active" : "");
+    option.append(element("small", row.status || row.objective + " / " + row.target));
+    stage.append(option);
+  }
+  if (historyState.cursors[depth]) stage.append(button("First page", () => pageAt(depth, null)));
+  if (data.next_cursor) stage.append(button("Next page", () => pageAt(depth, data.next_cursor)));
+  return stage;
+}
+
+function drawSummary(summary, pages) {
+  const next = JSON.stringify([summary.checklist, summary.blocker, summary.question,
+    pages.map(p => [p.items, p.newer_available, p.total, p.next_cursor])]);
+  if (next === signature) return;
+  signature = next;
+  const item = selected.item;
+  const list = element("ol", "");
+  for (const step of summary.checklist) list.append(element("li", step));
+  detail.replaceChildren(element("p", item.name + " / " + item.problem, "eyebrow"),
+    element("h2", item.title), element("p", summary.question), element("p", summary.blocker, "issue"),
+    element("h3", "What to check"), list);
+  if (pages.length) {
+    const stamp = new Date(pages[0].as_of).toLocaleTimeString();
+    detail.append(element("p", "History as of " + stamp + (pages[0].newer_available ? " · Newer records available" : "")));
+  }
+  detail.append(button(pages.length ? "Start a fresh history" : "Inspect history",
+    () => move({path: [], cursors: []}), "primary"));
+  pages.forEach((page, i) => detail.append(historyPanel(page, i)));
+}
+
+function filters(path, depth) {
+  const args = {};
+  if (depth > 0) {
+    const {objective, target, campaign} = path[0];
+    Object.assign(args, {objective, target, campaign});
+  }
+  if (depth > 1) args.run = path[1].run;
+  if (depth > 2) args.attempt = path[2].attempt;
+  return args;
+}
+
+async function refresh() {
+  clearTimeout(renewal);
+  const request = new AbortController();
+  current = request;
+  const live = () => current === request && !request.signal.aborted && !document.hidden;
+  const started = performance.now();
+  let deadline = started + 15000;
+  const guard = setTimeout(() => {
+    if (current === request) clear("Access check timed out. Refresh the catalog.");
+  }, 5000);
+  async function get(name, args) {
+    const request_sequence = String(++sequence);
+    const query = {schema, selection_generation: String(generation), request_sequence, ...args};
+    const response = await fetch("/api/tower/v1/" + name + "?" + new URLSearchParams(query), {
+      signal: request.signal, cache: "no-store", credentials: "omit", redirect: "error",
+      headers: {"X-Preview-Epoch": epoch}
+    });
+    if (!live()) throw Error();
+    if (!response.ok) throw response.status;
+    const body = await response.json();
+    if (!live() || body.schema !== schema || body.index_state !== "healthy" ||
+        !["ok", "empty"].includes(body.status) || !Number.isFinite(body.age_ms) ||
+        body.age_ms < 0 || body.age_ms >= 30000 ||
+        body.selection_generation !== query.selection_generation || body.request_sequence !== request_sequence ||
+        !Number.isFinite(body.session_ms) || !body.registry_revision) throw Error();
+    if (name !== "catalog" && (args.registry_revision !== body.registry_revision ||
+        fields.some(k => args[k] !== body.scope[k]))) throw Error();
+    deadline = Math.min(deadline, started + body.session_ms, started + 30000 - body.age_ms);
+    if (resources.includes(name)) {
+      if (!body.navigation_id || !body.snapshot_id || !Number.isFinite(body.remaining_ms) ||
+          (!args.start && (args.navigation_id !== body.navigation_id || args.snapshot_id !== body.snapshot_id))) throw Error();
+      deadline = Math.min(deadline, started + body.remaining_ms);
+    }
+    if (performance.now() >= deadline) throw Error();
+    return body;
+  }
+  try {
+    const data = await get("catalog", {});
+    if (!live()) return;
+    let summary;
+    const pages = [];
+    if (selected) {
+      if (selected.revision !== data.registry_revision ||
+          !data.items.some(item => fields.every(k => item[k] === selected.item[k]))) throw 409;
+      const scope = {registry_revision: selected.revision};
+      for (const k of fields) scope[k] = selected.item[k];
+      if (performance.now() >= deadline) throw Error();
+      if (!catalogSignature) {
+        drawCatalog(data);
+        expiry = setTimeout(() => clear("View expired. Refresh the catalog."), deadline - performance.now());
+      }
+      summary = await get("summary", scope);
+      if (!live()) return;
+      if (historyState) {
+        const state = historyState;
+        for (let i = 0; i <= state.path.length; i++) {
+          const args = {...scope, ...filters(state.path, i), ...(state.pair || {start: "1"})};
+          if (state.cursors[i]) args.cursor = state.cursors[i];
+          const page = await get(resources[i], args);
+          if (!state.pair) state.pair = {navigation_id: page.navigation_id, snapshot_id: page.snapshot_id};
+          pages.push(page);
+        }
+      }
+    }
+    if (!live()) return;
+    if (performance.now() >= deadline) throw Error();
+    drawCatalog(data);
+    if (summary) drawSummary(summary, pages);
+    notice.textContent = selected ? "Read-only · Synthetic records" :
+      (data.items.length ? "Choose a workload to see its scope and evidence." : "No visible workloads.");
+    clearTimeout(expiry);
+    expiry = setTimeout(() => clear("View expired. Refresh the catalog."), deadline - performance.now());
+    renewal = setTimeout(refresh, Math.max(0, 4000 - (performance.now() - started)));
+  } catch (error) {
+    if (!live()) return;
+    clear(error === 401 || error === 403 ? "Access ended. Reopen the preview." :
+      "This view is unavailable. Refresh the catalog.");
+    if (error === 409) discover();
+  } finally {
+    clearTimeout(guard);
+  }
+}
+
+document.querySelector("#refresh").addEventListener("click", discover);
+window.addEventListener("pagehide", () => clear("View hidden."));
+window.addEventListener("pageshow", discover);
+window.addEventListener("offline", () => clear("Disconnected."));
+document.addEventListener("freeze", () => clear("View suspended."));
+document.addEventListener("visibilitychange", () => document.hidden ? clear("View hidden.") : discover());

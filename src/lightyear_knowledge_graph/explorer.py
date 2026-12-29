@@ -5,6 +5,7 @@ import hmac
 import ipaddress
 import json
 import mimetypes
+import os
 import queue
 import secrets
 import threading
@@ -1462,10 +1463,23 @@ class ExplorerServer(ThreadingHTTPServer):
         }
 
 
+def _preview_link(body: bytes, host: str, port: str) -> bytes:
+    """An opt-in link only. Never attach a selection or operator session to the URL."""
+    if (host != "127.0.0.1" or not port.isascii() or not port.isdecimal()
+            or len(port) > 5 or not 1024 <= int(port) <= 65535 or int(port) == 8768):
+        return body
+    link = (f'<a href="http://localhost:{int(port)}/" target="_blank" '
+            'rel="noopener noreferrer">Explore six workloads · Read-only examples</a>')
+    return body.replace(b"<!-- isolated-workload-preview -->", link.encode())
+
+
 class ExplorerRequestHandler(BaseHTTPRequestHandler):
     server: ExplorerServer
 
     def do_GET(self) -> None:  # noqa: N802 - standard-library handler API
+        if "X-Preview-Epoch" in self.headers:
+            self._json({"error": "Wrong service"}, HTTPStatus.FORBIDDEN)
+            return
         parsed = urlparse(self.path)
         try:
             if parsed.path.startswith("/api/campaign/"):
@@ -1499,6 +1513,9 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
             self._json({"error": f"Explorer request failed: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def do_POST(self) -> None:  # noqa: N802 - standard-library handler API
+        if "X-Preview-Epoch" in self.headers:
+            self._json({"error": "Wrong service"}, HTTPStatus.FORBIDDEN)
+            return
         parsed = urlparse(self.path)
         try:
             if parsed.path.startswith("/api/campaign/"):
@@ -1932,6 +1949,10 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
             return
         content_type, _ = mimetypes.guess_type(candidate.name)
         body = candidate.read_bytes()
+        preview_port = os.environ.get("LIGHTYEAR_SYNTHETIC_PREVIEW_PORT")
+        if (preview_port and requested == "index.html"
+                and self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"):
+            body = _preview_link(body, self.server.server_address[0], preview_port)
         versioned = bool(urlparse(self.path).query) and candidate.suffix in {".css", ".js"}
         cache_control = (
             "public, max-age=31536000, immutable"

@@ -1,0 +1,240 @@
+"""Hosted synthetic checks only. No external identity service or live estate."""
+from dataclasses import replace
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+import json
+from pathlib import Path
+from threading import Thread
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlencode
+
+from lightyear_knowledge_graph.explorer import ExplorerRequestHandler, _preview_link
+from lightyear_preview.__main__ import PREFIX, PreviewServer
+from lightyear_preview.reader import Access, Feed, Reader, Refusal, SCHEMA
+from lightyear_preview.registry import EXAMPLES, FIELDS, REGISTRY, SCOPES, Observation, inventory
+
+
+def selection(index):
+    w = REGISTRY[index]
+    return dict(zip(FIELDS, w.scope), reader=w.reader, registry_revision="r1")
+
+
+BASE = dict(schema=SCHEMA, selection_generation="1", request_sequence="1")
+STOCK = selection(4)
+TARGET = dict(objective="last-unit", target="wh-east", campaign="race-01")
+RUN = dict(TARGET, run="run-017")
+
+
+def handles(row):
+    return {k: row[k] for k in ("navigation_id", "snapshot_id")}
+
+
+class Reading(unittest.TestCase):
+    def setUp(self):
+        self.now = 10
+        self.user = Access("demo", "reader", "session", "p1", frozenset(SCOPES), 1100)
+        self.feed = Feed(1, 1, self.now, "r1", EXAMPLES)
+        self.reader = Reader(lambda: self.user, lambda: self.feed, lambda: self.now)
+
+    def get(self, path, *args, **kwargs):
+        query = BASE.copy()
+        for scope in args:
+            query.update(scope)
+        query.update(kwargs)
+        return self.reader.read(path, list(query.items()), "session")
+
+    def refused(self, status, *args, **kwargs):
+        with self.assertRaises(Refusal) as failure:
+            self.get(*args, **kwargs)
+        self.assertEqual(failure.exception.code, status)
+
+    def start(self, scope=STOCK):
+        return self.get("campaigns", scope, start="1")
+
+    def test_inventory_has_no_fallback(self):
+        left, right = REGISTRY[0].scope, REGISTRY[1].scope
+        rows = [("a", left), ("a", left), ("b", left), ("c", right),
+                ("x", None), ("y", left), ("y", right)]
+        mapped, held, edges = inventory(rows, [("a", "b"), ("b", "c"), ("a", "x")], SCOPES)
+        self.assertEqual(set(mapped), {"a", "b", "c"})
+        self.assertEqual(held, {"x", "y"})
+        self.assertEqual(len(mapped) + len(held), len({k for k, _ in rows}))
+        self.assertEqual(edges, {("a", "b")})
+        self.assertEqual(inventory(rows, [("a", "b")], {right})[0], {"c": right})
+
+    def test_catalog_empty_and_hidden_scope(self):
+        self.assertEqual([i["name"] for i in self.get("catalog")["items"]],
+                         ["CardDemo", "iDempiere", "CloudBank", "Retail", "Logistics", "APAC Accounting"])
+        for i in range(6):
+            self.assertTrue(self.get("summary", selection(i))["blocker"])
+        for i in (3, 5):
+            empty = self.start(selection(i))
+            self.assertEqual((empty["status"], empty["total"], empty["next_cursor"]), ("empty", 0, None))
+        self.refused(400, "catalog", schema="older")
+        self.refused(400, "summary", selection_generation="0")
+        self.refused(400, "catalog", registry_revision="r1")
+        self.refused(404, "summary", STOCK, estate="other")
+        self.refused(404, "summary", STOCK, reader="erp")
+        self.refused(409, "summary", STOCK, registry_revision="old")
+        self.user = replace(self.user, scopes=frozenset({REGISTRY[1].scope}))
+        self.assertEqual(len(self.get("catalog")["items"]), 1)
+        self.refused(404, "summary", STOCK, registry_revision="old")
+
+    def test_tab_history_and_final_gap(self):
+        first = handles(self.start())
+        attempt = self.get("attempts", STOCK, RUN, first)
+        self.assertEqual([x["attempt"] for x in attempt["items"]], ["attempt-2", "attempt-1"])
+        check = self.get("evidence", STOCK, RUN, first, attempt="attempt-1")["items"][0]
+        self.assertEqual((check["status"], check["differences"]), ("Gap", ["hold_status"]))
+        old = EXAMPLES[-1]
+        complete = replace(old.observations[-1], observed=101, missing=())
+        newer = Observation("run-018", 19, "attempt-1", 4, 4)
+        changed = replace(old, observations=(old.observations[0], complete, newer))
+        self.feed = Feed(2, 2, self.now, "r1", (changed,))
+        second = handles(self.start())
+        pinned = self.get("evidence", STOCK, RUN, first, attempt="attempt-2")
+        self.assertEqual((pinned["items"][0]["observed"], pinned["newer_available"]), (100, True))
+        self.assertEqual(pinned["items"][0]["missing"], ["final_stock"])
+        self.assertEqual(self.get("evidence", STOCK, RUN, second, attempt="attempt-2")["items"][0]["observed"], 101)
+        self.assertEqual(self.get("runs", STOCK, TARGET, first)["total"], 1)
+        self.assertEqual(self.get("runs", STOCK, TARGET, second)["total"], 2)
+        self.refused(409, "evidence", STOCK, RUN, first, attempt="attempt-2", snapshot_id=second["snapshot_id"])
+        self.refused(404, "runs", STOCK, TARGET, first, navigation_id="foreign", registry_revision="old")
+        self.refused(400, "campaigns", STOCK, first, start="1")
+        self.refused(404, "attempts", STOCK, RUN, first, campaign="other")
+        self.refused(409, "campaigns", selection(3), first)
+        self.refused(400, "runs", STOCK, TARGET)
+        self.user = replace(self.user, inspect=False)
+        self.refused(403, "evidence", STOCK, RUN, first, attempt="attempt-2")
+
+    def test_paging_cursor_and_fixed_deadline(self):
+        many = tuple(Observation("r-" + str(i), i, "a", 1, 1) for i in range(101))
+        self.feed = replace(self.feed, rows=(replace(EXAMPLES[-1], observations=many),))
+        pair = handles(self.start())
+        page1 = self.get("runs", STOCK, TARGET, pair)
+        cursor = page1["next_cursor"]
+        self.assertEqual((page1["total"], page1["returned"], page1["truncated"]), (101, 100, True))
+        self.assertEqual(page1["items"][0]["run"], "r-100")
+        self.feed = Feed(2, 2, self.now, "r1", (replace(EXAMPLES[-1], observations=many[1:]),))
+        second = handles(self.start())
+        exact = self.get("runs", STOCK, TARGET, second)
+        self.assertEqual((exact["total"], exact["next_cursor"]), (100, None))
+        self.refused(409, "runs", STOCK, TARGET, second, cursor=cursor)
+        self.refused(409, "campaigns", STOCK, pair, cursor=cursor)
+        self.now += 299
+        self.feed = replace(self.feed, heartbeat=self.now)
+        last = self.get("runs", STOCK, TARGET, pair, cursor=cursor)
+        self.assertEqual((last["items"][0]["run"], last["remaining_ms"]), ("r-0", 1000))
+        self.assertIsNone(last["next_cursor"])
+        self.now += 1
+        self.refused(409, "runs", STOCK, TARGET, pair)
+        self.assertNotIn(pair["navigation_id"], self.reader.views)
+
+    def test_stale_corrupt_and_withdrawn(self):
+        self.get("catalog")
+        original = self.feed
+        for failed in (replace(original, projected=0), replace(original, heartbeat=self.now - 30),
+                       replace(original, position=0, projected=0), replace(original, rows=()),
+                       Feed(2, 2, self.now, "r1", EXAMPLES * 2)):
+            self.feed = failed
+            self.refused(503, "summary", STOCK)
+
+        def withdraw():
+            self.user = None
+            return original
+
+        self.reader.feed = withdraw
+        self.refused(401, "catalog")
+        self.refused(401, "summary", STOCK)
+
+    def test_access_rotation_between_lookup_and_reply(self):
+        original = self.user
+
+        def change():
+            self.user = replace(original, policy="p2")
+            return self.feed
+
+        self.reader.feed = change
+        self.refused(403, "summary", STOCK)
+        self.user = replace(original, epoch="replacement", actor="second")
+        self.refused(401, "catalog")
+
+
+class Transport(unittest.TestCase):
+    def setUp(self):
+        server = self.server = PreviewServer(synthetic=True)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 3)
+        self.addCleanup(server.shutdown)
+
+    def request(self, path, method="GET", **overrides):
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        headers = {"Host": self.server.host, "X-Preview-Epoch": self.server.user.epoch}
+        headers.update(overrides)
+        try:
+            conn.request(method, path, headers=headers)
+            response = conn.getresponse()
+            self.assertEqual(response.getheader("Cache-Control"), "no-store")
+            self.assertIsNone(response.getheader("Set-Cookie"))
+            return response.status, response.read()
+        finally:
+            conn.close()
+
+    def test_dedicated_origin_and_opt_in(self):
+        with self.assertRaises(ValueError):
+            PreviewServer()
+        marker = b"<!-- isolated-workload-preview -->"
+        for bad in ("", "8768", "70000", "https://other", "8080?x"):
+            self.assertEqual(_preview_link(marker, "127.0.0.1", bad), marker)
+        self.assertIn(b"http://localhost:8781/", _preview_link(marker, "127.0.0.1", "8781"))
+        self.assertEqual(_preview_link(marker, "0.0.0.0", "8781"), marker)
+        self.assertIn(b"Explore workloads", self.request("/")[1])
+        for key in ("Host", "Authorization", "Cookie"):
+            self.assertEqual(self.request("/", **{key: "wrong"})[0], 403)
+        catalog = PREFIX + "catalog?" + urlencode(BASE)
+        status, body = self.request(catalog)
+        self.assertEqual((status, len(json.loads(body)["items"])), (200, 6))
+        self.assertEqual(self.request(catalog + "&schema=extra")[0], 400)
+        self.assertEqual(self.request(catalog, **{"X-Preview-Epoch": "expired"})[0], 401)
+
+    def test_no_action_surface(self):
+        for path in ("/api/decisions/approve", "/api/campaign/start", "/api/workflow/start",
+                     PREFIX + "releases", PREFIX + "decisions", "/../reader.py"):
+            self.assertEqual(self.request(path), (404, b'{"reason": "unavailable"}'))
+            for method in ("POST", "PUT", "DELETE", "PATCH"):
+                self.assertEqual(self.request(path, method)[0], 405)
+        self.assertFalse(self.server.reader.views)
+
+    def test_real_operator_menu_and_no_forwarding(self):
+        # Only the static viewer. No graph, decision service or job store installed.
+        with ThreadingHTTPServer(("127.0.0.1", 0), ExplorerRequestHandler) as front:
+            front.viewer_root = Path(__file__).resolve().parents[1] / "knowledge" / "viewer"
+            thread = Thread(target=front.serve_forever, daemon=True)
+            thread.start()
+            link = f"http://{self.server.host}/".encode()
+
+            def read(method, path, headers):
+                client = HTTPConnection("127.0.0.1", front.server_port, timeout=5)
+                try:
+                    client.request(method, path, headers=headers)
+                    reply = client.getresponse()
+                    return reply.status, reply.read()
+                finally:
+                    client.close()
+
+            try:
+                for port in ("", str(self.server.server_port)):
+                    with patch.dict("os.environ", {"LIGHTYEAR_SYNTHETIC_PREVIEW_PORT": port}):
+                        status, html = read("GET", "/", {})
+                        self.assertEqual(status, 200)
+                        self.assertIn(b'id="customer-context"', html)
+                        self.assertEqual(link in html, bool(port))
+                        for method in ("GET", "POST"):
+                            status, _ = read(method, "/api/campaign/start", {"X-Preview-Epoch": "demo"})
+                            self.assertEqual(status, 403)
+            finally:
+                front.shutdown()
+                thread.join(3)

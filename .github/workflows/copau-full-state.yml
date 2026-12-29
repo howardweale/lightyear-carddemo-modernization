@@ -12,26 +12,32 @@ jobs:
   public-postgres-observer:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports: [5432/tcp]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 3s --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
           python-version: '3.12.16'
+      - name: Start digest-pinned PostgreSQL from a registry that answers
+        run: |
+          image="$(python -B tools/ci_postgres_image.py)"
+          docker run --pull=never --detach --name copau-public-pg \
+            --publish 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$image"
+          # During its own setup the image answers only on the local socket, so ask over TCP.
+          for attempt in {1..60}; do
+            if docker exec copau-public-pg pg_isready -h 127.0.0.1 -U postgres; then
+              address="$(docker port copau-public-pg 5432/tcp)"
+              echo "PUBLIC_PG_PORT=${address##*:}" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs copau-public-pg
+          exit 1
       - name: Install existing pinned public PostgreSQL client
         run: python -m pip install 'psycopg[binary]==3.2.10' cryptography==46.0.3
       - name: Observe real public database transactions and independent durable state
         env:
           PYTHONPATH: src:.:tests
-          PUBLIC_PG_PORT: ${{ job.services.postgres.ports[5432] }}
         run: |
           python --version
           python -B -m unittest test_copau_pg_observer test_copau_full_state_capture -v

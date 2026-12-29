@@ -99,6 +99,8 @@ class Observation:
     required: int
     missing: tuple[str, ...] = ()
     differences: tuple[str, ...] = ()
+    original_missing: tuple[str, ...] = ()
+    candidate_missing: tuple[str, ...] = ()
 
     @property
     def status(self):
@@ -124,7 +126,11 @@ EXAMPLES = (
     Campaign(REGISTRY[1].scope, "invoice", "retry", "demo", 2,
              (Observation("run-008", 8, "attempt-1", 4, 4),)),
     Campaign(REGISTRY[2].scope, "scale", "decimals", "demo", 3,
-             (Observation("run-011", 11, "attempt-1", 3, 4, ("negative_zero",)),)),
+             (Observation("run-010", 10, "attempt-1", 0, 4, ("scale", "sign", "zero", "negative_zero"),
+                          original_missing=("scale", "sign", "zero", "negative_zero")),
+              Observation("run-011", 11, "attempt-1", 3, 4, ("negative_zero",),
+                          original_missing=("negative_zero",)))),
+    Campaign(REGISTRY[2].scope, "pending-sample", "decimals", "demo", 5, ()),
     Campaign(REGISTRY[4].scope, "race-01", "last-unit", "wh-east", 4,
              (Observation("run-017", 17, "attempt-1", 99, 101, ("reply_99", "final_stock"), ("hold_status",)),
               Observation("run-017", 18, "attempt-2", 100, 101, ("final_stock",)))),

@@ -52,6 +52,12 @@ class Handler(BaseHTTPRequestHandler):
         self._response(405 if code == 501 else code, {"reason": "unavailable"})
 
     def _response(self, code, data, mime="application/json"):
+        if getattr(self, "request_user", None) is not None:
+            try:
+                if self.server.reader.authorize(self.request_user.epoch) != self.request_user:
+                    raise Refusal(403)
+            except Refusal as denied:
+                code, data, mime = denied.code, {"reason": denied.reason}, "application/json"
         body = json.dumps(data).encode() if isinstance(data, dict) else data
         self.send_response(code)
         self.send_header("Cache-Control", "no-store")
@@ -68,6 +74,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_GET(self):
+        self.request_user = None
         try:
             self._get()
         except Refusal as exc:
@@ -104,6 +111,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Refusal(401)
         reader = self.server.reader
         user = reader.authorize(supplied[0])
+        self.request_user = user
         # Correlate even the first history reply before either tab has a known pair.
         # This public nonce grants no access. Never echo arbitrary header text.
         requests = self.headers.get_all("X-Preview-Request") or []

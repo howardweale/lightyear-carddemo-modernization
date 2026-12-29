@@ -96,6 +96,24 @@ export async function inspectWorkloads(browser, root) {
     await check("No recorded examples");
     assert.equal(await page.locator("progress").count(), 0);
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await choose(/CloudBank/);
+    await choose("Inspect history");
+    const evidence = req => {
+      if (new URL(req.url()).pathname.endsWith("/evidence")) writes.push("unexpected evidence");
+    };
+    page.on("request", evidence);
+    await choose(/pending-sample/);
+    await check("No recorded examples");
+    assert.equal(await page.locator("progress").count(), 0);
+    page.off("request", evidence);
+    await choose(/^scale/);
+    for (const [run, count] of [[/run-010/, 0], [/run-011/, 3]]) {
+      await choose(run);
+      await choose(/attempt-1/);
+      await check("Original · " + count + " / 4");
+      await check("Candidate · 4 / 4");
+      await check("Paired · " + count + " / 4");
+    }
 
     // Delay an old summary, then restore the same estate under a new selection.
     let release, signal;

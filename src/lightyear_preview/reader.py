@@ -86,10 +86,18 @@ def _validate(rows):
         for a in c.observations:
             item = (key, a.run, a.attempt)
             if (type(a.missing) is not tuple or type(a.differences) is not tuple
+                    or type(a.observed) is not int or type(a.required) is not int or a.required <= 0
                     or item in attempts or (key, a.sequence) in numbers
                     or not 0 <= a.observed <= a.required
                     or a.required - a.observed != len(set(a.missing))
                     or len(a.missing) != len(set(a.missing))):
+                raise Refusal(503)
+            for side in (a.original_missing, a.candidate_missing):
+                if type(side) is not tuple or len(side) != len(set(side)):
+                    raise Refusal(503)
+            # A paired checkpoint needs both observations of the very same field.
+            absent = set(a.original_missing) | set(a.candidate_missing)
+            if absent != (set(a.missing) if SCOPES[c.scope].reader == "paired" else set()):
                 raise Refusal(503)
             attempts.add(item)
             numbers.add((key, a.sequence))
@@ -138,6 +146,18 @@ class Reader:
         for k in PAIR | {"cursor"}:
             if k in q and self.owners.get(q[k], (None,))[0] != user:
                 raise Refusal(404)
+        view = self.views.get(q.get("navigation_id"))
+        if (view and view.owner == user and view.scope == scope and view.snapshot == q.get("snapshot_id")
+                and resource in {"runs", "attempts", "evidence"}):
+            # Only resolve supplied child identifiers in this authorized, pinned history.
+            parents = [c for c in view.rows if all(not q.get(k) or getattr(c, k) == q[k]
+                       for k in ("objective", "target", "campaign"))]
+            if not parents and any(q.get(k) for k in ("objective", "target", "campaign")):
+                raise Refusal(404)
+            if q.get("run") or q.get("attempt"):
+                if not any(all(not q.get(k) or getattr(a, k) == q[k] for k in ("run", "attempt"))
+                           for c in parents for a in c.observations):
+                    raise Refusal(404)
         return scope
 
     @staticmethod
@@ -163,8 +183,17 @@ class Reader:
             raise Refusal(400)
 
     def read(self, resource, pairs, epoch):
+        user = self.authorize(epoch)
+        try:
+            return self._read(resource, pairs, user)
+        finally:
+            if self.authorize(epoch) != user:
+                raise Refusal(403)
+
+    def _read(self, resource, pairs, user):
         with self.lock:
-            user = self.authorize(epoch)
+            if self.authorize(user.epoch) != user:
+                raise Refusal(403)
             now = self.clock()
             self._expire(now, user)
             q = dict(pairs)
@@ -226,8 +255,6 @@ class Reader:
                                   as_of=view.as_of, expires_at=view.expires_at, snapshot_position=view.position,
                                   newer_available=current != view.rows)
                     self._page(result, view, resource, q)
-            if self.authorize(epoch) != user:
-                raise Refusal(403)
             end = self.clock()
             if view:
                 if end >= view.deadline:
@@ -290,7 +317,13 @@ def _items(campaigns, resource, filters):
         return [dict(attempt=a.attempt, sequence=a.sequence, status=a.status) for a in candidates]
     for a in candidates:
         if a.attempt == attempt:
+            reader = SCOPES[selected[0].scope].reader
+            counts = {}
+            if reader == "paired":
+                counts = dict(original=a.required - len(a.original_missing),
+                              candidate=a.required - len(a.candidate_missing), paired=a.observed,
+                              original_missing=list(a.original_missing), candidate_missing=list(a.candidate_missing))
             return [dict(evidence=a.attempt, sequence=a.sequence, status=a.status, observed=a.observed,
                          required=a.required, missing=list(a.missing), differences=list(a.differences),
-                         source="Synthetic fixture", reader=SCOPES[selected[0].scope].reader)]
+                         source="Synthetic fixture", reader=reader, **counts)]
     raise Refusal(404)

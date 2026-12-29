@@ -108,6 +108,39 @@ class Reading(unittest.TestCase):
         self.user = replace(self.user, inspect=False)
         self.refused(403, "evidence", STOCK, RUN, first, attempt="attempt-2")
 
+    def test_paired_counts_and_campaign_without_runs(self):
+        bank = selection(2)
+        pair = handles(self.start(bank))
+        scope = dict(objective="decimals", target="demo")
+        empty = self.get("runs", bank, pair, scope, campaign="pending-sample")
+        self.assertEqual((empty["status"], empty["total"], empty["returned"], empty["items"],
+                          empty["next_cursor"], empty["truncated"]), ("empty", 0, 0, [], None, False))
+        for run, count in (("run-010", 0), ("run-011", 3)):
+            data = self.get("evidence", bank, pair, scope, campaign="scale", run=run, attempt="attempt-1")
+            row = data["items"][0]
+            self.assertEqual((row["original"], row["candidate"], row["paired"], row["required"]),
+                             (count, 4, count, 4))
+            self.assertEqual(row["status"], "Gap")
+            self.assertEqual(row["candidate_missing"], [])
+            self.assertEqual(len(row["original_missing"]), 4 - count)
+        # Two sides can each have three observations but only two common fields.
+        sample = Observation("run-cross", 12, "attempt-1", 2, 4, ("scale", "sign"),
+                             original_missing=("scale",), candidate_missing=("sign",))
+        changed = replace(EXAMPLES[2], observations=(sample,))
+        self.feed = Feed(2, 2, self.now, "r1", (changed,))
+        result = self.get("evidence", bank, handles(self.start(bank)), scope, campaign="scale",
+                          run="run-cross", attempt="attempt-1")["items"][0]
+        self.assertEqual((result["original"], result["candidate"], result["paired"]), (3, 3, 2))
+
+    def test_identifiable_children_precede_shape_errors(self):
+        pair = handles(self.start())
+        for key in ("campaign", "run", "attempt"):
+            query = dict(RUN, attempt="attempt-2", request_sequence="0")
+            query[key] = "unknown"
+            self.refused(404, "evidence", STOCK, pair, query)
+        self.refused(404, "attempts", STOCK, pair, RUN, campaign="unknown", request_sequence="0")
+        self.refused(400, "attempts", STOCK, pair, RUN, request_sequence="0")
+
     def test_paging_cursor_and_fixed_deadline(self):
         many = tuple(Observation("r-" + str(i), i, "a", 1, 1) for i in range(101))
         self.feed = replace(self.feed, rows=(replace(EXAMPLES[-1], observations=many),))
@@ -256,3 +289,22 @@ class Transport(unittest.TestCase):
             finally:
                 front.shutdown()
                 thread.join(3)
+
+    def test_revocation_outranks_feed_failure(self):
+        feed = self.server.reader.feed
+        original = self.server.user
+
+        def withdraw():
+            self.server.user = None
+            return replace(feed(), projected=0)
+
+        self.server.reader.feed = withdraw
+        self.assertEqual(self.request(PREFIX + "catalog?" + urlencode(BASE)), (401, b'{"reason": "session"}'))
+        self.server.user = original
+
+        def change():
+            self.server.user = replace(original, policy="revoked")
+            raise OSError("offline")
+
+        self.server.reader.feed = change
+        self.assertEqual(self.request(PREFIX + "catalog?" + urlencode(BASE)), (403, b'{"reason": "forbidden"}'))

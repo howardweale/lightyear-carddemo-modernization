@@ -90,13 +90,24 @@ function historyPanel(data, depth) {
   }
   if (depth === 3) {
     const row = data.items[0];
-    stage.append(element("div", row.observed + " / " + row.required + " observations", "metric"));
+    if (row.reader === "paired") {
+      for (const key of ["original", "candidate", "paired"]) {
+        const label = key[0].toUpperCase() + key.slice(1);
+        stage.append(element("strong", label + " · " + row[key] + " / " + row.required));
+        const missing = row[key + "_missing"];
+        if (missing?.length) stage.append(element("small", label + " missing · " + missing.join(", ")));
+      }
+    } else {
+      stage.append(element("div", row.observed + " / " + row.required + " observations", "metric"));
+    }
     const bar = element("progress", "");
     bar.max = row.required;
     bar.value = row.observed;
     bar.setAttribute("aria-label", "Observed checkpoints");
     stage.append(bar, element("p", row.source + " · " + row.reader + " · " + row.status));
-    if (row.missing.length) stage.append(element("p", "Missing fields · " + row.missing.join(", "), "issue"));
+    if (row.reader !== "paired" && row.missing.length) {
+      stage.append(element("p", "Missing fields · " + row.missing.join(", "), "issue"));
+    }
     if (row.differences.length) stage.append(element("p", "Observed differences · " + row.differences.join(", ")));
     stage.append(element("small", "Inspection only. No approval or release is available."));
     return stage;

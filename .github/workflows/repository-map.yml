@@ -56,3 +56,8 @@ jobs:
           retention-days: 90
       - name: Require unchanged tracked evidence
         run: git diff --exit-code
+      - name: Refuse new imports that go up the layers
+        if: github.event_name == 'pull_request'
+        run: |
+          python -B tools/ci/repo_metrics.py --ref 'HEAD^1' --output "$RUNNER_TEMP/layers-base.json"
+          python -B tools/ci/check_layers.py "$RUNNER_TEMP/layers-base.json" work/repository-map/metrics.json

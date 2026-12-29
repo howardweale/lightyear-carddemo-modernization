@@ -1,7 +1,7 @@
 # Architecture
 
 As of 2026-11-16, this is the target layering and a map of existing packages.
-The boundaries are not yet fully enforced: the judge still imports higher-layer
+CI refuses a pull request that adds upward imports, but existing ones remain: the judge still imports higher-layer
 code, trust primitives live in Control Tower, and estates remain mixed into
 shared packages. Cleanup must preserve behavior and historical import paths.
 

@@ -30,7 +30,11 @@ The deterministic evaluator returns verified, contradicted, untested, or
 indeterminate. Unsupported/missing inputs cannot become passes. Existing
 Ed25519 judge signing binds the rule set, ordered record content, evaluator
 version, and implementation digest (source normalized only for Git CRLF/LF).
-Replay rejects changed rules, records, signatures, or evaluator implementations.
+Replay rejects changed rules, records, signatures, or answers. A receipt from an
+earlier evaluator is replayed with that evaluator's own code, read from a recorded
+commit on `main` whose code must have the fingerprint in the receipt. Missing
+history is a failure. Unless the earlier evaluator is marked as superseded,
+today's evaluator must also give the same answers.
 
 Runtime-derived rule proposals are not source authority. Public graph statuses
 are allowed only after replay and existing projection approval. Expected record

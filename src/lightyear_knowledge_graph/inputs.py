@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from typing import Any
+
+from lightyear_common.canonical_json import canonical_digest
 
 
 SCHEMA_VERSION = "1.0"
@@ -15,9 +16,7 @@ class SemanticInputError(ValueError):
 
 
 def canonical_hash(payload: dict[str, Any]) -> str:
-    body = {key: value for key, value in payload.items() if key != "content_sha256"}
-    canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(canonical).hexdigest()
+    return canonical_digest(payload, without=("content_sha256",), allow_nan=True)
 
 
 def load_semantic_inputs(path: Path, project_root: Path) -> dict[str, Any]:

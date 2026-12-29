@@ -5,10 +5,11 @@ from lightyear_common.evidence import evidence_floor
 import hashlib
 import hmac
 import importlib.util
-import json
 import os
 from pathlib import Path
 from typing import Any
+
+from lightyear_common.canonical_json import canonical_digest
 
 
 SCHEMA_VERSION = "1.0"
@@ -20,10 +21,7 @@ class ReadinessContractError(ValueError):
 
 
 def canonical_hash(payload: dict[str, Any], excluded: set[str] | None = None) -> str:
-    excluded = excluded or set()
-    normalized = {key: value for key, value in payload.items() if key not in excluded}
-    encoded = json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return canonical_digest(payload, without=excluded or (), allow_nan=True)
 
 
 def validate_capture(payload: dict[str, Any], attestation_key: str | None = None) -> list[str]:
@@ -300,7 +298,7 @@ def _file_sha(path: Path) -> str:
 
 
 def _json_sha(value: object) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return canonical_digest(value, allow_nan=True)
 
 
 def signing_key_from_environment() -> str | None:

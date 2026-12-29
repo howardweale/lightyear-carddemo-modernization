@@ -33,7 +33,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - run: python3 -m pip install 'cryptography>=46,<47'
+      - run: python3 -m pip install 'cryptography>=50.0.1,<51'
       - name: Verify unsigned POSTTRAN handoff consistency
         env:
           PYTHONPATH: src:.:tests

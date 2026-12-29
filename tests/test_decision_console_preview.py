@@ -107,6 +107,10 @@ class Reading(unittest.TestCase):
         self.refused(400, "runs", STOCK, TARGET)
         self.user = replace(self.user, inspect=False)
         self.refused(403, "evidence", STOCK, RUN, first, attempt="attempt-2")
+        limited = self.start()
+        rows = self.get("attempts", STOCK, RUN, handles(limited))
+        self.assertEqual((limited["allowed_actions"], rows["allowed_actions"], rows["total"]), ([], [], 2))
+        self.refused(403, "evidence", STOCK, RUN, handles(limited), attempt="attempt-2")
 
     def test_paired_counts_and_campaign_without_runs(self):
         bank = selection(2)
@@ -155,8 +159,12 @@ class Reading(unittest.TestCase):
         self.assertEqual((exact["total"], exact["next_cursor"]), (100, None))
         self.refused(409, "runs", STOCK, TARGET, second, cursor=cursor)
         self.refused(409, "campaigns", STOCK, pair, cursor=cursor)
+        self.feed = replace(self.feed, projected=0)
+        self.refused(409, "runs", STOCK, TARGET, second, cursor=cursor)
+        self.refused(409, "runs", STOCK, pair, cursor=cursor, objective=TARGET["objective"], target=TARGET["target"])
+        self.refused(503, "runs", STOCK, TARGET, pair, cursor=cursor)
         self.now += 299
-        self.feed = replace(self.feed, heartbeat=self.now)
+        self.feed = replace(self.feed, projected=2, heartbeat=self.now)
         last = self.get("runs", STOCK, TARGET, pair, cursor=cursor)
         self.assertEqual((last["items"][0]["run"], last["remaining_ms"]), ("r-0", 1000))
         self.assertIsNone(last["next_cursor"])
@@ -308,3 +316,19 @@ class Transport(unittest.TestCase):
 
         self.server.reader.feed = change
         self.assertEqual(self.request(PREFIX + "catalog?" + urlencode(BASE)), (403, b'{"reason": "forbidden"}'))
+
+    def test_feed_timeout_returns_no_store_error_unless_revoked(self):
+        path = PREFIX + "catalog?" + urlencode(BASE)
+
+        def timeout():
+            raise TimeoutError("private feed detail")
+
+        self.server.reader.feed = timeout
+        self.assertEqual(self.request(path), (503, b'{"reason": "index_error"}'))
+
+        def revoke():
+            self.server.user = None
+            timeout()
+
+        self.server.reader.feed = revoke
+        self.assertEqual(self.request(path), (401, b'{"reason": "session"}'))

@@ -115,22 +115,46 @@ export async function inspectWorkloads(browser, root) {
       await check("Paired · " + count + " / 4");
     }
 
-    // Delay an old summary, then restore the same estate under a new selection.
-    let release, signal;
-    const held = new Promise(resolve => {release = resolve;});
-    const seen = new Promise(resolve => {signal = resolve;});
-    await page.route("**/summary?**", async route => {
-      signal();
-      await held;
-      await route.fulfill({status: 502, body: "stale"}).catch(() => {});
-    }, {times: 1});
+    // Attempt rows are still readable without an evidence grant.
+    await page.route("**/attempts?**", async route => {
+      if (new URL(route.request().url()).searchParams.get("estate") !== "logistics-demo") return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({response, json: {...await response.json(), allowed_actions: []}});
+    });
+    await choose(/Logistics/);
+    await choose("Inspect history");
+    await choose(/race-01/);
+    await choose(/run-017/);
+    await page.locator(".stage p").filter({hasText: "attempt-1"}).waitFor();
+    assert.equal(await page.getByRole("button", {name: /attempt-/}).count(), 0);
+
+    // Simulate a transport that still delivers a late failure after abort.
+    await page.evaluate(() => {
+      const original = window.fetch;
+      window.fetch = (input, init) => {
+        const target = new URL(input, location.href);
+        if (!target.pathname.endsWith("/summary") || target.searchParams.get("estate") !== "apac") {
+          return original.call(window, input, init);
+        }
+        window.fetch = original;
+        window.heldSignal = init.signal;
+        window.heldReply = new Promise(resolve => { window.finishReply = resolve; });
+        return window.heldReply;
+      };
+    });
     await choose(/APAC Accounting/);
-    await seen;
+    await page.waitForFunction(() => !!window.finishReply);
     await choose(/Logistics/);
     await check("Writer inventory incomplete");
     await choose(/APAC Accounting/);
     await check("No trusted original run");
-    release();
+    assert.deepEqual(await page.evaluate(async () => {
+      window.finishReply(new Response("stale", {status: 502}));
+      const reply = await window.heldReply;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      return [window.heldSignal.aborted, reply.status];
+    }), [true, 502]);
+    assert.match(await page.locator("#detail").innerText(), /No trusted original run/);
     await page.route("**/catalog?**", route => route.fulfill({status: 401, body: "{}"}));
     await check("Access ended");
     assert.equal(await page.locator("#catalog button, #detail > *").count(), 0);

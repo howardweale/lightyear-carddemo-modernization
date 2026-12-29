@@ -115,6 +115,10 @@ function historyPanel(data, depth) {
   if (data.total > data.returned) stage.append(element("small", data.returned + " shown of " + data.total));
   for (const row of data.items) {
     const key = ["campaign", "run", "attempt"][depth];
+    if (depth === 2 && !data.allowed_actions.includes("inspect")) {
+      stage.append(element("p", row.attempt + " · " + row.status));
+      continue;
+    }
     const active = historyState.path[depth]?.[key] === row[key];
     const option = button(row[key], () => descend(depth, row), active ? "active" : "");
     option.append(element("small", row.status || row.objective + " / " + row.target));
@@ -127,7 +131,7 @@ function historyPanel(data, depth) {
 
 function drawSummary(summary, pages) {
   const next = JSON.stringify([summary.checklist, summary.blocker, summary.question,
-    pages.map(p => [p.items, p.newer_available, p.total, p.next_cursor])]);
+    pages.map(p => [p.items, p.allowed_actions, p.newer_available, p.total, p.next_cursor])]);
   if (next === signature) return;
   signature = next;
   const item = selected.item;
@@ -179,7 +183,8 @@ async function refresh() {
     if (!response.ok) throw response.status;
     const body = await response.json();
     if (!live() || body.request_id !== requestId || body.schema !== schema || body.index_state !== "healthy" ||
-        !["ok", "empty"].includes(body.status) || !Number.isFinite(body.age_ms) ||
+        !["ok", "empty"].includes(body.status) || !Array.isArray(body.allowed_actions) ||
+        !Number.isFinite(body.age_ms) ||
         body.age_ms < 0 || body.age_ms >= 30000 ||
         body.selection_generation !== query.selection_generation || body.request_sequence !== request_sequence ||
         !Number.isFinite(body.session_ms) || !body.registry_revision) throw Error();
@@ -217,6 +222,7 @@ async function refresh() {
           const args = {...scope, ...filters(state.path, i), ...(state.pair || {start: "1"})};
           if (state.cursors[i]) args.cursor = state.cursors[i];
           const page = await get(resources[i], args);
+          if (i === 2 && state.path.length > 2 && !page.allowed_actions.includes("inspect")) throw 403;
           if (!state.pair) state.pair = {navigation_id: page.navigation_id, snapshot_id: page.snapshot_id};
           pages.push(page);
         }

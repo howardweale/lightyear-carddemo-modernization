@@ -202,12 +202,23 @@ class Reader:
                 raise Refusal(400)
             self._shape(resource, q)
             view = None
+            filters = tuple(q.get(k) for k in ("objective", "target", "campaign", "run", "attempt"))
+            start = 0
             if "navigation_id" in q:
                 view = self.views.get(q["navigation_id"])
                 if (not view or view.snapshot != q["snapshot_id"] or view.owner != user
                         or view.scope != scope or view.revision != q["registry_revision"]):
                     raise Refusal(409)
-            feed = self.feed()
+                if "cursor" in q:
+                    position = view.cursors.get(q["cursor"])
+                    if not position or position[0] != (resource, filters):
+                        raise Refusal(409)
+                    start = position[1]
+            try:
+                feed = self.feed()
+            except Exception:
+                # A feed timeout is distinct from a disconnected HTTP client.
+                raise Refusal(503) from None
             if resource != "catalog" and feed.revision != q["registry_revision"]:
                 raise Refusal(409)
             if (type(feed.position) is not int or type(feed.projected) is not int or feed.position < 0
@@ -224,7 +235,7 @@ class Reader:
             current = tuple(c for c in feed.rows if c.scope == scope)
             result = {k: q[k] for k in BASE}
             result.update(registry_revision=feed.revision, index_state="healthy", status="ok",
-                          reason="synthetic", allowed_actions=["inspect"], scope={},
+                          reason="synthetic", allowed_actions=["inspect"] if user.inspect else [], scope={},
                           source_position=feed.position, newer_available=False,
                           as_of=int(time.time() * 1000))
             if resource == "catalog":
@@ -254,7 +265,7 @@ class Reader:
                     result.update(navigation_id=nav, snapshot_id=view.snapshot,
                                   as_of=view.as_of, expires_at=view.expires_at, snapshot_position=view.position,
                                   newer_available=current != view.rows)
-                    self._page(result, view, resource, q)
+                    self._page(result, view, resource, filters, start)
             end = self.clock()
             if view:
                 if end >= view.deadline:
@@ -266,15 +277,7 @@ class Reader:
                           session_ms=int((user.expires - end) * 1000))
             return result
 
-    def _page(self, result, view, resource, q):
-        filters = tuple(q.get(k) for k in ("objective", "target", "campaign", "run", "attempt"))
-        binding = (resource, filters)
-        start = 0
-        if "cursor" in q:
-            position = view.cursors.get(q["cursor"])
-            if not position or position[0] != binding:
-                raise Refusal(409)
-            start = position[1]
+    def _page(self, result, view, resource, filters, start):
         key = "evidence" if resource == "evidence" else resource[:-1]
         rows = sorted(_items(view.rows, resource, filters),
                       key=lambda r: (-r["sequence"], r[key], r.get("campaign", "")))
@@ -282,7 +285,7 @@ class Reader:
         end = start + len(page)
         cursor = None
         if end < len(rows):
-            dest = (binding, end)
+            dest = ((resource, filters), end)
             cursor = next((key for key, item in view.cursors.items() if item == dest), None)
             if cursor is None:
                 cursor = opaque()

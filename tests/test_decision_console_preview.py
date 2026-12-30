@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 
 from lightyear_knowledge_graph.explorer import ExplorerRequestHandler, _preview_link
 from lightyear_preview.__main__ import PREFIX, PreviewServer
+from lightyear_preview.projection import LINKS, SERVICES, resolve
 from lightyear_preview.reader import Access, Feed, Reader, Refusal, SCHEMA
 from lightyear_preview.registry import EXAMPLES, FIELDS, REGISTRY, SCOPES, Observation, inventory
 
@@ -59,6 +60,95 @@ class Reading(unittest.TestCase):
         self.assertEqual(len(mapped) + len(held), len({k for k, _ in rows}))
         self.assertEqual(edges, {("a", "b")})
         self.assertEqual(inventory(rows, [("a", "b")], {right})[0], {"c": right})
+
+    def test_distinct_owners_unlinked_roots_and_conflicting_edges(self):
+        for i, w in enumerate(REGISTRY):
+            with self.subTest(w.name):
+                a = next(s for s in SERVICES if s.scope == w.scope)
+                other = REGISTRY[i - 1].scope
+                link = ("demo", w.scope, a.root)
+                foreign = replace(a, tenant="foreign", configuration="different")
+                same_name = replace(a, scope=other, root="other")
+                records = (a, a, foreign, same_name)
+                links = (link, link, ("foreign", other, a.root), ("demo", other, "other"))
+                visible, held = resolve(records, links, "demo", {w.scope})
+                self.assertEqual((visible, held), ({w.scope: (a,)}, set()))
+                for broken, edges in (
+                    ((a,), ()),
+                    ((a, replace(a, release="other")), (link,)),
+                    ((a, replace(a, repository="")), (link,)),
+                    ((a,), (link, ("demo", other, a.root))),
+                    ((), (link,)),
+                ):
+                    self.assertEqual(resolve(broken, edges, "demo", {w.scope}), ({}, {a.root}))
+        visible, held = resolve(SERVICES * 2, LINKS * 2, "demo", SCOPES)
+        self.assertFalse(held)
+        self.assertEqual(set(visible), set(SCOPES))
+        self.assertEqual(sum(map(len, visible.values())), 12)
+
+    def test_live_totals_and_read_context_across_six_workloads(self):
+        expected = [(1, 1, 1), (1, 1, 1), (2, 2, 2), (0, 0, 0), (1, 1, 2), (0, 0, 0)]
+        for i, w in enumerate(REGISTRY):
+            with self.subTest(w.name):
+                self.user = replace(self.user, scopes=frozenset({w.scope}))
+                catalog = self.get("catalog")
+                self.assertEqual(len(catalog["items"]), 1)
+                summary = self.get("summary", selection(i))
+                inv = summary["inventory"]
+                self.assertEqual(len(set(inv["services"])), 2)
+                self.assertEqual(tuple(inv[f] for f in ("campaigns", "runs", "attempts")), expected[i])
+                self.assertEqual(summary["read_context"], catalog["read_context"])
+                self.assertEqual(summary["filters"], {})
+                start = self.start(selection(i))
+                self.assertEqual(start["filters"], {"start": "1"})
+                self.assertEqual((start["resource"], start["total"]), ("campaigns", expected[i][0]))
+                self.refused(404, "summary", selection(i - 1))
+                original = self.user
+                self.user = replace(original, tenant="other")
+                self.assertEqual(self.get("catalog")["items"], [])
+                self.refused(404, "summary", selection(i))
+                self.assertFalse(self.reader.views or self.reader.owners)
+                self.user = original
+                self.assertNotEqual(self.get("catalog")["read_context"], start["read_context"])
+                self.refused(404, "campaigns", selection(i), handles(start))
+
+    def test_unknown_authority_and_corrupt_index_fail_closed(self):
+        self.start()
+        with patch.object(self.reader, "access", side_effect=TimeoutError):
+            self.refused(401, "catalog")
+        self.assertFalse(self.reader.views or self.reader.owners)
+        original = self.feed
+        campaign = EXAMPLES[-1]
+        for faulty in (None, replace(original, revision=None), replace(original, heartbeat=float("nan")),
+                       replace(original, projected=True), replace(original, rows=(None,)),
+                       replace(original, rows=(replace(campaign, campaign="unknown"),)),
+                       replace(original, rows=(replace(campaign, scope=REGISTRY[1].scope),)),
+                       replace(original, rows=(replace(campaign, target="another"),)),
+                       replace(original, rows=(replace(campaign, sequence="18"),)),
+                       replace(original, rows=(replace(campaign, observations=(None,)),))):
+            self.feed = faulty
+            self.refused(503, "summary", STOCK)
+        self.assertIs(self.reader.latest, original)
+        self.feed = original
+        self.assertEqual(self.get("summary", STOCK)["inventory"]["attempts"], 2)
+
+    def test_change_of_grants_or_epoch_during_history_on_each_selection(self):
+        for i in range(6):
+            for kind in ("withdraw", "policy", "replace"):
+                with self.subTest(index=i, change=kind):
+                    original = self.user
+                    scope = selection(i)
+                    pair = handles(self.start(scope))
+
+                    def change():
+                        self.user = {"withdraw": None, "policy": replace(original, inspect=False),
+                                     "replace": replace(original, actor="other", epoch="other")}[kind]
+                        return self.feed
+
+                    with patch.object(self.reader, "feed", change):
+                        self.refused(403 if kind == "policy" else 401, "campaigns", scope, pair)
+                    self.user = original
+                    self.refused(404, "campaigns", scope, pair)
 
     def test_catalog_empty_and_hidden_scope(self):
         self.assertEqual([i["name"] for i in self.get("catalog")["items"]],
@@ -257,6 +347,22 @@ class Transport(unittest.TestCase):
                 self.assertEqual(self.request(path, method)[0], 405)
         self.assertFalse(self.server.reader.views)
 
+    def test_http_reads_and_direct_action_denial_on_every_selection(self):
+        for i, w in enumerate(REGISTRY):
+            with self.subTest(w.name):
+                query = dict(BASE, **selection(i))
+                query["registry_revision"] = "examples-1"
+                url = PREFIX + "summary?" + urlencode(query)
+                status, body = self.request(url)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body)["scope"]["workload"], w.workload)
+                self.assertEqual(self.request(url, Cookie="unexpected")[0], 403)
+                for action in ("approve", "ticket", "draft", "enqueue", "start"):
+                    path = PREFIX + action + "?" + urlencode(query)
+                    self.assertEqual(self.request(path)[0], 404)
+                    self.assertEqual(self.request(path, "POST")[0], 405)
+        self.assertFalse(self.server.reader.views or self.server.reader.owners)
+
     def test_first_history_replies_have_distinct_request_ids(self):
         query = dict(BASE, **STOCK, start="1")
         query["registry_revision"] = "examples-1"
@@ -301,8 +407,9 @@ class Transport(unittest.TestCase):
                         self.assertIn(b'id="customer-context"', html)
                         self.assertEqual(link in html, bool(port))
                         for method in ("GET", "POST"):
-                            status, _ = read(method, "/api/campaign/start", {"X-Preview-Epoch": "demo"})
-                            self.assertEqual(status, 403)
+                            for header in ("X-Preview-Epoch", "X-Preview-Request"):
+                                status, _ = read(method, "/api/campaign/start", {header: "demo"})
+                                self.assertEqual(status, 403)
             finally:
                 front.shutdown()
                 thread.join(3)

@@ -9,6 +9,20 @@ const resources = ["campaigns", "runs", "attempts", "evidence"];
 const fields = ["estate", "problem", "workload", "reader"];
 let generation = 1, sequence = 0, current, renewal, expiry;
 let selected, signature, catalogSignature, historyState;
+let visibleUntil = 0, wallUntil = 0;
+let readContext, showingInspect = false;
+
+function expired() {
+  return visibleUntil && (performance.now() >= visibleUntil || Date.now() >= wallUntil);
+}
+
+function armExpiry(deadline) {
+  clearTimeout(expiry);
+  visibleUntil = deadline;
+  const remaining = Math.max(0, deadline - performance.now());
+  wallUntil = Date.now() + remaining;
+  expiry = setTimeout(() => clear("View expired. Refresh the catalog."), remaining);
+}
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -20,7 +34,11 @@ function element(tag, text, className) {
 function button(label, handler, className) {
   const node = element("button", label, className);
   node.type = "button";
-  node.addEventListener("click", handler);
+  node.addEventListener("click", () => {
+    if (!node.isConnected) return;
+    if (expired()) return clear("View expired. Refresh the catalog.");
+    handler();
+  });
   return node;
 }
 
@@ -30,6 +48,9 @@ function clear(message) {
   current = selected = historyState = signature = catalogSignature = null;
   clearTimeout(renewal);
   clearTimeout(expiry);
+  visibleUntil = wallUntil = 0;
+  readContext = null;
+  showingInspect = false;
   catalog.replaceChildren();
   detail.replaceChildren();
   notice.textContent = message;
@@ -50,6 +71,7 @@ function move(state) {
   generation++;
   current?.abort();
   historyState = state;
+  showingInspect = false;
   signature = null;
   detail.replaceChildren();
   notice.textContent = "Checking this view…";
@@ -129,8 +151,23 @@ function historyPanel(data, depth) {
   return stage;
 }
 
+function inventoryPanel(data) {
+  const section = element("section", "", "inventory");
+  section.setAttribute("aria-label", "Live synthetic inventory");
+  section.append(element("h3", "Current inventory"), element("small", data.source + " · This workload only"));
+  const counts = element("dl", "");
+  for (const [name, count] of [["Services", data.services.length], ["Campaigns", data.campaigns],
+    ["Runs", data.runs], ["Attempts", data.attempts]]) {
+    const cell = element("div", "");
+    cell.append(element("dt", name), element("dd", String(count)));
+    counts.append(cell);
+  }
+  section.append(counts, element("small", "Example services · " + data.services.join(", ")));
+  return section;
+}
+
 function drawSummary(summary, pages) {
-  const next = JSON.stringify([summary.checklist, summary.blocker, summary.question,
+  const next = JSON.stringify([summary.inventory, summary.checklist, summary.blocker, summary.question,
     pages.map(p => [p.items, p.allowed_actions, p.newer_available, p.total, p.next_cursor])]);
   if (next === signature) return;
   signature = next;
@@ -139,7 +176,7 @@ function drawSummary(summary, pages) {
   for (const step of summary.checklist) list.append(element("li", step));
   detail.replaceChildren(element("p", item.name + " / " + item.problem, "eyebrow"),
     element("h2", item.title), element("p", summary.question), element("p", summary.blocker, "issue"),
-    element("h3", "What to check"), list);
+    inventoryPanel(summary.inventory), element("h3", "What to check"), list);
   if (pages.length) {
     const stamp = new Date(pages[0].as_of).toLocaleTimeString();
     detail.append(element("p", "History as of " + stamp + (pages[0].newer_available ? " · Newer records available" : "")));
@@ -160,12 +197,35 @@ function filters(path, depth) {
   return args;
 }
 
+function sameFields(got, expected) {
+  return got && typeof got === "object" && !Array.isArray(got) &&
+    Object.keys(got).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([key, value]) => got[key] === value);
+}
+
+function validPage(name, body, args) {
+  if (!Array.isArray(body.items) || !Number.isSafeInteger(body.total) || body.total < 0 ||
+      body.returned !== body.items.length || body.returned > body.total || body.limit !== 100 ||
+      body.returned > body.limit || (body.status === "empty") !== (body.total === 0) ||
+      (body.total > 0 && !body.returned) || typeof body.truncated !== "boolean" ||
+      (body.truncated ? typeof body.next_cursor !== "string" || !body.next_cursor : body.next_cursor !== null) ||
+      (!args.cursor && body.truncated !== (body.total > body.returned))) return false;
+  if (name === "evidence") {
+    const row = body.items[0];
+    return body.total === 1 && row?.evidence === args.attempt && row.reader === args.reader;
+  }
+  if (name === "runs") return body.items.every(item => item.campaign === args.campaign);
+  return true;
+}
+
 async function refresh() {
   clearTimeout(renewal);
+  if (expired()) return clear("View expired. Refresh the catalog.");
   const request = new AbortController();
   current = request;
   const live = () => current === request && !request.signal.aborted && !document.hidden;
   const started = performance.now();
+  const wall = Date.now();
   let deadline = started + 15000, inspect = true;
   const guard = setTimeout(() => {
     if (current === request) clear("Access check timed out. Refresh the catalog.");
@@ -182,24 +242,31 @@ async function refresh() {
     if (!live()) throw Error();
     if (!response.ok) throw response.status;
     const body = await response.json();
-    if (!live() || body.request_id !== requestId || body.schema !== schema || body.index_state !== "healthy" ||
+    if (!live() || expired() || performance.now() - started >= 5000 || Date.now() - wall >= 5000 ||
+        body.request_id !== requestId || body.schema !== schema || body.index_state !== "healthy" ||
+        body.resource !== name || !sameFields(body.filters, Object.fromEntries(Object.entries(args).filter(
+          ([k]) => !fields.includes(k) && !["navigation_id", "snapshot_id", "registry_revision"].includes(k)))) ||
         !["ok", "empty"].includes(body.status) || !Array.isArray(body.allowed_actions) ||
         !Number.isFinite(body.age_ms) ||
         body.age_ms < 0 || body.age_ms >= 30000 ||
         body.selection_generation !== query.selection_generation || body.request_sequence !== request_sequence ||
         !Number.isFinite(body.session_ms) || !body.registry_revision) throw Error();
+    if (!body.read_context || (readContext && readContext !== body.read_context)) throw 403;
+    readContext = body.read_context;
     inspect = inspect && body.allowed_actions.includes("inspect");
     if (!inspect) body.allowed_actions = [];
-    if (!inspect && historyState?.path.length > 2) throw 403;
+    if (!inspect && (historyState?.path.length > 2 || showingInspect)) throw 403;
     if (name !== "catalog" && (args.registry_revision !== body.registry_revision ||
         fields.some(k => args[k] !== body.scope[k]))) throw Error();
     deadline = Math.min(deadline, started + body.session_ms, started + 30000 - body.age_ms);
     if (resources.includes(name)) {
-      if (!body.navigation_id || !body.snapshot_id || !Number.isFinite(body.remaining_ms) ||
+      if (!validPage(name, body, args) || !body.navigation_id || !body.snapshot_id ||
+          !Number.isFinite(body.remaining_ms) ||
           (!args.start && (args.navigation_id !== body.navigation_id || args.snapshot_id !== body.snapshot_id))) throw Error();
       deadline = Math.min(deadline, started + body.remaining_ms);
     }
     if (performance.now() >= deadline) throw Error();
+    if (visibleUntil && deadline < visibleUntil) armExpiry(deadline);
     return body;
   }
   try {
@@ -215,7 +282,7 @@ async function refresh() {
       if (performance.now() >= deadline) throw Error();
       if (!catalogSignature) {
         drawCatalog(data);
-        expiry = setTimeout(() => clear("View expired. Refresh the catalog."), deadline - performance.now());
+        armExpiry(deadline);
       }
       summary = await get("summary", scope);
       if (!live()) return;
@@ -232,13 +299,13 @@ async function refresh() {
       }
     }
     if (!live()) return;
-    if (performance.now() >= deadline) throw Error();
+    if (expired() || performance.now() >= deadline) throw Error();
     drawCatalog(data);
+    showingInspect = inspect && pages.length >= 3;
     if (summary) drawSummary(summary, pages);
     notice.textContent = selected ? "Read-only · Synthetic records" :
       (data.items.length ? "Choose a workload to see its scope and evidence." : "No visible workloads.");
-    clearTimeout(expiry);
-    expiry = setTimeout(() => clear("View expired. Refresh the catalog."), deadline - performance.now());
+    armExpiry(deadline);
     renewal = setTimeout(refresh, Math.max(0, 4000 - (performance.now() - started)));
   } catch (error) {
     if (!live()) return;
@@ -255,4 +322,8 @@ window.addEventListener("pagehide", () => clear("View hidden."));
 window.addEventListener("pageshow", discover);
 window.addEventListener("offline", () => clear("Disconnected."));
 document.addEventListener("freeze", () => clear("View suspended."));
+document.addEventListener("resume", discover);
+window.addEventListener("focus", () => {
+  if (expired()) clear("View expired. Refresh the catalog.");
+});
 document.addEventListener("visibilitychange", () => document.hidden ? clear("View hidden.") : discover());

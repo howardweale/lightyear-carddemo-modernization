@@ -38,6 +38,10 @@ class PreviewServer(ThreadingHTTPServer):
 
     def service_actions(self):
         with self.reader.lock:
+            if self.user is None or self.user.expires <= self.reader.clock():
+                self.reader._rotate(None)
+                return
+            self.reader._rotate(self.user)
             for nav, view in list(self.reader.views.items()):
                 if view.owner != self.user or view.deadline <= self.reader.clock():
                     del self.reader.views[nav]
@@ -100,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
                 user = self.server.user
                 if user is None:
                     raise Refusal(401)
-                self.server.reader.authorize(user.epoch)
+                self.request_user = self.server.reader.authorize(user.epoch)
                 data = data.replace(b"__DEMO_EPOCH__", user.epoch.encode("ascii"))
             self._response(200, data, mime)
             return

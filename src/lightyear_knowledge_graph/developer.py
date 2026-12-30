@@ -12,6 +12,7 @@ from .composite import load_json, validate_composite_estate
 from .explorer import GraphExplorerIndex
 from .inputs import load_semantic_inputs
 from .model import load_graph
+from lightyear_common.canonical_json import canonical_digest
 from lightyear_common.pli_build_trust import trusted_development_attestation
 
 
@@ -201,7 +202,4 @@ def _trace_summary(trace: dict[str, Any]) -> dict[str, Any]:
 
 
 def _canonical_hash(payload: dict[str, Any]) -> str:
-    body = {key: value for key, value in payload.items() if key != "content_sha256"}
-    return hashlib.sha256(
-        json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    return canonical_digest(payload, without=("content_sha256",), allow_nan=True)

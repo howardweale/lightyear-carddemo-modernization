@@ -1,21 +1,13 @@
 from __future__ import annotations
 
-import os
 import sys
-import types
 from decimal import Decimal
-from pathlib import Path
+
+from .candidate_probe import isolated_candidate, workspace_candidate
 
 
-def main() -> int:
-    workspace = Path(os.environ.get("LIGHTYEAR_FACTORY_WORKSPACE", "")).resolve()
-    path = workspace / "factory/benchmarks/posttran_candidate.py"
-    if not workspace.is_dir() or workspace not in path.resolve().parents or not path.is_file():
-        raise RuntimeError("POSTTRAN candidate is unavailable")
-    candidate = types.ModuleType("posttran_candidate")
-    candidate.__file__ = str(path)
-    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), candidate.__dict__)
-    checks = (
+def policy_checks(candidate: object) -> tuple[bool, ...]:
+    return (
         candidate.POSTTRAN_JOB == "POSTTRAN",
         candidate.POSTTRAN_PROGRAM == "CBTRN02C",
         candidate.ACCOUNT_ID_WIDTH == 11,
@@ -30,6 +22,12 @@ def main() -> int:
         candidate.should_reject(False, True, "25.00") is True,
         candidate.should_reject(True, True, "0.00") is True,
     )
+
+
+def main() -> int:
+    path = workspace_candidate("factory/benchmarks/posttran_candidate.py", "POSTTRAN")
+    with isolated_candidate(path) as candidate:
+        checks = policy_checks(candidate)
     if all(checks):
         print("POSTTRAN private policy gate passed")
         return 0

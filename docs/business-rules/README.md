@@ -43,6 +43,23 @@ This verifies four rule receipts, the mutation signature, every artifact hash,
 and the historical **test** Tower proof. The test public keys are not trusted
 production authorities. No private key is distributed.
 
+### Changing the evaluator
+
+Each receipt stores a fingerprint of `__init__.py`, `engine.py`, `language.py` and
+`strength.py`. After any edit to those files, a stored receipt is replayed with the
+code that issued it. `RECORDED` in `engine.py` maps the fingerprint to a commit on
+`main`.
+
+- Comment and layout edits need nothing more, once the fingerprint is recorded.
+- If the evaluator behind a newly stored receipt is not in `RECORDED` yet, add its
+  fingerprint and its commit on `main` in the same pull request as the edit.
+- If an edit is meant to change answers, mark the earlier evaluator as superseded in
+  the same pull request.
+
+This needs a clone with full history and `origin/main`. A shallow clone fails. A
+download without Git history can replay only the first two evaluators, and only
+while the copies kept in this package still match.
+
 ## Tower and candidate mode
 
 `lightyear_business_rules.tower.write_request` accepts a public signed receipt,

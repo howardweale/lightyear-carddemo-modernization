@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from lightyear_common.canonical_json import canonical_digest
 from lightyear_common.io import write_json
 
 from .cics_vsam import canonical_hash
@@ -37,8 +38,7 @@ def _file_sha(path: Path) -> str:
 
 
 def _json_sha(value: object) -> str:
-    body = json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(body).hexdigest()
+    return canonical_digest(value, allow_nan=True)
 
 
 def _candidate(project_root: Path) -> object:

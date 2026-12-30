@@ -97,6 +97,44 @@ class ImportCoverageTests(unittest.TestCase):
         self.assertTrue(inherited['passed'])
         self.assertEqual(len(inherited['inherited_opaque']), 2)
 
+    def table_fixture(self, table="MappingProxyType({'a': 'first', 'b': 'second'})",
+                      body="    return importlib.import_module('other.' + NAMES[key])\n", signature='key'):
+        return {
+            'tools/entry.py': ('import importlib\nfrom types import MappingProxyType\n'
+                               'NAMES = ' + table + '\ndef load(' + signature + '):\n' + body),
+            'src/other/__init__.py': '',
+            'src/other/first.py': 'from . import helper\n',
+            'src/other/second.py': '',
+            'src/other/helper.py': '',
+            'src/other/unrelated.py': '',
+        }
+
+    def test_fixed_table_import_loads_every_listed_module(self):
+        files = self.table_fixture()
+        closure, opaque = ImportGraph(files).closure({'tools/entry.py'})
+        self.assertEqual(closure, set(files) - {'src/other/unrelated.py'})
+        self.assertFalse(opaque)
+
+    def test_changeable_or_unreadable_table_stays_opaque(self):
+        body = "    return importlib.import_module('other.' + NAMES[key])\n"
+        unsafe = {
+            'plain dict': dict(table="{'a': 'first'}"),
+            'empty': dict(table='MappingProxyType({})'),
+            'computed value': dict(table="MappingProxyType({'a': 'fir' + 'st'})"),
+            'merged dict': dict(table="MappingProxyType({'a': 'first', **EXTRA})"),
+            'rebound': dict(body='    global NAMES\n    NAMES = key\n' + body),
+            'shadowed': dict(signature='key, NAMES'),
+            'no package': dict(body='    return importlib.import_module(NAMES[key])\n'),
+            'partial name': dict(body="    return importlib.import_module('oth' + NAMES[key])\n"),
+            'relative': dict(body="    return importlib.import_module('.' + NAMES[key], 'other')\n"),
+            'file loader': dict(body="    return importlib.util.spec_from_file_location('other.' + NAMES[key])\n"),
+        }
+        for name, change in unsafe.items():
+            with self.subTest(name):
+                closure, opaque = ImportGraph(self.table_fixture(**change)).closure({'tools/entry.py'})
+                self.assertEqual(len(opaque), 1)
+                self.assertNotIn('src/other/first.py', closure)
+
     def test_wrapper_discovery_and_dotted_method_selectors(self):
         files = {
             'verify.sh': 'python -B -m unittest discover -s tests -p "test_entry*.py"\n',

@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from lightyear_common.canonical_json import canonical_digest
 from lightyear_common.io import normalize_logical_source
 
 from .analysis import ANALYSIS_SCHEMA_VERSION, ANALYSIS_TYPE, validate_source_analysis
@@ -32,10 +33,7 @@ class PilotError(ValueError):
 
 
 def canonical_hash(payload: Mapping[str, Any], excluded: set[str] | None = None) -> str:
-    excluded = excluded or set()
-    normalized = {key: value for key, value in payload.items() if key not in excluded}
-    encoded = json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return canonical_digest(payload, without=excluded or (), allow_nan=True)
 
 
 def load_json(path: Path) -> dict[str, Any]:

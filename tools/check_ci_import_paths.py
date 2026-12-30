@@ -109,6 +109,46 @@ def git_snapshot(root, ref):
     return commit, files
 
 
+def fixed_tables(tree):
+    """Read-only name tables: a module-level MappingProxyType of literal strings, bound once."""
+    bound = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            bound.append(node.id)
+        elif isinstance(node, ast.alias):
+            bound.append(node.asname or node.name.partition('.')[0])
+        else:  # Parameters, functions, classes, handlers and match captures can shadow a table.
+            bound.append(getattr(node, 'arg', None) or getattr(node, 'name', None))
+    tables = {}
+    for node in tree.body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Name) and node.value.func.id == 'MappingProxyType'
+                and len(node.value.args) == 1 and not node.value.keywords
+                and isinstance(node.value.args[0], ast.Dict)):
+            continue
+        table, name = node.value.args[0], node.targets[0].id
+        literal = all(isinstance(item, ast.Constant) and isinstance(item.value, str)
+                      for item in table.keys + table.values)
+        if table.values and literal and bound.count(name) == 1:
+            tables[name] = {item.value for item in table.values}
+    return tables
+
+
+def table_modules(call, tables):
+    """Every module import_module('package.' + TABLE[key]) can load, or none if it cannot be read."""
+    function = call.func
+    if getattr(function, 'attr', getattr(function, 'id', '')) != 'import_module' or len(call.args) != 1 or call.keywords:
+        return set()
+    name = call.args[0]
+    if not (isinstance(name, ast.BinOp) and isinstance(name.op, ast.Add)
+            and isinstance(name.left, ast.Constant) and isinstance(name.left.value, str)
+            and name.left.value.endswith('.') and not name.left.value.startswith('.')
+            and isinstance(name.right, ast.Subscript) and isinstance(name.right.value, ast.Name)):
+        return set()
+    return {name.left.value + value for value in tables.get(name.right.value.id, ())}
+
+
 class ImportGraph:
     def __init__(self, files):
         self.files = files
@@ -146,6 +186,7 @@ class ImportGraph:
             return set()
         result, opaque = set(), set()
         tree = ast.parse(self.files[path], filename=path)
+        tables = fixed_tables(tree)
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
@@ -176,6 +217,9 @@ class ImportGraph:
                             isinstance(function, (ast.Name, ast.Attribute))
                             and getattr(function, 'attr', getattr(function, 'id', '')) == 'spec_from_file_location'):
                         result.update(self.resolve(node.args[0].value, path))
+                    elif names := table_modules(node, tables):
+                        for name in names:
+                            result.update(self.resolve(name, path))
                     else:
                         opaque.add(ast.dump(node, include_attributes=False))
         self.cache[path] = result

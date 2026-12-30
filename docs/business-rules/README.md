@@ -56,9 +56,10 @@ code that issued it. `RECORDED` in `engine.py` maps the fingerprint to a commit 
 - If an edit is meant to change answers, mark the earlier evaluator as superseded in
   the same pull request.
 
-This needs a clone with full history and `origin/main`. A shallow clone fails. A
-download without Git history can replay only the first two evaluators, and only
-while the copies kept in this package still match.
+This needs a clone with full history and `origin/main`. A shallow clone, or a
+download without Git history, can replay only receipts issued by the current code.
+A receipt from a superseded evaluator can still be replayed, but it can't be given a
+new mutation assessment.
 
 ## Tower and candidate mode
 

@@ -127,7 +127,7 @@ class ReceiptHistoryTests(unittest.TestCase):
                 rules[0]["statement"] += " Altered."
                 self.refused("rule-replay-mismatch", receipt, records, key, rules)
 
-    def test_missing_history_fails_even_where_a_copy_is_kept(self):
+    def test_missing_history_fails(self):
         with mock.patch.object(engine, "ROOT", self.repository()):
             for _, folder, prefix in STORED:
                 with self.subTest(folder=folder.name):
@@ -164,19 +164,17 @@ class ReceiptHistoryTests(unittest.TestCase):
     def test_an_edit_that_changes_an_answer_fails(self):
         self.assertEqual("evaluator-answers-changed", self.replay_edited_copy({"engine.py": CHANGED_ANSWER})[1])
 
-    def test_a_download_without_git_uses_a_kept_copy_only_while_it_matches(self):
+    def test_a_download_without_git_is_refused(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(engine, "ROOT", Path(folder)):
-            for fingerprint, evidence, prefix in STORED:
+            for _, evidence, prefix in STORED:
                 with self.subTest(folder=evidence.name):
-                    receipt, records, key = stored(evidence, prefix)
-                    copies = engine.KEPT_COPIES.get(fingerprint)
-                    files = engine.RECORDED[fingerprint].files
-                    package = Path(engine.__file__).parent
-                    if copies and engine.code_fingerprint(package, files, copies) == fingerprint:
-                        result = replay(receipt, self.rules, records, key)
-                        self.assertEqual("kept-copy", result["evaluator"])
-                    else:
-                        self.refused("evaluator-history-missing", receipt, records, key)
+                    self.refused("evaluator-history-missing", *stored(evidence, prefix))
+
+    def test_a_superseded_receipt_gets_no_new_assessment(self):
+        for _, folder, prefix in STORED[:2]:
+            with self.subTest(folder=folder.name), self.assertRaises(RuleError) as caught:
+                engine.issue_assessment(stored(folder, prefix)[0], {}, None)
+            self.assertEqual("evaluator-superseded", str(caught.exception))
 
 
 if __name__ == "__main__":

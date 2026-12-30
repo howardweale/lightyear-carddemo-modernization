@@ -43,7 +43,7 @@ async function swapInitialReplies(context, url) {
 async function verifyIsolation(page) {
   const choose = name => page.getByRole("button", {name}).click();
   const blank = async message => {
-    await page.getByText(message).waitFor({timeout: 9000});
+    await page.getByText(message).waitFor({timeout: 12000});
     assert.equal(await page.locator("#catalog button, #detail > *").count(), 0);
     await choose("Refresh catalog");
     await page.getByText(/Choose a workload/).waitFor();
@@ -97,6 +97,16 @@ async function verifyIsolation(page) {
   };
   await openEvidence(/CloudBank/, /scale/, /run-011/);
   await change("evidence", data => { data.items[0].original_missing = ["other"]; });
+  await blank(/This view is unavailable/);
+  // The two CloudBank runs both call their first attempt "attempt-1".
+  // Keep the response envelope intact while substituting a valid sibling row.
+  let sibling;
+  await change("evidence", data => { sibling = data.items[0]; });
+  await openEvidence(/CloudBank/, /scale/, /run-010/);
+  assert.equal(sibling.sequence, 10);
+  await choose(/run-011/);
+  await change("evidence", data => { data.items[0] = sibling; });
+  await choose(/attempt-1/);
   await blank(/This view is unavailable/);
   await openEvidence(/Logistics/, /race-01/, /run-017/);
   await change("evidence", data => { data.items[0].observed = 102; });

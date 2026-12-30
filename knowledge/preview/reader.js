@@ -246,7 +246,9 @@ function validPage(name, body, args) {
       (!args.cursor && body.truncated !== (body.total > body.returned))) return false;
   if (name === "evidence") {
     const row = body.items[0];
-    return body.total === 1 && validEvidence(row, args);
+    const attempt = historyState?.path[2];
+    return body.total === 1 && validEvidence(row, args) && count(row.sequence) &&
+      row.sequence === attempt?.sequence && row.evidence === attempt?.attempt;
   }
   if (name === "runs") return body.items.every(item => item.campaign === args.campaign);
   return true;

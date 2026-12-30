@@ -118,19 +118,44 @@ class Reading(unittest.TestCase):
             self.refused(401, "catalog")
         self.assertFalse(self.reader.views or self.reader.owners)
         original = self.feed
-        campaign = EXAMPLES[-1]
         for faulty in (None, replace(original, revision=None), replace(original, heartbeat=float("nan")),
-                       replace(original, projected=True), replace(original, rows=(None,)),
-                       replace(original, rows=(replace(campaign, campaign="unknown"),)),
-                       replace(original, rows=(replace(campaign, scope=REGISTRY[1].scope),)),
-                       replace(original, rows=(replace(campaign, target="another"),)),
-                       replace(original, rows=(replace(campaign, sequence="18"),)),
-                       replace(original, rows=(replace(campaign, observations=(None,)),))):
+                       replace(original, projected=True)):
             self.feed = faulty
             self.refused(503, "summary", STOCK)
         self.assertIs(self.reader.latest, original)
         self.feed = original
         self.assertEqual(self.get("summary", STOCK)["inventory"]["attempts"], 2)
+
+    def test_invalid_bindings_and_evidence_at_new_positions(self):
+        campaign = EXAMPLES[-1]
+        empty, partial = EXAMPLES[2].observations
+        broken = [None, replace(campaign, campaign="unknown"), replace(campaign, scope=REGISTRY[1].scope),
+                  replace(EXAMPLES[0], scope=REGISTRY[2].scope), replace(campaign, target="another"),
+                  replace(campaign, sequence="18"), replace(campaign, observations=(None,))]
+        for row in (replace(empty, differences=("scale",)), replace(partial, differences=("negative_zero",)),
+                    replace(partial, differences=("a", "b", "c", "d")), replace(partial, observed=5),
+                    replace(partial, candidate_missing=("scale",)), replace(partial, differences=("a", "a"))):
+            broken.append(replace(EXAMPLES[2], observations=(row,)))
+        self.get("catalog")
+        for position, damaged in enumerate(broken, 2):
+            self.feed = Feed(position, position, self.now, "r1", (damaged,))
+            self.refused(503, "catalog")
+            self.assertEqual(self.reader.latest.position, position - 1)
+            self.feed = replace(self.feed, rows=EXAMPLES)
+            self.assertEqual(self.get("catalog")["source_position"], position)
+
+    def test_context_rotation_back_to_original_still_refuses_reply(self):
+        original = self.user
+
+        def rotate():
+            self.user = replace(original, policy="temporary")
+            self.reader.authorize(original.epoch)
+            self.user = original
+            self.reader.authorize(original.epoch)
+            return self.feed
+
+        with patch.object(self.reader, "feed", rotate):
+            self.refused(403, "summary", STOCK)
 
     def test_change_of_grants_or_epoch_during_history_on_each_selection(self):
         for i in range(6):

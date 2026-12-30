@@ -82,6 +82,37 @@ async function verifyIsolation(page) {
   await change("evidence", data => { data.items[0].evidence = "attempt-2"; });
   await choose(/attempt-1/);
   await blank(/This view is unavailable/);
+  // Change only a field under test during ordinary renewal of a visible panel.
+  await choose(/Retail/);
+  await page.locator(".inventory").waitFor();
+  await change("summary", data => { data.inventory.attempts = -1; });
+  await blank(/This view is unavailable/);
+  const openEvidence = async (name, campaign, run) => {
+    await choose(name);
+    await choose("Inspect history");
+    await choose(campaign);
+    await choose(run);
+    await choose(/attempt-1/);
+    await page.locator("#detail progress").waitFor();
+  };
+  await openEvidence(/CloudBank/, /scale/, /run-011/);
+  await change("evidence", data => { data.items[0].original_missing = ["other"]; });
+  await blank(/This view is unavailable/);
+  await openEvidence(/Logistics/, /race-01/, /run-017/);
+  await change("evidence", data => { data.items[0].observed = 102; });
+  await blank(/This view is unavailable/);
+  await openEvidence(/Logistics/, /race-01/, /run-017/);
+  const childRequests = [];
+  const watch = req => {
+    if (/\/(runs|attempts|evidence)\?/.test(req.url())) childRequests.push(req.url().split("?")[0]);
+  };
+  page.on("request", watch);
+  await change("campaigns", data => Object.assign(data, {
+    items: [], status: "empty", total: 0, returned: 0, truncated: false, next_cursor: null
+  }));
+  await blank(/This view is unavailable/);
+  page.off("request", watch);
+  assert.deepEqual(childRequests, []);
   await choose(/Retail/);
   await page.locator(".inventory").waitFor();
   await page.evaluate(() => document.dispatchEvent(new Event("freeze")));

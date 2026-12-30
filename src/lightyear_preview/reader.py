@@ -100,7 +100,8 @@ def _validate(rows):
                 raise Refusal(503)
             item = (key, a.run, a.attempt)
             if (type(a.missing) is not tuple or type(a.differences) is not tuple
-                    or type(a.observed) is not int or type(a.required) is not int or a.required <= 0
+                    or type(a.observed) is not int or type(a.required) is not int
+                    or not 0 < a.required < 2**53
                     or item in attempts or (key, a.sequence) in numbers
                     or not 0 <= a.observed <= a.required
                     or a.required - a.observed != len(set(a.missing))
@@ -113,6 +114,8 @@ def _validate(rows):
             # A paired checkpoint needs both observations of the very same field.
             absent = set(a.original_missing) | set(a.candidate_missing)
             if absent != (set(a.missing) if SCOPES[c.scope].reader == "paired" else set()):
+                raise Refusal(503)
+            if len(a.differences) > a.observed or set(a.missing).intersection(a.differences):
                 raise Refusal(503)
             attempts.add(item)
             numbers.add((key, a.sequence))
@@ -221,11 +224,13 @@ class Reader:
             raise Refusal(400)
 
     def read(self, resource, pairs, epoch, *, valid_request=True):
-        user = self.authorize(epoch)
+        with self.lock:
+            user = self.authorize(epoch)
+            context = self.context
         try:
             return self._read(resource, pairs, user, valid_request)
         finally:
-            if self.authorize(epoch) != user:
+            if self.authorize(epoch) != user or context != self.context:
                 raise Refusal(403)
 
     def _read(self, resource, pairs, user, valid_request):

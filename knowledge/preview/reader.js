@@ -203,6 +203,40 @@ function sameFields(got, expected) {
     Object.entries(expected).every(([key, value]) => got[key] === value);
 }
 
+function count(n) {
+  return Number.isSafeInteger(n) && n >= 0;
+}
+
+function distinct(items) {
+  return Array.isArray(items) && items.every(s => typeof s === "string" && s.trim()) &&
+    new Set(items).size === items.length;
+}
+
+function validInventory(inv) {
+  return inv && inv.source === "Synthetic registry" && distinct(inv.services) && inv.services.length > 0 &&
+    [inv.campaigns, inv.runs, inv.attempts].every(count) && inv.runs <= inv.attempts &&
+    (inv.campaigns || !inv.runs) && (inv.runs || !inv.attempts);
+}
+
+function validEvidence(row, args) {
+  if (!row || row.evidence !== args.attempt || row.reader !== args.reader ||
+      !count(row.required) || !row.required || !count(row.observed) ||
+      !distinct(row.missing) || row.required - row.observed !== row.missing.length ||
+      !distinct(row.differences) || row.differences.length > row.observed ||
+      row.differences.some(name => row.missing.includes(name))) return false;
+  const status = row.missing.length ? "Gap" : row.differences.length ? "Different" : "Illustrative match";
+  if (row.status !== status) return false;
+  if (row.reader !== "paired") return true;
+  const absent = new Set();
+  for (const side of ["original", "candidate"]) {
+    const missing = row[side + "_missing"];
+    if (!distinct(missing) || !count(row[side]) || row.required - row[side] !== missing.length) return false;
+    for (const field of missing) absent.add(field);
+  }
+  return row.paired === row.observed && absent.size === row.missing.length &&
+    row.missing.every(field => absent.has(field));
+}
+
 function validPage(name, body, args) {
   if (!Array.isArray(body.items) || !Number.isSafeInteger(body.total) || body.total < 0 ||
       body.returned !== body.items.length || body.returned > body.total || body.limit !== 100 ||
@@ -212,7 +246,7 @@ function validPage(name, body, args) {
       (!args.cursor && body.truncated !== (body.total > body.returned))) return false;
   if (name === "evidence") {
     const row = body.items[0];
-    return body.total === 1 && row?.evidence === args.attempt && row.reader === args.reader;
+    return body.total === 1 && validEvidence(row, args);
   }
   if (name === "runs") return body.items.every(item => item.campaign === args.campaign);
   return true;
@@ -251,6 +285,7 @@ async function refresh() {
         body.age_ms < 0 || body.age_ms >= 30000 ||
         body.selection_generation !== query.selection_generation || body.request_sequence !== request_sequence ||
         !Number.isFinite(body.session_ms) || !body.registry_revision) throw Error();
+    if (name === "summary" && !validInventory(body.inventory)) throw Error();
     if (!body.read_context || (readContext && readContext !== body.read_context)) throw 403;
     readContext = body.read_context;
     inspect = inspect && body.allowed_actions.includes("inspect");
@@ -293,6 +328,10 @@ async function refresh() {
           if (state.cursors[i]) args.cursor = state.cursors[i];
           const page = await get(resources[i], args);
           if (!live()) return;
+          // Never follow a stale child through an empty or changed pinned parent.
+          if (i < state.path.length && page.items.filter(row => sameFields(row, state.path[i])).length !== 1) {
+            throw Error();
+          }
           if (!state.pair) state.pair = {navigation_id: page.navigation_id, snapshot_id: page.snapshot_id};
           pages.push(page);
         }

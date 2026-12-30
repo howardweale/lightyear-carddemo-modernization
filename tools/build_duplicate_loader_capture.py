@@ -11,17 +11,21 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 def build(output):
-    output=Path(output);output.mkdir(parents=True,exist_ok=True)
+    output=Path(output)
+    output.mkdir(parents=True,exist_ok=True)
     binding=json.loads((ROOT/'docs/factory/capture-kit-intcalc-duplicate-category-2026-10-16.json').read_bytes())
     for source in binding['bound_sources']:
-        if sha256((ROOT/source['path']).read_bytes().replace(b'\r\n',b'\n')).hexdigest()!=source['lf_sha256']:raise ValueError('capture-source-changed')
+        if sha256((ROOT/source['path']).read_bytes().replace(b'\r\n',b'\n')).hexdigest()!=source['lf_sha256']:
+            raise ValueError('capture-source-changed')
     job,_,images,_=case(binding['scenario_id'])
     lines=images['TCATBALF'].splitlines()
-    if job!='INTCALC' or len(lines)!=2 or lines[0]!=lines[1] or len(lines[0])!=50:raise ValueError('capture-duplicate-fixture')
+    if job!='INTCALC' or len(lines)!=2 or lines[0]!=lines[1] or len(lines[0])!=50:
+        raise ValueError('capture-duplicate-fixture')
     raw=b''.join(lines).decode('ascii').encode('cp037')
     decode_fixed(load_copybook(ROOT/'spec/mainframe/copybooks/CVTRA01Y.cpy'),raw)
     files={'TCATBALF-control.ebcdic':raw[:50],'TCATBALF-duplicate.ebcdic':raw}
-    for name,value in files.items():(output/name).write_bytes(value)
+    for name,value in files.items():
+        (output/name).write_bytes(value)
     # No DELETE or application step: operator must allocate fresh named datasets.
     sysin=""" DEFINE CLUSTER (NAME(OPERATOR.FRESH.KSDS) INDEXED -
    KEYS(17 0) RECORDSIZE(50 50) TRACKS(1 1))
@@ -57,4 +61,6 @@ No result is supplied by this package and no z/OS-facing exclusion is applied.
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('output');build(parser.parse_args().output)
+    parser=argparse.ArgumentParser()
+    parser.add_argument('output')
+    build(parser.parse_args().output)

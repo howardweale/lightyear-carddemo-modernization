@@ -14,6 +14,7 @@ def check_text(raw, name):
 
 
 def check(root):
+    """Check the text of every tracked Java file in the service and return the count."""
     root = Path(root)
     names = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', '--',
         'factory/carddemo-web/service/**/*.java']).decode('utf-8').split('\0')

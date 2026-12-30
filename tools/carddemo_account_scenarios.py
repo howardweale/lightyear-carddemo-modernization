@@ -47,7 +47,8 @@ def _reference(summary, rows, gate, tested_commit):
     if any(not isinstance(row, dict) or not isinstance(row.get('case'), str) for row in rows):
         raise ValueError('account-scenario-row')
     actual = Counter(row['case'] for row in rows)
-    expected = dict(counts); del expected['update-conflict']
+    expected = dict(counts)
+    del expected['update-conflict']
     expected.update({'update-conflict-reader': 7, 'update-conflict-writer': 7, 'account-update-inventory': 4})
     if dict(actual) != expected:
         raise ValueError('account-scenario-row-groups')

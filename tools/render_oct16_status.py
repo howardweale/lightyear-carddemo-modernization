@@ -54,4 +54,6 @@ def main(output):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('output');main(p.parse_args().output)
+    p=argparse.ArgumentParser()
+    p.add_argument('output')
+    main(p.parse_args().output)

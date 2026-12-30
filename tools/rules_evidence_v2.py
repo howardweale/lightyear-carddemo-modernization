@@ -17,7 +17,9 @@ def main(output,jdk):
     rules=rules_from_mappings([load(ROOT/"knowledge/mappings/carddemo-intcalc-executable.json")])
     summary={}
     with tempfile.TemporaryDirectory() as tmp:
-        tmp=Path(tmp);initialize_key(tmp/"test.pem");signer=Signer(tmp/"test.pem")
+        tmp=Path(tmp)
+        initialize_key(tmp/"test.pem")
+        signer=Signer(tmp/"test.pem")
         (output/"judge-test.public.pem").write_bytes(signer.public)
         for label,fixture in [("old",ROOT/"tests/mainframe/fixtures/arrival-rehearsal/INTCALC-run1-2026-10-05"),
                               ("new",ROOT/"tests/mainframe/fixtures/intcalc-discriminating-v1")]:
@@ -39,5 +41,8 @@ def main(output,jdk):
     (output/"inventory.json").write_text(json.dumps(inventory,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(summary))
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--output",type=Path,required=True);p.add_argument("--jdk",type=Path,required=True)
-    a=p.parse_args();main(a.output,a.jdk)
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--jdk",type=Path,required=True)
+    a=p.parse_args()
+    main(a.output,a.jdk)

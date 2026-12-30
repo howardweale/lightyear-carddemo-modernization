@@ -56,7 +56,8 @@ def main():
         with tempfile.TemporaryDirectory(prefix='ms67-customer-startup-') as directory:
             def restart(enabled):
                 with socket.socket() as sock:
-                    sock.bind(('127.0.0.1', 0)); http_port = sock.getsockname()[1]
+                    sock.bind(('127.0.0.1', 0))
+                    http_port = sock.getsockname()[1]
                 env = {**os.environ, 'SERVER_ADDRESS': '127.0.0.1', 'SERVER_PORT': str(http_port),
                        'SPRING_DATASOURCE_URL': f'jdbc:postgresql://127.0.0.1:{port}/postgres',
                        'SPRING_DATASOURCE_USERNAME': 'postgres', 'SPRING_DATASOURCE_PASSWORD': '',
@@ -78,15 +79,19 @@ def main():
                             assert process.poll() is None, log.read_text()
                             try:
                                 with urlopen(f'http://127.0.0.1:{http_port}/actuator/health/readiness', timeout=2) as response:
-                                    if response.status == 200: break
-                            except (URLError, OSError): pass
+                                    if response.status == 200:
+                                        break
+                            except (URLError, OSError):
+                                pass
                             assert time.monotonic() < deadline, log.read_text()
                             time.sleep(.5)
                     finally:
                         process.terminate()
-                        try: process.wait(timeout=30)
+                        try:
+                            process.wait(timeout=30)
                         except subprocess.TimeoutExpired:
-                            process.kill(); process.wait(timeout=10)
+                            process.kill()
+                            process.wait(timeout=10)
             restart(True)
             metadata = [json.loads(line) for line in query(CUSTOMER_MIGRATIONS_SQL).splitlines() if line.strip()]
             assert metadata == [{'customer_changesets': 3, 'expected_changesets': 3, 'successful_changesets': 3},
@@ -108,4 +113,5 @@ def main():
         subprocess.run(['docker', 'rm', '--force', name], capture_output=True, timeout=60)
 
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    main()

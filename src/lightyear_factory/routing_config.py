@@ -8,6 +8,7 @@ from .routing import TaskRouter, admitted_policy
 
 
 def load_router(path, *, secret_store=None):
+    """Build a task router from a config file, creating only models the policy can use."""
     c = json.loads(Path(path).read_bytes())
     if c["default"] not in c["models"]:
         raise ValueError("default model not configured")

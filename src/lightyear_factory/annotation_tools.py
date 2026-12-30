@@ -66,6 +66,10 @@ def repair_proposal(ledger, signer, body, category, *, receipt, judge_key):
 def tower_proposal(
     ledger, signer, body, proof, trust, kind, bindings, *, protected_values, now=None
 ):
+    """Propose an annotation from the reason given in a verified Tower decision.
+
+    Refuses if the reason contains any of ``protected_values``.
+    """
     if kind not in {"normalization", "verify-normalization", "verify-attempt-review"}:
         raise ValueError("unsupported annotation source decision")
     d = approve(
@@ -128,6 +132,7 @@ def import_reviews(ledger, signer, graph, comments, body, *, source_commit):
 
 
 def github_comments(repository, number):
+    """Read all review comments on a pull request. The text is untrusted."""
     if (
         not re.fullmatch(r"[\w.-]+/[\w.-]+", repository)
         or type(number) is not int
@@ -187,6 +192,11 @@ def review_request(root, scope, kind, assets, *, proposer="factory-agent"):
 
 
 def governor_requests(ledger, root, scope, leak_checks):
+    """Write a Tower review request for each annotation that needs a decision.
+
+    Covers new proposals with a leak check, flagged or expired approvals,
+    and annotations that qualify as verified.
+    """
     requests = []
     for s in ledger.replay().values():
         a = s["annotation"]

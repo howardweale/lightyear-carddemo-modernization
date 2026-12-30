@@ -24,7 +24,8 @@ class CentralTests(unittest.TestCase):
             c.jar("probe",f,hit=True,opener=acquire)
             self.assertEqual(acquire.call_count,2)
             f.write_bytes(b"altered")
-            with self.assertRaises(ValueError):c.jar("probe",f,hit=True,opener=acquire)
+            with self.assertRaises(ValueError):
+                c.jar("probe",f,hit=True,opener=acquire)
             self.assertEqual(acquire.call_count,2)
 
     def test_prefetch_retry_header(self):
@@ -40,15 +41,18 @@ class CentralTests(unittest.TestCase):
             with self.subTest(status=status,after=after), TemporaryDirectory() as d:
                 f=Path(d)/"artifact.jar"
                 get=Mock(side_effect=HTTPError(c.CENTRAL,status,"refused",{"Retry-After":after} if after else {},None))
-                with self.assertRaises(HTTPError):c.jar("otel",f,hit=False,opener=get,sleep=Mock())
+                with self.assertRaises(HTTPError):
+                    c.jar("otel",f,hit=False,opener=get,sleep=Mock())
                 self.assertFalse(f.exists())
                 self.assertEqual(get.call_count,count)
         self.assertEqual(c.delay("Thu, 01 Jan 1970 00:01:15 GMT",0),75)
 
     def test_bad_fetched_digest_refuses_once(self):
         with TemporaryDirectory() as d:
-            f=Path(d)/"artifact.jar"; get=Mock(return_value=io.BytesIO(b"invalid"))
-            with self.assertRaises(ValueError):c.jar("otel",f,hit=False,opener=get)
+            f=Path(d)/"artifact.jar"
+            get=Mock(return_value=io.BytesIO(b"invalid"))
+            with self.assertRaises(ValueError):
+                c.jar("otel",f,hit=False,opener=get)
             self.assertFalse(f.exists())
             get.assert_called_once()
 

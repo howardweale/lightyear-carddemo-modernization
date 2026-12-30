@@ -8,11 +8,13 @@ import re
 
 
 def encode(value):
+    """Return canonical ASCII JSON bytes."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"),
                       ensure_ascii=True, allow_nan=False).encode("ascii")
 
 
 def digest(value):
+    """Return the SHA-256 of bytes as hex."""
     return sha256(value).hexdigest()
 
 

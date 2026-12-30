@@ -8,11 +8,14 @@ from lightyear_control_tower.factory_selection import load_selection, selection_
 PATH = 'docs/factory/appl-result-contract-selection-2026-10-18.json'
 
 def load(root):
+    """Load the current verified contract selection."""
     return load_selection(root)
 
 
 def markdown(value):
-    if value is None:return 'No current APPL-RESULT contract selection is recorded.'
+    """Format the selection as a Markdown table with its limits."""
+    if value is None:
+        return 'No current APPL-RESULT contract selection is recorded.'
     lines=['APPL-RESULT selection as of '+value['prepared_on']+'. Unsigned; no authority inferred.', '',
            '| Program | Selected contract | Members | Template queue ID | Class proof | Re-review required |',
            '|---|---|---:|---|---|---|']

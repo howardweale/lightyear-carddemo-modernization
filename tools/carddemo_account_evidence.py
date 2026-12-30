@@ -30,6 +30,7 @@ def _json_value(raw):
 
 
 def json_document(raw):
+    """Parse JSON that must be an object."""
     value = _json_value(raw)
     if not isinstance(value, dict):
         raise ValueError('account-evidence-object')
@@ -37,6 +38,7 @@ def json_document(raw):
 
 
 def json_rows(raw):
+    """Parse JSON that must be a list of objects."""
     value = _json_value(raw)
     if not isinstance(value, list) or any(not isinstance(row, dict) for row in value):
         raise ValueError('account-evidence-rows')
@@ -44,6 +46,7 @@ def json_rows(raw):
 
 
 def canonical_path(value):
+    """Return a relative path unchanged, refusing any that is unsafe on Windows or Linux."""
     if not isinstance(value, str) or not value or any(c in value for c in ('\\', ':', '\x00', '\r', '\n')):
         raise ValueError('account-evidence-path')
     if any(ord(c) < 32 or c in '<>"|?*' for c in value):
@@ -57,6 +60,7 @@ def canonical_path(value):
 
 
 def reference(value):
+    """Check a path and SHA-256 pair and return both."""
     if (not isinstance(value, dict) or set(value) != {'path', 'sha256'}
         or not isinstance(value['sha256'], str) or not re.fullmatch('[0-9a-f]{64}', value['sha256'])):
         raise ValueError('account-evidence-reference')
@@ -92,7 +96,9 @@ class BoundEvidence:
         manifest = json_document(raw)
         if not manifest:
             raise ValueError('account-evidence-empty-manifest')
-        paths = {manifest_path.casefold()}; captured = {}; digests = {}
+        paths = {manifest_path.casefold()}
+        captured = {}
+        digests = {}
         for path, expected in manifest.items():
             path, expected = reference(dict(path=path, sha256=expected))
             if path.casefold() in paths:
@@ -101,7 +107,8 @@ class BoundEvidence:
             data = _read(root, path)
             if sha256(data).hexdigest() != expected:
                 raise ValueError('account-evidence-member-hash')
-            captured[path] = data; digests[path] = expected
+            captured[path] = data
+            digests[path] = expected
         self._raw = MappingProxyType(captured)
         self._digests = MappingProxyType(digests)
         self.inputs = (manifest_path, *sorted(captured))

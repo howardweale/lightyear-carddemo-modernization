@@ -14,8 +14,12 @@ WORKLOADS = {"INTCALC", "POSTTRAN", "CREASTMT", "ACCTPL1"}
 
 
 def wilson(successes, count):
-    if not count:return None
-    z=1.959963984540054;p=successes/count;d=1+z*z/count
+    """Return the 95% Wilson interval for a success rate, or None without runs."""
+    if not count:
+        return None
+    z=1.959963984540054
+    p=successes/count
+    d=1+z*z/count
     center=(p+z*z/(2*count))/d
     half=z*math.sqrt(p*(1-p)/count+z*z/(4*count*count))/d
     return [max(0,center-half),min(1,center+half)]
@@ -249,10 +253,12 @@ def run_matrix(
         if c.get('escalation_arm'):
             from .escalation import EvaluationLadder
             from .agents import ModelAgentSet
-            if providers is None:raise ContractError('matrix escalation provider map required')
+            if providers is None:
+                raise ContractError('matrix escalation provider map required')
             ladder=EvaluationLadder(providers,c['escalation_arm'])
             factory=lambda ladder=ladder:ModelAgentSet(ladder)
-        if factory is None:raise ContractError('matrix model factory missing')
+        if factory is None:
+            raise ContractError('matrix model factory missing')
         prepared.append((c, path, catalog, binding, policy, factory))
     # Complete all structural checks before enforcing the exact provider set.
     # Never accept an arbitrary factory that bypasses snapshot-response checks.

@@ -8,10 +8,12 @@ from lightyear_mainframe.scenario_coverage import observe
 
 def check(output):
     output=new_output(output)
-    build(output/'control');build(output/'instrumented',instrument=True)
+    build(output/'control')
+    build(output/'instrumented',instrument=True)
     rows=[]
     for scenario,(job,_) in PUBLIC_SCENARIOS.items():
-        folder=output/scenario;folder.mkdir()
+        folder=output/scenario
+        folder.mkdir()
         control=run(output/'control',scenario,folder/'control')
         traced=run(output/'instrumented',scenario,folder/'instrumented')
         if control['outputs']!=traced['outputs'] or control['returncode']!=traced['returncode']:
@@ -33,5 +35,6 @@ def check(output):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('output',type=Path)
+    p=argparse.ArgumentParser()
+    p.add_argument('output',type=Path)
     check(p.parse_args().output)

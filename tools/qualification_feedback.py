@@ -9,17 +9,23 @@ VERSION='qualified-structural-feedback-v3-development'
 
 
 def export(run, declaration, *, root, api):
-    run=Path(run);root=Path(root);out=[]
+    """Collect distinct structural problems from a run, without business values."""
+    run=Path(run)
+    root=Path(root)
+    out=[]
     for lane in ('oracle','postgresql'):
         where=run/'cases/operations/1/execution'/lane
         log=where/'maven.log'
-        if log.exists():out.extend(compiler(log.read_text(encoding='utf-8',errors='replace'),root=root,api=api))
+        if log.exists():
+            out.extend(compiler(log.read_text(encoding='utf-8',errors='replace'),root=root,api=api))
         # A trace interrupted by a compiler/runtime failure is not evidence that
         # the completed implementation omitted every downstream field.
         execution=where/'execution.json'
         if execution.exists():
-            value=read_json(execution);verify(value)
-            if value['exit_code']==0:out.extend(trace_diagnostics(where/'journey.xml',declaration))
+            value=read_json(execution)
+            verify(value)
+            if value['exit_code']==0:
+                out.extend(trace_diagnostics(where/'journey.xml',declaration))
     candidate=run/'inputs/operations.java'
     if candidate.exists():
         # Preserve source-verified Boolean representation diagnostics. Do not
@@ -29,7 +35,8 @@ def export(run, declaration, *, root, api):
                 out.append({k:v for k,v in value.items() if k!='id'})
     unique=[]
     for value in out:
-        if value not in unique:unique.append(value)
+        if value not in unique:
+            unique.append(value)
     return [{'id':'structural-'+str(i+1),**value} for i,value in enumerate(unique)]
 
 
@@ -38,12 +45,15 @@ def replay(root, output):
     from lightyear_calibration.qualified_contract import contract
     from lightyear_calibration.journey_order import save
     from lightyear_calibration.contracts import seal
-    root=Path(root);api=read_json(root/'factory/idempiere/analyst-repair/api-provenance.json')
-    attempts=[];counts=collections.Counter()
+    root=Path(root)
+    api=read_json(root/'factory/idempiere/analyst-repair/api-provenance.json')
+    attempts=[]
+    counts=collections.Counter()
     for receipt_path in sorted((root/'work/ms92/cohort-proposal-four-conditions-01/trials').glob('*/receipt.json')):
         receipt=read_json(receipt_path)
         for attempt in receipt['attempts']:
-            run=root/attempt['run_directory'];plan=read_json(run/'plan.json')
+            run=root/attempt['run_directory']
+            plan=read_json(run/'plan.json')
             values=export(run,contract(root,plan['scenario']),root=root,api=api)
             counts.update(v.get('code',v['category']) for v in values)
             attempts.append({'run_id':run.name,'diagnostics':values})
@@ -54,7 +64,8 @@ def replay(root, output):
         'limits':['Old purchasing footprint assertions are not exported as proven repair instructions.',
                   'Source-supported API type diagnostics do not prove the sole runtime failure cause.',
                   'Business failures can still require a halt under the no-business-answer feedback policy.']})
-    save(Path(output),value);return value
+    save(Path(output),value)
+    return value
 
 
 if __name__=='__main__':

@@ -66,10 +66,13 @@ def main():
     def fields(value):
         if isinstance(value, dict):
             for k, v in value.items():
-                if k in {"field", "output"} and isinstance(v, str): yield v
-                else: yield from fields(v)
+                if k in {"field", "output"} and isinstance(v, str):
+                    yield v
+                else:
+                    yield from fields(v)
         elif isinstance(value, list):
-            for v in value: yield from fields(v)
+            for v in value:
+                yield from fields(v)
     for r in rules:
         form = forms[r["id"].split(":")[-1]]
         used = sorted(set(fields(form)))

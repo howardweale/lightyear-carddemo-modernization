@@ -5,6 +5,7 @@ import subprocess
 
 
 def check_paths(root, names):
+    """Refuse Windows line endings in source files and damaged text in Markdown."""
     bad = []
     for name in names:
         path = Path(name)
@@ -35,4 +36,5 @@ def main():
     check_paths(Path.cwd(), [name for name in names if name])
 
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    main()

@@ -34,6 +34,7 @@ class LocalEmbedding:
 
 
 def indexable(node):
+    """Return False for literals, header paragraphs and names without letters."""
     header=node['name'].upper().rstrip('.')
     invalid='paragraph' in node['kind'].lower() and (header in {'PROGRAM-ID','AUTHOR','INSTALLATION','DATE-WRITTEN','DATE-COMPILED','SECURITY','REMARKS'} or header.startswith('DATE-'))
     return not invalid and 'literal' not in node['kind'].lower() and not re.fullmatch(r'[\W\d_]+',node['name'])
@@ -47,7 +48,8 @@ def abbreviations(nodes):
     """
     candidates={}
     def contraction(short,word):
-        if not short.isalpha() or not word.isalpha() or not 3<=len(short)<=5 or not len(short)+2<=len(word)<=len(short)*3:return False
+        if not short.isalpha() or not word.isalpha() or not 3<=len(short)<=5 or not len(short)+2<=len(word)<=len(short)*3:
+            return False
         # Exact prefix stems (three/four letters), or vowel deletion. Arbitrary
         # subsequences produced spurious expansions such as next -> noextended.
         consonants=re.sub('[aeiou]','',word)
@@ -56,7 +58,8 @@ def abbreviations(nodes):
     for node in nodes:
         for source in node.get('source',[]):
             for line in source.get('text','').splitlines():
-                if not ('*>' in line or len(line)>6 and line[6]=='*'):continue
+                if not ('*>' in line or len(line)>6 and line[6]=='*'):
+                    continue
                 for word,short in re.findall(r'\b([A-Za-z]{4,})\s*\(([A-Z]{2,6})\)',line):
                     letters=iter(word.lower())
                     if short[0].lower()==word[0].lower() and len(short)<len(word) and all(any(c==v for c in letters) for v in short.lower()):
@@ -65,12 +68,17 @@ def abbreviations(nodes):
     vocabulary={word for word in names if word.isalpha() and re.search('[aeiou]',word) and not re.search(r'(.)\1\1',word)}
     for short in sorted(names):
         inferred={word for word in vocabulary if contraction(short,word)}
-        if len(inferred)==1:candidates.setdefault(short,set()).update(inferred)
+        if len(inferred)==1:
+            candidates.setdefault(short,set()).update(inferred)
     return {short:next(iter(words)) for short,words in sorted(candidates.items()) if len(words)==1}
 
 
 
 def build_index(projection, provider=None, *, approval=None, trust=None, now=None):
+    """Build the search index for a projection.
+
+    An external embedding provider needs an approval, and confidential projections refuse one.
+    """
     provider = provider or LocalEmbedding()
     authorization = None
     if not provider.local:
@@ -96,7 +104,8 @@ def build_index(projection, provider=None, *, approval=None, trust=None, now=Non
     # Mining is a review queue only. No independently approved vocabulary exists yet.
     vocabulary={}
     for n in sorted(projection["nodes"], key=lambda n: n["id"]):
-        if not indexable(n):continue
+        if not indexable(n):
+            continue
         text = " ".join(
             [
                 n["name"],
@@ -130,7 +139,9 @@ def build_index(projection, provider=None, *, approval=None, trust=None, now=Non
 
 
 def search(projection, query, anchor=None, provider=None, *, top_k=100, kind=''):
-    if type(top_k) is not int or not 1<=top_k<=1000:raise ValueError('search top_k')
+    """Rank nodes by combined word and vector match, favouring those near ``anchor``."""
+    if type(top_k) is not int or not 1<=top_k<=1000:
+        raise ValueError('search top_k')
     index = projection["search_index"]
     if (
         digest({k: v for k, v in index.items() if k != "content_sha256"})

@@ -23,7 +23,8 @@ def vocabulary(root=ROOT):
             kinds.update(ast.literal_eval(node.value))
     tree=ast.parse((root/"src/lightyear_control_tower/carddemo_policy.py").read_text(encoding="utf-8"))
     for node in tree.body:
-        if isinstance(node,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="KINDS" for t in node.targets): kinds.update(ast.literal_eval(node.value))
+        if isinstance(node,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="KINDS" for t in node.targets):
+            kinds.update(ast.literal_eval(node.value))
     return sorted("/api/tower/"+r for r in routes),tabs,sorted(kinds)
 
 
@@ -33,8 +34,10 @@ def check(root=ROOT):
     expected=routes+[label for _,label in tabs]+kinds
     missing=[value for value in expected if not re.search(r"(?<![\w/-])"+re.escape(value)+r"(?![\w/-])",text)]
     missing += ["tab:"+key for key,_ in tabs if "`"+key+"`" not in text]
-    if missing:raise ValueError("Tower manual missing: "+", ".join(missing))
+    if missing:
+        raise ValueError("Tower manual missing: "+", ".join(missing))
     return dict(routes=len(routes),tabs=len(tabs),kinds=len(kinds))
 
 
-if __name__=="__main__":print(check())
+if __name__=="__main__":
+    print(check())

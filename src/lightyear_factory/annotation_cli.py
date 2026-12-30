@@ -8,6 +8,7 @@ from lightyear_mainframe.zos_evidence import Signer
 
 
 def parser(subparsers):
+    """Add the ``annotate`` command and its subcommands."""
     command = subparsers.add_parser("annotate")
     command.add_argument(
         "--ledger", type=Path, default=Path("factory/annotations/ledger.jsonl")
@@ -67,6 +68,7 @@ def parser(subparsers):
 
 
 def run(args):
+    """Run one ``annotate`` subcommand against the ledger named in the arguments."""
     config = json.loads(args.trust.read_text(encoding="utf-8"))
     keys = {
         k: Path(config[k]).read_bytes()

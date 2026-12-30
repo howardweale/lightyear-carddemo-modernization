@@ -14,6 +14,10 @@ CONTEXT = {"id", "source", "sha256", "entry", "at", "key", "product", "route", "
 
 
 def discover(schedule, sources, initial):
+    """Record the reads, writes, conditions and calls in each scheduled COBOL fragment.
+
+    Checks each source hash and refuses statements it does not know.
+    """
     rows = []
     for item in schedule:
         check(CONTEXT <= set(item) <= CONTEXT | {"binding"}

@@ -1,11 +1,10 @@
 """Independent observer containers for native qualification and future campaigns."""
-from pathlib import Path
 import secrets
 import shutil
 import subprocess
 import time
 
-from .contracts import canonical, read_json, require
+from .contracts import canonical, require
 from .journey_runtime import docker, JourneyAbort
 from .qualification_observer import verify_capture
 

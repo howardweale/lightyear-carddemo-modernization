@@ -1,8 +1,6 @@
 """Qualify engine observers on disposable native copies, without generation."""
-import hashlib
 import json
 from pathlib import Path
-import time
 import uuid
 from lightyear_calibration.contracts import canonical,read_json,require,seal
 from lightyear_calibration.journey_order import make_plan,archived,save,RUNS

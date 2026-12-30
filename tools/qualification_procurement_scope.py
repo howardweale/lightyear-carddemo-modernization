@@ -6,7 +6,7 @@ additional captured rows belong to the declared journey before proposing rules.
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
-from lightyear_calibration.contracts import require,canonical,seal,read_json
+from lightyear_calibration.contracts import require,canonical,seal
 from lightyear_calibration.native_reconciliation import state,rows
 from lightyear_calibration.application_journey import read_trace,number
 

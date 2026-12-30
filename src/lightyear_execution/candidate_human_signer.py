@@ -5,7 +5,6 @@ and current revocation state. This adapter is deliberately ineligible for a
 production factory receipt until separate controller/native integration review.
 """
 import base64
-import hashlib
 import json
 import os
 from threading import RLock

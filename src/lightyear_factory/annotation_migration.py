@@ -1,6 +1,6 @@
 """Offline migration proposals; never transfer legacy approval or outcome authority."""
 import json
-from lightyear_control_tower.decisions import verify_envelope, ZERO, digest
+from lightyear_control_tower.decisions import verify_envelope, ZERO
 from .annotations import annotation
 
 def propose(raw, public_key):

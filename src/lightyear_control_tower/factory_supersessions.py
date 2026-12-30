@@ -56,7 +56,6 @@ def overlap_predecessors(contract, repository, root, events):
     from .factory_policy import FactoryInbox, load_contract
     from .kinds import factory_registry
     from .requests import confined, read_json
-    from pathlib import Path
     selected = load_selection(repository, committed_only=True)
     latest = {}
     for event in events:

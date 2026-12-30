@@ -1,7 +1,6 @@
 """Build a new unsigned assessment from retained public CI archives, never execute them."""
 import argparse
 from collections import Counter
-from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path

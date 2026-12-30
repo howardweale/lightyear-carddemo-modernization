@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import hashlib
-import os
 from pathlib import Path
 import re
 import secrets
@@ -44,7 +43,7 @@ from .cloudbank_whole_application_equivalence import (
     execute_equivalence,
     validate_artifacts,
 )
-from .contracts import content_hash, sign
+from .contracts import sign
 
 
 DNS_LABEL = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")

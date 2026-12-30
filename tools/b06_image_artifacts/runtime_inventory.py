@@ -3,9 +3,8 @@
 This worker is not the inventory-only program: jimage starts a JVM and requires
 separate explicit Tower runtime/extraction authority. No Maven-cache traversal.
 """
-import hashlib,json,subprocess
+import hashlib,subprocess
 from pathlib import Path,PurePosixPath
-from urllib.parse import urlsplit,unquote
 try:
     from .archive import folder_bytes,inspect as inspect_archive,MAX_BYTES
 except ImportError:  # flat immutable worker mount

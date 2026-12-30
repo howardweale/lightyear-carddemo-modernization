@@ -1,7 +1,6 @@
 """Retain unsigned F2 drafts and their byte hashes in CI; no private input."""
 from hashlib import sha256
 import json
-from pathlib import Path
 import subprocess
 
 from lightyear_factory.contracts import WorkOrder

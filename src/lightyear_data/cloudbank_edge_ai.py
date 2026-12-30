@@ -21,7 +21,6 @@ from .cloudbank_checks_messaging import (
     validate_checks_source,
     validate_execution_receipt as validate_ms63_receipt,
 )
-from .cloudbank_customer_postgres import POSTGRES_IMAGE
 from .cloudbank_dark_factory import PATCHES as CUSTOMER_PATCHES
 from .cloudbank_production_qualification import (
     RECEIPT_TYPE as MS57_RECEIPT_TYPE,

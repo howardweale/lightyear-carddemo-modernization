@@ -10,7 +10,7 @@ import hashlib
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-from .contracts import canonical, digest, read_json, require, seal, verify
+from .contracts import canonical, read_json, require, seal, verify
 from .native_reconciliation import rows, state, valid_uuid
 
 STAGES = {'customer': 'c_bpartner', 'product': 'm_product', 'order': 'c_order',

@@ -3,7 +3,7 @@
 import json
 import urllib.request
 from urllib.parse import urlsplit
-from .workspace import Refused, ARTIFACT_LIMIT
+from .workspace import Refused
 
 
 class JudgeClient:

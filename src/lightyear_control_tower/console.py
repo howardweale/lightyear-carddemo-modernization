@@ -24,7 +24,7 @@ from .decisions import (
     ZERO,
 )
 from .identity import LocalIdentityProvider
-from .kinds import default_registry, scoped_registry, ROLES, APPROVING_ROLES
+from .kinds import scoped_registry, ROLES, APPROVING_ROLES
 from .requests import SHA, RequestInbox, identifier, read_json, roster
 from .presentation import evidence_view, age
 from .proposals import proposal_actor

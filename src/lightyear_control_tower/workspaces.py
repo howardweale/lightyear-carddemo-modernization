@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-from pathlib import Path
 from .decisions import (
     DecisionUnauthorized,
     DecisionConflict,
@@ -12,7 +11,7 @@ from .decisions import (
     digest,
 )
 from .requests import read_json, confined
-from .verification import verify_decision, verify_journal, check
+from .verification import verify_journal, check
 from .presentation import workspace_status
 
 

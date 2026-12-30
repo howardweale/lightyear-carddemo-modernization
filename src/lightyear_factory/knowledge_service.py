@@ -6,7 +6,7 @@ It ingests attested outcomes and verified Tower sources, then emits review reque
 
 from collections import Counter
 from datetime import datetime, timezone
-from lightyear_control_tower.decisions import digest, canonical, verify_envelope
+from lightyear_control_tower.decisions import verify_envelope
 from .annotation_tools import governor_requests, tower_proposal
 from .annotations import health
 from .contracts import canonical_hash

@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import time
-import zipfile
 try:
     from .archive import inspect as inspect_archive,MAX_BYTES,folder_bytes
 except ImportError:

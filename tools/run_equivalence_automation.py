@@ -1,10 +1,8 @@
 """CI-only zero-model equivalence pipeline; emits immutable overlays, no activation."""
 import argparse
-from collections import Counter
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import time
 

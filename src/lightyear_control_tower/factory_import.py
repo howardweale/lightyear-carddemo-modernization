@@ -6,7 +6,6 @@ from hashlib import sha256
 from pathlib import Path
 from .requests import confined, read_bytes, MAX_BYTES
 from .factory_policy import require, write_request
-from .decisions import canonical
 from .factory_history import historical_path, original_date
 
 

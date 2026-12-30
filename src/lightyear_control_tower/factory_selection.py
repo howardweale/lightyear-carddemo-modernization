@@ -6,7 +6,7 @@ import json
 import re
 import subprocess
 from .decisions import digest
-from .requests import confined, read_bytes, read_json
+from .requests import confined, read_bytes
 
 PATTERN = re.compile(r'appl-result-contract-selection-(\d{4}-\d{2}-\d{2})\.json')
 

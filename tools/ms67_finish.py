@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import sys
 import time
 import uuid
@@ -19,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ms67_accept_sql_recovery import ACCOUNT, BUCKET, IMAGE_BUILD, LOAD_RUN, PROJECT
-from ms67_reconcile_closeout import (anchors, local_paths, read_local, context_match, verify_contract, SQL_SOURCE)
+from ms67_reconcile_closeout import (anchors, local_paths, read_local, context_match, verify_contract)
 from ms67_resume_ms65 import builder, expanded, choose_build
 import ms67_final_images as candidate_tools
 import ms67_final_controls as current_tools
@@ -31,7 +30,7 @@ from lightyear_data.cloudbank_journeys_gke import GkeRuntime
 from lightyear_data.cloudbank_ms67_drills import (FinalDrills, verify_observation as verify_drills,
                                                 verify_continuation, verify_customer_failure, verify_cutover_failure,
                                                 verify_rollback_failure)
-from lightyear_data.cloudbank_sql_recovery import invoke, verified, write_signed
+from lightyear_data.cloudbank_sql_recovery import invoke, verified
 from lightyear_data.contracts import content_hash, sign
 
 REGION = "us-west1"

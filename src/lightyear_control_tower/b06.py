@@ -9,7 +9,7 @@ import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .decisions import ZERO, canonical, digest, verify_envelope
+from .decisions import canonical, digest, verify_envelope
 from .requests import read_json, identifier, SHA
 from .verification import check, verify_decision, verify_journal
 from . import status_export

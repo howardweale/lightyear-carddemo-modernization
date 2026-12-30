@@ -1,7 +1,7 @@
 """Closed public Factory contracts and verification; never dispatches or signs."""
 from hashlib import sha256
 import re
-from .decisions import canonical, digest, text_field
+from .decisions import canonical, text_field
 from .kinds import factory_registry
 from .requests import RequestInbox, confined, read_bytes, read_json, identifier, SHA
 

@@ -5,7 +5,7 @@ import json
 import math
 import time
 
-from .cloudbank_journeys import JourneyFailure, Journeys, require, hashed
+from .cloudbank_journeys import Journeys, require, hashed
 from .cloudbank_journeys_gke import command
 from .cloudbank_managed_target import ManagedGkeRuntime, observe_target, validate_profile
 from .cloudbank_secret_rotation_gke import Journal

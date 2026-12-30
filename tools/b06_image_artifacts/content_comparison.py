@@ -1,5 +1,5 @@
 """Offline comparison through the same capture/producer/replay content view."""
-import io,json,zipfile,hashlib
+import io,zipfile,hashlib
 from pathlib import Path
 from .bundle_content import bundle_content_view
 from .application_identity import manifest,base_version

@@ -1,6 +1,6 @@
 """Dedicated local builder MCP. Public contracts/API, bounded offline compilation only."""
 from pathlib import Path
-import hashlib,json,re,threading,uuid
+import re,threading,uuid
 from tools.journey_development_tools import api,structural,compile_candidate,PUBLIC
 from lightyear_calibration.contracts import require,read_json
 from lightyear_calibration.journey_order import file_hash,save

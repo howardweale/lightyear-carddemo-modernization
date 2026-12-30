@@ -2,7 +2,6 @@
 from __future__ import annotations
 from collections import Counter
 from copy import deepcopy
-from pathlib import Path
 import json
 
 from lightyear_common.io import normalize_logical_source

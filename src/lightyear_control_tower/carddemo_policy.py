@@ -3,7 +3,6 @@
 import hashlib
 import re
 from datetime import date
-from pathlib import Path
 
 from .decisions import canonical, digest
 from .kinds import DecisionKind, KindRegistry, default_registry

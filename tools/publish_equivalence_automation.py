@@ -1,7 +1,7 @@
 """Render a dated report solely from sealed CI measurements; no model drafting."""
 import argparse,json
 from pathlib import Path
-from lightyear_mainframe.equivalence_automation import verify,digest,sealed
+from lightyear_mainframe.equivalence_automation import verify,sealed
 from tools.run_equivalence_automation import markdown_triage,write
 
 

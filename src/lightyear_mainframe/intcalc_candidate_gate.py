@@ -20,7 +20,6 @@ import tempfile
 import threading
 import contextvars
 import selectors
-import signal
 import time
 import uuid
 

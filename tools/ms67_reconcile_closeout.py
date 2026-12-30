@@ -32,7 +32,7 @@ from lightyear_data import cloudbank_sustained_load as sustained
 from lightyear_data.cloudbank_ms65_rehearsal_gke import validate_database_recovery
 from lightyear_data.cloudbank_journeys import JourneyFailure, require, hashed
 from lightyear_data.cloudbank_sql_recovery import invoke, verified
-from lightyear_data.contracts import content_hash, seal
+from lightyear_data.contracts import seal
 
 LOAD_SHA = "f23c637611400f8ec9acebc49c3de6ddbcd1ec6d03c9ac3637ce8f837aa34fbf"
 SQL_SOURCE = "96e8efcffb192bcad2c6d53c9d54b475908d10c67cb4c3a192c2ca12ccf1161d"

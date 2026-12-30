@@ -38,7 +38,7 @@ class ImsQualificationTests(unittest.TestCase):
         end = execute_hierarchical_navigation({'operation': 'GN', 'position': 5})
         self.assertEqual(('GB', None, False), (end['ims_status'], end['segment_root'], end['held']))
         self.assertEqual('GB', execute_conformance_case({'request': {'operation': 'GN', 'position': 2}})['ims_status'])
-        with patch('lightyear_readiness.ims_qualification._reference_hierarchy',
+        with patch('lightyear_data.carddemo.ims_reference._reference_hierarchy',
                    return_value={'R001': ['D002'], 'R002': ['D003']}):
             result = execute_hierarchical_navigation({'operation': 'GN', 'position': 2})
             self.assertEqual(('R002', None), (result['segment_root'], result['segment_child']))

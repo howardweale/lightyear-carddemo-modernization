@@ -11,8 +11,8 @@ import os
 from pathlib import Path
 import uuid
 
-from lightyear_readiness.ims_qualification import execute_conformance_case, execute_hierarchical_navigation
 from .access import DliRepository
+from .ims_reference import execute_conformance_case, execute_hierarchical_navigation
 from .plan import build
 from .proof import synthetic_segment
 from .schema import ddl,quote

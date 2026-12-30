@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Workload preview · Lightyear Control Tower</title>
+  <link rel="stylesheet" href="/reader.css">
+  <script src="/reader.js" defer></script>
+</head>
+<body data-epoch="__DEMO_EPOCH__">
+  <header>
+    <div><b class="brand">LIGHTYEAR</b> <span>Control Tower</span></div>
+    <strong class="tag">Read-only preview</strong>
+  </header>
+  <main>
+    <div class="intro">
+      <div>
+        <h1>Explore workloads</h1>
+        <p>Synthetic examples only. No live connections or changes to your systems.</p>
+      </div>
+      <button id="refresh" type="button">Refresh catalog</button>
+    </div>
+    <div id="notice" role="status" aria-live="polite">Checking access…</div>
+    <div class="workspace">
+      <nav aria-label="Workloads" id="catalog"></nav>
+      <article id="detail" aria-label="Workload details"></article>
+    </div>
+    <noscript>This view requires JavaScript for access checks.</noscript>
+  </main>
+</body>
+</html>

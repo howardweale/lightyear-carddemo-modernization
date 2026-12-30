@@ -1,13 +1,15 @@
 """GET-only, in-memory reader for explicitly scoped synthetic examples."""
 from __future__ import annotations
 
+import math
 import re
 import secrets
 import time
 from dataclasses import dataclass, field
 from threading import RLock
 
-from .registry import EXAMPLES, FIELDS, REGISTRY, SCOPES, Campaign, dependencies
+from .projection import HISTORIES, registry_for, summarize
+from .registry import EXAMPLES, FIELDS, REGISTRY, SCOPES, Campaign, Observation, dependencies
 
 SCHEMA = "tower.read/1.5"
 BASE = {"schema", "selection_generation", "request_sequence"}
@@ -74,30 +76,46 @@ def synthetic_feed():
     return Feed(1, 1, time.monotonic(), "examples-1", EXAMPLES)
 
 
+def _identifier(value):
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", value)
+
+
 def _validate(rows):
     campaigns, attempts, numbers = set(), set(), set()
     for c in rows:
-        if type(c.observations) is not tuple:
+        if (not isinstance(c, Campaign) or type(c.observations) is not tuple
+                or type(c.sequence) is not int or c.sequence < 0
+                or not all(map(_identifier, (c.campaign, c.objective, c.target)))):
             raise Refusal(503)
         key = (c.scope, c.campaign)
         if c.scope not in SCOPES or key in campaigns:
             raise Refusal(503)
+        binding = ("demo", c.scope, SCOPES[c.scope].reader, c.objective, c.target)
+        if HISTORIES.get(c.campaign) != binding:
+            raise Refusal(503)
         campaigns.add(key)
         for a in c.observations:
+            if (not isinstance(a, Observation) or type(a.sequence) is not int or a.sequence < 0
+                    or not _identifier(a.run) or not _identifier(a.attempt)):
+                raise Refusal(503)
             item = (key, a.run, a.attempt)
             if (type(a.missing) is not tuple or type(a.differences) is not tuple
-                    or type(a.observed) is not int or type(a.required) is not int or a.required <= 0
+                    or type(a.observed) is not int or type(a.required) is not int
+                    or not 0 < a.required < 2**53
                     or item in attempts or (key, a.sequence) in numbers
                     or not 0 <= a.observed <= a.required
                     or a.required - a.observed != len(set(a.missing))
                     or len(a.missing) != len(set(a.missing))):
                 raise Refusal(503)
-            for side in (a.original_missing, a.candidate_missing):
-                if type(side) is not tuple or len(side) != len(set(side)):
+            for side in (a.original_missing, a.candidate_missing, a.missing, a.differences):
+                if (type(side) is not tuple or not all(map(_identifier, side))
+                        or len(side) != len(set(side))):
                     raise Refusal(503)
             # A paired checkpoint needs both observations of the very same field.
             absent = set(a.original_missing) | set(a.candidate_missing)
             if absent != (set(a.missing) if SCOPES[c.scope].reader == "paired" else set()):
+                raise Refusal(503)
+            if len(a.differences) > a.observed or set(a.missing).intersection(a.differences):
                 raise Refusal(503)
             attempts.add(item)
             numbers.add((key, a.sequence))
@@ -114,10 +132,33 @@ class Reader:
         self.latest = None
         self.views = {}
         self.owners = {}
+        self.current_owner = None
+        self.context = None
+
+    def _rotate(self, user):
+        # One synthetic reader process serves one current sign-in. Invalidate on
+        # every observed change, even if the same account is later restored.
+        with self.lock:
+            if user != self.current_owner:
+                self.current_owner = user
+                self.context = opaque() if user else None
+                self.views.clear()
+                self.owners.clear()
 
     def authorize(self, epoch):
-        user = self.access()
-        if user is None or user.expires <= self.clock() or user.epoch != epoch:
+        try:
+            user = self.access()
+        except Exception:
+            self._rotate(None)
+            raise Refusal(401) from None
+        if (not isinstance(user, Access) or not all((user.actor, user.tenant, user.epoch, user.policy))
+                or type(user.inspect) is not bool or type(user.scopes) is not frozenset
+                or type(user.expires) not in (float, int) or not math.isfinite(user.expires)
+                or user.expires <= self.clock()):
+            self._rotate(None)
+            raise Refusal(401)
+        self._rotate(user)
+        if user.epoch != epoch:
             raise Refusal(401)
         return user
 
@@ -132,12 +173,12 @@ class Reader:
         if len(self.owners) > 8192:
             raise Refusal(503)
 
-    def _visible(self, resource, q, user):
+    def _visible(self, resource, q, user, registry):
         if resource not in {*PARENTS, "summary", "catalog"}:
             raise Refusal(404)
         scope = tuple(q.get(k) for k in FIELDS)
         if resource != "catalog" and all(scope):
-            if scope not in SCOPES or scope not in user.scopes:
+            if scope not in registry:
                 raise Refusal(404)
             if resource == "evidence" and not user.inspect:
                 raise Refusal(403)
@@ -183,11 +224,13 @@ class Reader:
             raise Refusal(400)
 
     def read(self, resource, pairs, epoch, *, valid_request=True):
-        user = self.authorize(epoch)
+        with self.lock:
+            user = self.authorize(epoch)
+            context = self.context
         try:
             return self._read(resource, pairs, user, valid_request)
         finally:
-            if self.authorize(epoch) != user:
+            if self.authorize(epoch) != user or context != self.context:
                 raise Refusal(403)
 
     def _read(self, resource, pairs, user, valid_request):
@@ -197,7 +240,8 @@ class Reader:
             now = self.clock()
             self._expire(now, user)
             q = dict(pairs)
-            scope = self._visible(resource, q, user)
+            registry = registry_for(user)
+            scope = self._visible(resource, q, user, registry)
             if not valid_request or len(q) != len(pairs):
                 raise Refusal(400)
             self._shape(resource, q)
@@ -219,28 +263,35 @@ class Reader:
             except Exception:
                 # A feed timeout is distinct from a disconnected HTTP client.
                 raise Refusal(503) from None
+            if (not isinstance(feed, Feed) or type(feed.position) is not int
+                    or type(feed.projected) is not int or min(feed.position, feed.projected) < 0
+                    or type(feed.heartbeat) not in (int, float) or not math.isfinite(feed.heartbeat)
+                    or not _identifier(feed.revision) or type(feed.rows) is not tuple):
+                raise Refusal(503)
             if resource != "catalog" and feed.revision != q["registry_revision"]:
                 raise Refusal(409)
-            if (type(feed.position) is not int or type(feed.projected) is not int or feed.position < 0
-                    or not feed.revision or type(feed.rows) is not tuple):
-                raise Refusal(503)
             if feed.position != feed.projected or not 0 <= self.clock() - feed.heartbeat < 30:
                 raise Refusal(503, "stale")
             if self.latest and (feed.position < self.latest.position or
                                 (feed.position == self.latest.position and
                                  (feed.rows != self.latest.rows or feed.revision != self.latest.revision))):
                 raise Refusal(503)
-            _validate(feed.rows)
+            try:
+                _validate(feed.rows)
+            except (TypeError, AttributeError, ValueError):
+                raise Refusal(503) from None
             self.latest = feed
             current = tuple(c for c in feed.rows if c.scope == scope)
             result = {k: q[k] for k in BASE}
-            result.update(registry_revision=feed.revision, index_state="healthy", status="ok",
+            result.update(resource=resource, read_context=self.context,
+                          filters={k: q[k] for k in q if k not in BASE | SCOPE | PAIR},
+                          registry_revision=feed.revision, index_state="healthy", status="ok",
                           reason="synthetic", allowed_actions=["inspect"] if user.inspect else [], scope={},
                           source_position=feed.position, newer_available=False,
                           as_of=int(time.time() * 1000))
             if resource == "catalog":
                 result["items"] = [dict(zip(FIELDS, w.scope), name=w.name, title=w.title,
-                                        reader=w.reader) for w in REGISTRY if w.scope in user.scopes]
+                                        reader=w.reader) for w in REGISTRY if w.scope in registry]
                 if not result["items"]:
                     result["status"] = "empty"
             else:
@@ -248,7 +299,8 @@ class Reader:
                 if resource == "summary":
                     w = SCOPES[scope]
                     result.update(question=w.question, blocker=w.blocker,
-                                  checklist=dependencies(w, user.scopes))
+                                  inventory=summarize(registry[scope], current),
+                                  checklist=dependencies(w, registry))
                 else:
                     if view is None:
                         if len(self.views) >= 128:

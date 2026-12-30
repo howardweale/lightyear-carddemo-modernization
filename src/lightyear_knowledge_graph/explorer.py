@@ -1477,7 +1477,7 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
     server: ExplorerServer
 
     def do_GET(self) -> None:  # noqa: N802 - standard-library handler API
-        if "X-Preview-Epoch" in self.headers:
+        if "X-Preview-Epoch" in self.headers or "X-Preview-Request" in self.headers:
             self._json({"error": "Wrong service"}, HTTPStatus.FORBIDDEN)
             return
         parsed = urlparse(self.path)
@@ -1513,7 +1513,7 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
             self._json({"error": f"Explorer request failed: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def do_POST(self) -> None:  # noqa: N802 - standard-library handler API
-        if "X-Preview-Epoch" in self.headers:
+        if "X-Preview-Epoch" in self.headers or "X-Preview-Request" in self.headers:
             self._json({"error": "Wrong service"}, HTTPStatus.FORBIDDEN)
             return
         parsed = urlparse(self.path)

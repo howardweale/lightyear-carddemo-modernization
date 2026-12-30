@@ -45,8 +45,15 @@ li::marker {color: var(--accent); font-weight: 700}
 .primary {background: var(--accent); color: white; border-color: var(--accent)}
 .primary:hover {background: #12473f}
 .metric {font-size: 2rem; font-variant-numeric: tabular-nums; color: var(--ink)}
+.inventory {border-block: 1px solid var(--line); padding: 1rem 0; margin: 1.25rem 0}
+.inventory h3 {margin: 0}
+.inventory dl {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: .75rem 0; gap: .65rem}
+.inventory dl div {padding: .6rem .75rem; background: #edf6f1; border-radius: .4rem}
+.inventory dt {color: var(--sub); font-size: .88rem}
+.inventory dd {margin: 0; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums}
 progress {width: 100%; accent-color: var(--accent)}
 @media (max-width: 730px) {
+  .inventory dl {grid-template-columns: repeat(2, minmax(0, 1fr))}
   .workspace {grid-template-columns: 1fr}
   nav {grid-template-columns: repeat(2, minmax(0,1fr))}
   .intro {align-items: start; flex-direction: column}

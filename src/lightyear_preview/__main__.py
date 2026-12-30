@@ -38,6 +38,10 @@ class PreviewServer(ThreadingHTTPServer):
 
     def service_actions(self):
         with self.reader.lock:
+            if self.user is None or self.user.expires <= self.reader.clock():
+                self.reader._rotate(None)
+                return
+            self.reader._rotate(self.user)
             for nav, view in list(self.reader.views.items()):
                 if view.owner != self.user or view.deadline <= self.reader.clock():
                     del self.reader.views[nav]
@@ -54,7 +58,8 @@ class Handler(BaseHTTPRequestHandler):
     def _response(self, code, data, mime="application/json"):
         if getattr(self, "request_user", None) is not None:
             try:
-                if self.server.reader.authorize(self.request_user.epoch) != self.request_user:
+                if (self.server.reader.authorize(self.request_user.epoch) != self.request_user
+                        or self.request_context != self.server.reader.context):
                     raise Refusal(403)
             except Refusal as denied:
                 code, data, mime = denied.code, {"reason": denied.reason}, "application/json"
@@ -75,6 +80,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.request_user = None
+        self.request_context = None
         try:
             self._get()
         except Refusal as exc:
@@ -100,7 +106,9 @@ class Handler(BaseHTTPRequestHandler):
                 user = self.server.user
                 if user is None:
                     raise Refusal(401)
-                self.server.reader.authorize(user.epoch)
+                with self.server.reader.lock:
+                    self.request_user = self.server.reader.authorize(user.epoch)
+                    self.request_context = self.server.reader.context
                 data = data.replace(b"__DEMO_EPOCH__", user.epoch.encode("ascii"))
             self._response(200, data, mime)
             return
@@ -110,7 +118,9 @@ class Handler(BaseHTTPRequestHandler):
         if len(supplied) != 1:
             raise Refusal(401)
         reader = self.server.reader
-        user = self.request_user = reader.authorize(supplied[0])
+        with reader.lock:
+            user = self.request_user = reader.authorize(supplied[0])
+            self.request_context = reader.context
         # Correlate even the first history reply before either tab has a known pair.
         # This public nonce grants no access. Never echo arbitrary header text.
         requests = self.headers.get_all("X-Preview-Request") or []

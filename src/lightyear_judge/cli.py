@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from importlib.util import find_spec
 from pathlib import Path
 from .service import Judge, initialize, replay
 from .http import create_server
@@ -10,10 +11,13 @@ from .http import create_server
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    from .graph_cli import parsers
-    parsers(commands)
-    from lightyear_business_rules.cli import parsers as rule_parsers
-    rule_parsers(commands)
+    # The standalone package leaves these two optional command sets out.
+    if find_spec("lightyear_judge.graph_cli"):
+        from .graph_cli import parsers
+        parsers(commands)
+    if find_spec("lightyear_business_rules"):
+        from lightyear_business_rules.cli import parsers as rule_parsers
+        rule_parsers(commands)
     init = commands.add_parser("init")
     init.add_argument("--data-root", type=Path, required=True)
     init.add_argument("--config", type=Path, required=True)

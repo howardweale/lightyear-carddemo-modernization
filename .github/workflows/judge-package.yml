@@ -1,0 +1,60 @@
+name: Standalone judge package
+on:
+  pull_request:
+    paths: &inputs
+      - '.github/workflows/judge-package.yml'
+      - 'LICENSES/**'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'pyproject.toml'
+      - 'spec/mainframe/**'
+      - 'src/carddemo_oracle/**'
+      - 'src/lightyear_common/**'
+      - 'src/lightyear_control_tower/**'
+      - 'src/lightyear_judge/**'
+      - 'src/lightyear_mainframe/**'
+      - 'src/lightyear_toolkit/**'
+      - 'tests/mainframe/fixtures/arrival-rehearsal/**'
+      - 'tools/build_judge_package.py'
+      - 'tools/run_judge_package_acceptance.py'
+  push:
+    branches: [main]
+    paths: *inputs
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'branch' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  install-alone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Linux isolation prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y acl apparmor apparmor-profiles bubblewrap python3-venv openjdk-21-jdk-headless
+          # The same protections as the Verify acceptance job: only root may change the JVM.
+          sudo chown root:root /usr/lib/jvm
+          sudo chmod 0755 /usr/lib/jvm
+          sudo setfacl -Rb /usr/lib/jvm/java-21-openjdk-amd64 /etc/java-21-openjdk /usr/share/doc/openjdk-21-jre-headless /usr/share/doc/openjdk-21-jdk-headless
+          sudo setfacl -b /usr/share/doc /usr/share /usr/lib/jvm
+          sudo chmod go-w /usr/share/doc /usr/share
+          if [ ! -f /etc/apparmor.d/bwrap-userns-restrict ]; then
+            sudo install -o root -g root -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap-userns-restrict
+          fi
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+          id 1000 || sudo useradd -u 1000 -m verify-judge
+      - name: Build twice from this commit and compare
+        run: |
+          /usr/bin/python3 -B tools/build_judge_package.py "$RUNNER_TEMP/judge.zip"
+          /usr/bin/python3 -B tools/build_judge_package.py "$RUNNER_TEMP/again.zip"
+          cmp "$RUNNER_TEMP/judge.zip" "$RUNNER_TEMP/again.zip"
+      # The package is not uploaded: the project's own code has no public licence yet.
+      - name: Install only the package, grade three programs and replay offline
+        run: >-
+          sudo env -i PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+          /usr/bin/python3 -B tools/run_judge_package_acceptance.py "$RUNNER_TEMP/judge.zip"

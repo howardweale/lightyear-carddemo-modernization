@@ -45,9 +45,13 @@
     picker.value = active() || "";
     if (!chosen || chosen.disabled || key === active()) return;
     if (!pilot && (!document.getElementById("operator-sign-out").hidden ||
-        document.getElementById("audience").value === "verifier") &&
-        !window.confirm("Open another workload? The new view will start without your current credentials.")) return;
+        document.getElementById("audience").value === "verifier" ||
+        document.getElementById("workflow-campaign").value !== "retained") &&
+        !window.confirm("Leave this view? The picker opens a new page and does not sign you out.")) return;
     // A fresh document prevents late graph responses or a retained campaign from crossing estates.
-    location.assign("/?discovery=" + encodeURIComponent(key));
+    const link = document.createElement("a");
+    link.rel = "noreferrer";
+    link.href = "/?discovery=" + encodeURIComponent(key);
+    link.click();
   });
 })();

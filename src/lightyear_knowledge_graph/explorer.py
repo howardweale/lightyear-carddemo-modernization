@@ -1972,6 +1972,10 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
         }
 
     def _static(self, raw_path: str) -> None:
+        fields = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        if "discovery" in fields and self.path.partition("?")[0] not in {"/", "/index.html"}:
+            self._json({"error": "Unknown Discovery path"}, HTTPStatus.NOT_FOUND)
+            return
         requested = "index.html" if raw_path in {"", "/"} else unquote(raw_path.lstrip("/"))
         candidate = (self.server.viewer_root / requested).resolve()
         if self.server.viewer_root not in candidate.parents and candidate != self.server.viewer_root:
@@ -1982,16 +1986,15 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
             return
         content_type, _ = mimetypes.guess_type(candidate.name)
         body = candidate.read_bytes()
-        if requested == "index.html":
-            fields = parse_qs(urlparse(self.path).query, keep_blank_values=True)
-            if "discovery" in fields:
-                target = fields["discovery"]
-                view = (_discovery_view(body, target[0], self.server.index)
-                        if len(fields) == len(target) == 1 else None)
-                if view is None:
-                    self._json({"error": "Workload not available in this graph"}, HTTPStatus.NOT_FOUND)
-                    return
-                body = view
+        if "discovery" in fields:
+            target = fields["discovery"]
+            view = (_discovery_view(body, target[0], self.server.index)
+                    if candidate == self.server.viewer_root / "index.html"
+                    and len(fields) == len(target) == 1 else None)
+            if view is None:
+                self._json({"error": "Workload not available in this graph"}, HTTPStatus.NOT_FOUND)
+                return
+            body = view
         preview_port = os.environ.get("LIGHTYEAR_SYNTHETIC_PREVIEW_PORT")
         if (preview_port and requested == "index.html"
                 and self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"):

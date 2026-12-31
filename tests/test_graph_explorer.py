@@ -158,6 +158,12 @@ class GraphExplorerTests(unittest.TestCase):
                     for marker in ("operator-credential", "verifier-token", "workflow-campaign",
                                    "campaign-controls", "isolated-workload-preview", "8766/"):
                         self.assertNotIn(marker, page)
+            for path in ("/.%2Findex.html", "/INDEX.html", "/%69ndex.html", "/index.html;old", "/app.js"):
+                for selection in ("retail", "logistics", "missing", "retail&run_id=current"):
+                    with self.subTest(path=path, selection=selection), self.assertRaises(HTTPError) as denied:
+                        urlopen(f"{base}{path}?discovery={selection}", timeout=5)
+                    self.assertEqual(denied.exception.code, 404)
+                    self.assertNotIn(b"<script", denied.exception.read())
             for value in ("", "missing", "cloudbank", "idempiere", "logistics&discovery=retail",
                           "retail&run_id=current", "retail&code=ignored"):
                 with self.assertRaises(HTTPError) as refused:

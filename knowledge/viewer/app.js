@@ -549,6 +549,10 @@ async function activateSelectedWorkload(resetScope = false) {
     refreshCombobox("technology-scope");
   }
   if (resetScope) toggleEstatePopover(false);
+  // Never display the previous graph under the new workload while a request is pending.
+  $("graph").style.visibility = "hidden";
+  $("density-guard").hidden = true;
+  $("selection-count").textContent = "Loading graph…";
   populatePerspectives(workload.perspective_id);
   renderOperatorContext();
   const perspective = state.meta.perspectives.find((item) => item.id === workload.perspective_id);
@@ -1023,10 +1027,12 @@ async function loadNeighborhood(nodeId, overrideDepth) {
       ? `${state.selection.nodes.length} visible · ${selection.nodes.length} total · packages collapsed`
       : `${state.selection.nodes.length} nodes · ${state.selection.edges.length} links${state.selection.truncated ? " · bounded" : ""}`;
     renderGraph();
+    $("graph").style.visibility = "";
     await inspectNode(nodeId);
     return requestGeneration === state.graphRequestGeneration;
   } catch (error) {
     if (!isAbortError(error) && requestGeneration === state.graphRequestGeneration) {
+      if ($("graph").style.visibility === "hidden") $("selection-count").textContent = "Graph unavailable";
       showInspectorFailure(error.message);
       setError(error);
     }

@@ -13,7 +13,7 @@ import uuid
 from unittest.mock import patch
 
 from lightyear_judge.policy import disclosure, project, fingerprint
-from lightyear_judge.source_check import inventory
+from lightyear_judge.source_check import files_sha256, inventory
 from lightyear_control_tower.decisions import canonical, digest, verify_envelope
 from lightyear_control_tower.status_export import atomic_new
 from lightyear_mainframe.zos_evidence import read_json
@@ -99,7 +99,8 @@ class ServiceTests(unittest.TestCase):
             "schema": "source-use-statement/1", "builder": "Synthetic builder",
             "used": inventory(source), "left_out": {},
         }))
-        self.source_check = {"source": str(source), "statement": str(statement)}
+        self.source_check = {"source": str(source), "statement": str(statement),
+                             "approved_sha256": files_sha256(inventory(source))}
         for name, value in (
             ("require_isolation", None),
             ("require_trusted_installation", None),

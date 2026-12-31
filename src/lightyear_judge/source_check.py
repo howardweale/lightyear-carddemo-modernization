@@ -12,38 +12,94 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+import stat
+import unicodedata
 
 STATEMENT = {"schema", "builder", "used", "left_out"}
 REASON = {"sha256", "reason", "approved_by"}
+# The two public INTCALC runs in tests/mainframe/fixtures/arrival-rehearsal, each by the
+# fingerprint of its files. Only a practice task on exactly these may skip the check.
+PRACTICE = {
+    "dc79f55d31f6364bd9621255b3dbb2f8adc82f21607c851b74f5ef9374ff451a",
+    "b396457d7942d822924c907155f4a0f15a91e95c9fa2a76204e71d7227ea128a",
+}
+BLANK_LETTERS = "\u115f\u1160"  # Unicode calls these letters, but they show nothing.
+
+
+def list_files(folder, kind):
+    """List every file under a folder with its hash, or stop with a short reason.
+
+    A link, a special file or anything that can't be read stops it. Skipping one would
+    hide it from everything that relies on the list.
+    """
+    folder, result = Path(folder), {}
+    pending = [folder]
+    try:
+        if folder.is_symlink():
+            raise ValueError(kind + "-link-refused")
+        while pending:
+            for path in pending.pop().iterdir():
+                mode = path.lstat().st_mode
+                if stat.S_ISLNK(mode):
+                    raise ValueError(kind + "-link-refused")
+                if stat.S_ISDIR(mode):
+                    pending.append(path)
+                elif stat.S_ISREG(mode):
+                    name = path.relative_to(folder).as_posix()
+                    result[name] = sha256(path.read_bytes()).hexdigest()
+                else:
+                    raise ValueError(kind + "-special-file-refused")
+    except OSError as error:
+        raise ValueError(kind + "-unreadable") from error
+    return dict(sorted(result.items()))
 
 
 def inventory(folder):
-    """List every file in the source folder with its hash; links are refused."""
-    folder, result = Path(folder), {}
-    for path in sorted(folder.rglob("*")):
-        if path.is_symlink():
-            raise ValueError("source-link-refused")
-        if path.is_file():
-            result[path.relative_to(folder).as_posix()] = sha256(path.read_bytes()).hexdigest()
+    """List every file in the source folder with its hash; an empty folder is refused."""
+    result = list_files(folder, "source")
     if not result:
         raise ValueError("source-folder-empty")
     return result
 
 
+def files_sha256(files):
+    """Give one hash for a whole list of files."""
+    return sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def is_practice(test_files):
+    """Say whether a task's test data is only the public practice runs, unchanged."""
+    runs = {}
+    for path, value in test_files.items():
+        run, _, name = path.partition("/")
+        runs.setdefault(run, {})[name] = value
+    return bool(runs) and all(files_sha256(files) in PRACTICE for files in runs.values())
+
+
 def read(path):
-    """Read a JSON file; a repeated key could hide a file, so it is refused."""
+    """Read a JSON file and the hash of the same bytes.
+
+    A repeated key could hide a file, so it is refused.
+    """
     def unique(pairs):
         result = dict(pairs)
         if len(result) != len(pairs):
             raise ValueError("source-json-repeated-key")
         return result
 
-    return json.loads(Path(path).read_bytes(), object_pairs_hook=unique)
+    raw = Path(path).read_bytes()
+    return json.loads(raw, object_pairs_hook=unique), sha256(raw).hexdigest()
+
+
+def letters(text):
+    """Keep only the letters and digits a reader would see, without case or accents."""
+    plain = unicodedata.normalize("NFKD", text).casefold()
+    return "".join(char for char in plain if char.isalnum() and char not in BLANK_LETTERS)
 
 
 def same_person(first, second):
-    """Compare two names, ignoring case and spacing."""
-    return first.casefold().split() == second.casefold().split()
+    """Compare two names by their letters, so spacing or a hidden character can't differ."""
+    return letters(first) == letters(second)
 
 
 def validate(statement):
@@ -55,7 +111,7 @@ def validate(statement):
         not isinstance(statement, dict)
         or set(statement) != STATEMENT
         or statement["schema"] != "source-use-statement/1"
-        or not text(statement["builder"]) or not statement["builder"].strip()
+        or not text(statement["builder"]) or not letters(statement["builder"])
         or not isinstance(statement["used"], dict) or not text(*statement["used"].values())
         or not isinstance(statement["left_out"], dict)
         or not all(isinstance(entry, dict) and set(entry) == REASON and text(*entry.values())
@@ -65,9 +121,16 @@ def validate(statement):
 
 
 def clues(graph, paths):
-    """Say what the graph knows about each file: the data it writes and who calls it."""
+    """Say what the graph knows about each file: the data it writes and who calls it.
+
+    `in_graph` is false for a file the graph has no entry for. Its empty lists then mean
+    that nothing is known, not that nobody calls it.
+    """
     names = {node["id"]: node["name"] for node in graph["nodes"]}
-    homes = {node["id"]: node.get("properties", {}).get("path") for node in graph["nodes"]}
+    # Some graphs give a program's file as a property and others only as evidence.
+    homes = {node["id"]: node.get("properties", {}).get("path")
+             or next((item.get("path") for item in node.get("evidence", [])), None)
+             for node in graph["nodes"]}
     found = {path: {"writes": set(), "called_by": set()} for path in paths}
     for edge in graph["edges"]:
         callee = homes.get(edge["target"])
@@ -76,7 +139,9 @@ def clues(graph, paths):
                 found[origin]["writes"].add(names.get(edge["target"], edge["target"]))
             if edge["relation"] == "CALLS" and callee in found and origin != callee:
                 found[callee]["called_by"].add(origin)
-    return {path: {kind: sorted(values) for kind, values in entry.items()}
+    known = set(homes.values())
+    return {path: {"in_graph": path in known,
+                   **{kind: sorted(values) for kind, values in entry.items()}}
             for path, entry in found.items()}
 
 
@@ -93,7 +158,7 @@ def find_problems(files, statement):
         "listed_twice": sorted(set(used) & set(left_out)),
         "reason_or_name_missing": sorted(
             path for path, entry in left_out.items()
-            if not entry["reason"].strip() or not entry["approved_by"].strip()),
+            if not letters(entry["reason"]) or not letters(entry["approved_by"])),
         "excused_by_builder": sorted(
             path for path, entry in left_out.items()
             if same_person(entry["approved_by"], statement["builder"])),
@@ -113,6 +178,7 @@ def check(files, statement, graph=None):
         "status": "incomplete" if any(problems.values()) else "complete",
         "builder": statement["builder"],
         "source": files,
+        "source_sha256": files_sha256(files),
         "used": len(statement["used"]),
         "left_out": [
             {"path": path, "reason": entry["reason"], "approved_by": entry["approved_by"]}
@@ -129,20 +195,26 @@ def check(files, statement, graph=None):
 
 def check_paths(source, statement, graph=None):
     """Run the check on a source folder, a statement file and an optional graph file."""
-    result = check(inventory(source), read(statement), read(graph) if graph else None)
-    return {**result, "statement_sha256": sha256(Path(statement).read_bytes()).hexdigest()}
+    claims, claims_sha256 = read(statement)
+    result = check(inventory(source), claims, read(graph)[0] if graph else None)
+    return {**result, "statement_sha256": claims_sha256}
 
 
-def require_complete(config):
+def require_complete(config, test_files):
     """Return a task's settings with its finished source check, or refuse the task.
 
-    Practice tasks on public fixtures may skip it. A task that names one must pass it.
+    A practice task may skip it only when its test data is exactly the public practice
+    runs. A task that names a source check must pass it, on the source that was approved.
     """
     if config.get("source_check") is None:
-        if config.get("fixture") is True:
+        if config.get("fixture") is True and is_practice(test_files):
             return config
         raise ValueError("source-check-required")
-    result = check_paths(**config["source_check"])
+    settings = dict(config["source_check"])
+    approved = settings.pop("approved_sha256", None)
+    result = check_paths(**settings)
+    if result["source_sha256"] != approved:
+        raise ValueError("source-not-the-approved-one")
     if result["status"] != "complete":
         raise ValueError("source-check-incomplete")
     return {**config, "source_check": result}
@@ -151,9 +223,14 @@ def require_complete(config):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", type=Path, required=True)
-    parser.add_argument("--statement", type=Path, required=True)
+    parser.add_argument("--statement", type=Path,
+                        help="leave out to print only the fingerprint of the source")
     parser.add_argument("--graph", type=Path)
     args = parser.parse_args(argv)
+    if args.statement is None:
+        files = inventory(args.source)
+        print(json.dumps({"files": len(files), "source_sha256": files_sha256(files)}, indent=2))
+        return 0
     result = check_paths(args.source, args.statement, args.graph)
     shown = {key: value for key, value in result.items() if key != "source"}
     print(json.dumps({**shown, "files": len(result["source"])}, indent=2, sort_keys=True))

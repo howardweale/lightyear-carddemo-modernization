@@ -22,7 +22,7 @@ from .policy import disclosure, project, fingerprint
 from .ledger import Ledger
 from .review import verify_review, request_review
 from .sandbox import require_isolation, require_trusted_installation
-from .source_check import require_complete
+from .source_check import list_files, require_complete
 from lightyear_toolkit.graph_approval import receipt_context, load_approved, SHA
 
 METHODS = {
@@ -59,13 +59,8 @@ def public_body(receipt):
 
 
 def inventory(folder):
-    result = {}
-    for path in sorted(Path(folder).rglob("*")):
-        if path.is_symlink():
-            raise ValueError("evaluation-link-refused")
-        if path.is_file():
-            result[path.relative_to(folder).as_posix()] = sha(path.read_bytes())
-    return result
+    """List the private test files with their hashes; anything unreadable stops it."""
+    return list_files(folder, "evaluation")
 
 
 def implementation():
@@ -73,7 +68,7 @@ def implementation():
 
 
 def initialize(root, config):
-    config = require_complete(config)
+    test_files = inventory(config["evaluation"])
     context = config.get("context_projection_sha256")
     if context is not None:
         graph = config["graph_context"]
@@ -82,9 +77,13 @@ def initialize(root, config):
         if (context != manifest["projection_sha256"] or manifest["mode"] != disclosure(config)):
             raise ValueError("context-approval-mismatch")
         certificate = read_json(Path(graph["directory"]) / "graph-leak-certificate.json")
-        if certificate["evaluation_inventory_sha256"] != digest(inventory(config["evaluation"])):
+        if certificate["evaluation_inventory_sha256"] != digest(test_files):
             raise ValueError("context-evaluation-mismatch")
         config = {**config, "context_lane_sha256": manifest["lane_sha256"]}
+    source_check = config.get("source_check")
+    config = require_complete(config, test_files)
+    if source_check is not None:
+        require_isolation(Path(source_check["source"]), config["agent_uid"])
     root = Path(root).absolute()
     root.mkdir(mode=0o700)
     require_isolation(root, config["agent_uid"])
@@ -107,7 +106,7 @@ def initialize(root, config):
         "submissions": config.get("submissions", 5),
         "attempt_slots": config.get("attempt_slots", 5),
         "disclosure_mode": disclosure(config),
-        "evaluation_inventory": inventory(config["evaluation"]),
+        "evaluation_inventory": test_files,
         "implementation": implementation(),
     }
     config["evaluation_inventory_sha256"] = digest(config["evaluation_inventory"])

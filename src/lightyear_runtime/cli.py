@@ -4,8 +4,6 @@ import argparse
 import json
 from pathlib import Path
 
-from lightyear_knowledge_graph.model import load_graph
-
 from .adapters import FixtureAdapter, LocalOracleAdapter
 from .engine import RuntimeEvidenceEngine, load_snapshot, validate_snapshot, write_snapshot
 from .mock_zosmf import RunningMockZosmf, load_mock_fixture
@@ -89,7 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command in {"build", "replay"}:
-        graph = load_graph(args.graph)
+        graph = load_snapshot(args.graph)
         adapters = [FixtureAdapter(args.fixture)]
         if args.command == "build":
             adapters.insert(0, LocalOracleAdapter(args.work_dir))
@@ -98,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"output": str(args.output), **payload["statistics"], "content_sha256": payload["content_sha256"]}, indent=2, sort_keys=True))
         return 0
     if args.command == "validate":
-        errors = validate_snapshot(load_snapshot(args.snapshot), load_graph(args.graph))
+        errors = validate_snapshot(load_snapshot(args.snapshot), load_snapshot(args.graph))
         print(json.dumps({"errors": errors, "status": "passed" if not errors else "failed"}, indent=2, sort_keys=True))
         return 0 if not errors else 1
     if args.command == "compare":
@@ -152,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
             args.job_id,
             attest_real_zos=args.attest_real_zos,
         )
-        payload = RuntimeEvidenceEngine(load_graph(args.graph)).build([adapter.capture()])
+        payload = RuntimeEvidenceEngine(load_snapshot(args.graph)).build([adapter.capture()])
         write_snapshot(payload, args.output)
         print(json.dumps({
             "status": "passed",
@@ -178,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
                 fixture["job"]["jobid"],
             )
             bundle = adapter.capture()
-        payload = RuntimeEvidenceEngine(load_graph(args.graph)).build([bundle])
+        payload = RuntimeEvidenceEngine(load_snapshot(args.graph)).build([bundle])
         write_snapshot(payload, args.output)
         print(json.dumps({
             "status": "passed",

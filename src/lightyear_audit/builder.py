@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from lightyear_runtime.engine import load_snapshot as load_runtime_snapshot
-from lightyear_execution.evidence import normalize_execution_evidence
+from lightyear_evidence.execution_receipts import normalize_execution_evidence
 
 from .contracts import EventDraft, canonical_hash
 from .ledger import build_snapshot

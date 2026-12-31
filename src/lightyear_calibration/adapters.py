@@ -9,7 +9,7 @@ from lightyear_data.idempiere_comparison import _totals, policy
 from .sql_gate import compare_pair
 from . import sql_parser, sql_gate, sql_context
 from lightyear_data import idempiere_comparison, idempiere_sql, semantic_core, contracts as data_contracts
-from lightyear_qualification import protocol
+from lightyear_data import transfer_observations as protocol
 from lightyear_common import io as common_io
 
 from .contracts import (CalibrationError, MAX_CASES, MAX_RECORDS, MAX_UNITS, count, digest,

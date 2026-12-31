@@ -214,8 +214,12 @@ class VerifyAcceptance(unittest.IsolatedAsyncioTestCase):
             },
         }
         config.update(self.graph_config())
-        # The canary above changes the public data, so even practice tasks need the check.
+        # The canary above changes the public data, so even practice tasks need the check
+        # and have to name the data as made up.
         config["source_check"] = self.source_check()
+        if config["fixture"]:
+            from lightyear_judge.source_check import files_sha256, inventory
+            config["synthetic_sha256"] = files_sha256(inventory(self.eval))
         config["public_task"]["development_manifest_sha256"] = sha(self.manifest.read_bytes())
         config_path = self.private / "config.json"
         config_path.write_bytes(canonical(config))

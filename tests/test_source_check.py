@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from lightyear_judge import service
 from lightyear_judge.source_check import (
-    PRACTICE, check, files_sha256, inventory, list_files, main, require_complete,
+    JSON_LIMIT, PRACTICE, check, files_sha256, inventory, list_files, main, require_complete,
 )
 from lightyear_toolkit.workspace import sha
 
@@ -71,6 +71,9 @@ class SourceCheckTests(unittest.TestCase):
              lambda s: s["left_out"]["print.cob"].update(approved_by="\u3164")),
             ("excused_by_builder", "print.cob",
              lambda s: s["left_out"]["print.cob"].update(approved_by="Builder\u200b One\ufe0f")),
+            # Shown right to left, this would read as the builder's own name.
+            ("reason_or_name_missing", "print.cob",
+             lambda s: s["left_out"]["print.cob"].update(approved_by="\u202eenO redliuB\u202c")),
         ):
             with self.subTest(kind=kind, path=path):
                 value = copy.deepcopy(good)
@@ -80,7 +83,7 @@ class SourceCheckTests(unittest.TestCase):
     def test_malformed_statements_are_refused(self):
         good = statement(self.files, ["print.cob"])
         for change in (
-            {"schema": "other/1"}, {"builder": " "}, {"builder": "\u200b"}, {"builder": None}, {"used": ["main.cob"]},
+            {"schema": "other/1"}, {"builder": " "}, {"builder": "\u200b"}, {"builder": "\u2066One\u2069"}, {"builder": None}, {"used": ["main.cob"]},
             {"used": {"main.cob": None}}, {"left_out": {"print.cob": "not needed"}},
             {"left_out": {"print.cob": {"reason": "x", "approved_by": "y"}}}, {"extra": 1},
         ):
@@ -185,6 +188,40 @@ class SourceFolderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "repeated"):
             require_complete(self.config, {})
 
+    def test_a_huge_or_unusual_statement_is_refused(self):
+        with self.named.open("wb") as stream:
+            stream.truncate(JSON_LIMIT + 1)
+        with self.assertRaisesRegex(ValueError, "too-large"):
+            require_complete(self.config, {})
+        self.named.unlink()
+        if os.name == "posix":
+            os.mkfifo(self.named)
+        else:
+            self.named.mkdir()
+        with self.assertRaisesRegex(ValueError, "not-a-file"):
+            require_complete(self.config, {})
+
+    def test_the_copy_that_is_graded_must_match_the_approved_files(self):
+        arrival = self.base / "arrival"
+        arrival.mkdir()
+        runs = [{"path": str(arrival / "runs/run-001")}]
+        approved = {"run1/run.json": "a" * 64, "run1/after/ACCTFILE.bin": "b" * 64}
+
+        def keep(files):
+            (arrival / "manifest.json").write_text(json.dumps({"files": [
+                {"path": path, "bytes": 1, "sha256": value} for path, value in files.items()]}))
+
+        keep(approved)
+        service.require_approved(runs, approved)
+        for name, files in (
+            ("changed", {**approved, "run1/run.json": "c" * 64}),
+            ("added", {**approved, "run2/run.json": "c" * 64}),
+            ("missing", {"run1/run.json": "a" * 64}),
+        ):
+            keep(files)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "not-the-approved"):
+                service.require_approved(runs, approved)
+
     def test_empty_folder_and_links_are_refused(self):
         (self.base / "empty").mkdir()
         with self.assertRaisesRegex(ValueError, "empty"):
@@ -241,13 +278,13 @@ class SourceFolderTests(unittest.TestCase):
             require_complete(practice, {})
 
     def test_a_complete_check_is_recorded_from_one_reading(self):
-        real, readings = Path.read_bytes, []
+        real, readings = Path.open, []
 
-        def once(path):
+        def once(path, *args, **options):
             readings.append(path)
-            return real(path)
+            return real(path, *args, **options)
 
-        with patch.object(Path, "read_bytes", once):
+        with patch.object(Path, "open", once):
             result = require_complete(self.config, {})["source_check"]
         self.assertEqual(1, readings.count(self.named))
         self.assertEqual("complete", result["status"])
@@ -271,19 +308,28 @@ class SourceFolderTests(unittest.TestCase):
         (tests / "private.bin").write_bytes(b"private")
         task = {"evaluation": str(tests), "agent_uid": 65534}
         complete = {**task, **self.config}
+        # The folder must be private before anything in it is read.
         with patch.object(service, "require_isolation", side_effect=ValueError("not private")) as private:
-            with self.assertRaisesRegex(ValueError, "not private"):
-                service.initialize(root, complete)
+            with patch.object(service, "require_complete") as reading:
+                with self.assertRaisesRegex(ValueError, "not private"):
+                    service.initialize(root, complete)
         private.assert_called_once_with(self.source, 65534)
+        reading.assert_not_called()
         self.assertFalse(root.exists())
         (self.source / "missed.cob").write_bytes(b"missed")
         self.config["source_check"]["approved_sha256"] = files_sha256(inventory(self.source))
+        made_up = {"fixture": True, "synthetic_sha256": files_sha256(service.inventory(tests))}
         for config, reason in (
-            (task, "required"), ({**task, "fixture": True}, "required"),
-            (complete, "incomplete"), ({**complete, "fixture": True}, "incomplete"),
+            (task, "required"), (complete, "incomplete"),
+            # Practice mode on other data: refused, unless that exact data is named as made
+            # up. Even then the source check still counts.
+            ({**complete, "fixture": True}, "practice-data"),
+            ({**complete, **made_up, "synthetic_sha256": "0" * 64}, "practice-data"),
+            ({**task, **made_up}, "required"), ({**complete, **made_up}, "incomplete"),
         ):
-            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
-                service.initialize(root, config)
+            with self.subTest(reason=reason), patch.object(service, "require_isolation"):
+                with self.assertRaisesRegex(ValueError, reason):
+                    service.initialize(root, config)
             self.assertFalse(root.exists())
 
 

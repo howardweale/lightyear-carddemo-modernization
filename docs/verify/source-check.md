@@ -25,7 +25,8 @@ either used or explained.
 ```
 
 The hashes tie the statement to exact file contents, so a file that changes later has to
-be looked at again. A name or reason needs letters or digits that a reader can see.
+be looked at again. A name or reason needs letters or digits that a reader can see, and
+no characters that reorder the text on screen.
 
 ## Run it
 
@@ -35,8 +36,9 @@ When you approve the source, before the builder gets it, record its fingerprint:
 python -m lightyear_judge.source_check --source approved-source
 ```
 
-It lists every file. It stops at a link, a special file or anything it can't read,
-because skipping one would hide it. When the builder is done, check the statement:
+It reads every file in the folder and prints how many there are and one fingerprint for
+all of them. It stops at a link, a special file or anything it can't read, because
+skipping one would hide it. When the builder is done, check the statement:
 
 ```sh
 python -m lightyear_judge.source_check --source approved-source --statement statement.json
@@ -78,14 +80,21 @@ creating anything. A practice task with `fixture: true` may leave `source_check`
 when its test data is exactly the public INTCALC runs in
 `tests/mainframe/fixtures/arrival-rehearsal`.
 
+`fixture: true` also lets the judge name the fields that differ. To use it on other
+made-up data, such as a changed copy of the public runs, add that data's fingerprint as
+`synthetic_sha256`. The first command above prints it for any folder. Without it, `init`
+refuses the task. Never do this for private data.
+
+The judge copies the test files before it grades a program. If that copy is not exactly
+what `init` recorded, it gives no verdict on the program. `replay` checks the same thing.
+
 ## Limits
 
-- The check shows that no file was overlooked. It cannot show that a file was read with
-  care, or that a reason is a good one.
+- The check shows that no file in the source folder was overlooked. It cannot show that
+  a file was read with care, or that a reason is a good one.
 - Names are recorded as written. The check does not confirm who a person is.
 - The statement covers the source, and is not tied to one particular JAR.
-- `fixture: true` also lets the judge name the fields that differ. The judge does not check
-  that such a task's test data is public, so never set it on private data.
+- The judge takes your word that data named in `synthetic_sha256` is made up.
 
 The tests replay the file choices of twelve earlier builds. Each was limited to 40 of 56
 programs, and the check flags all 16 that each one skipped.

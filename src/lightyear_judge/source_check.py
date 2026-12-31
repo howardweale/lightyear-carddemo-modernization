@@ -24,6 +24,9 @@ PRACTICE = {
     "b396457d7942d822924c907155f4a0f15a91e95c9fa2a76204e71d7227ea128a",
 }
 BLANK_LETTERS = "\u115f\u1160"  # Unicode calls these letters, but they show nothing.
+# Characters that reorder the text around them, so a name could be shown as another one.
+REORDERING = {"LRE", "RLE", "LRO", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"}
+JSON_LIMIT = 32 * 1024 * 1024
 
 
 def list_files(folder, kind):
@@ -79,7 +82,8 @@ def is_practice(test_files):
 def read(path):
     """Read a JSON file and the hash of the same bytes.
 
-    A repeated key could hide a file, so it is refused.
+    A repeated key could hide a file, so it is refused. So is anything but a plain file
+    of a reasonable size, because the builder writes the statement.
     """
     def unique(pairs):
         result = dict(pairs)
@@ -87,12 +91,23 @@ def read(path):
             raise ValueError("source-json-repeated-key")
         return result
 
-    raw = Path(path).read_bytes()
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError("source-json-not-a-file")
+    with path.open("rb") as stream:
+        raw = stream.read(JSON_LIMIT + 1)
+    if len(raw) > JSON_LIMIT:
+        raise ValueError("source-json-too-large")
     return json.loads(raw, object_pairs_hook=unique), sha256(raw).hexdigest()
 
 
 def letters(text):
-    """Keep only the letters and digits a reader would see, without case or accents."""
+    """Keep only the letters and digits a reader would see, without case or accents.
+
+    Text that reorders itself on screen counts as having none.
+    """
+    if any(unicodedata.bidirectional(char) in REORDERING for char in text):
+        return ""
     plain = unicodedata.normalize("NFKD", text).casefold()
     return "".join(char for char in plain if char.isalnum() and char not in BLANK_LETTERS)
 

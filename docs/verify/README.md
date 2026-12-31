@@ -124,7 +124,8 @@ claim rehearsal coverage as Maintec equivalence.
 
 Every task except a rehearsal on the unchanged files above also needs `source_check`,
 which shows that every source file was used or explained. See
-[accounting for every source file](source-check.md).
+[accounting for every source file](source-check.md), which also covers practice mode on
+changed data.
 
 For Tower review, put the independently trusted Console public PEM **contents** in
 `tower_public_key` before initialization. This pins the operator authority; a

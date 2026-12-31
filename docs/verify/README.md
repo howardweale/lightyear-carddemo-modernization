@@ -19,6 +19,9 @@ arm64/x86_64 platform checks separately; live model tests require approval.
 The [smoke-kit milestone](smoke-milestone.md) records local validation and the
 remaining VM checks.
 
+To install the judge without the rest of this repository, see the
+[standalone package](standalone-package.md).
+
 ## Optional graph context
 
 The [operator guide](graph-context-operator.md) describes signed public-source

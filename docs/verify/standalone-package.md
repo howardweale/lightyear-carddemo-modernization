@@ -22,14 +22,15 @@ python tools/build_judge_package.py lightyear-judge.zip --commit HEAD
 
 Check out the commit you want to pack. The builder reads the files from Git and stops if
 the project code that does the building differs from that commit, so changes you have not committed are
-never packed and the same commit always gives the same bytes. It prints the package's
+never packed and the same commit always gives the same bytes. This catches mistakes, not
+tampering: the code is already loaded when it is compared. It prints the package's
 SHA-256.
 
 The build also stops if the judge could reach project code that is neither packed nor on
 the builder's left-out list. It follows import statements, package start-up files and
 code loaded by a fixed name. It refuses Python's usual tools for loading code by name.
-It can't see through code written to hide what it loads. If one were missed, the judge
-would stop with an error, because the file is not in the package.
+It can't see through code written to hide what it loads. A file missed that way is not in
+the package, so the judge would normally stop with an error.
 
 ## Install it
 

@@ -68,7 +68,10 @@ ABSENT = {
         "the agent toolkit's lane lookup",
 }
 # Ways to load or run code by name, which an import statement would not show.
-LOADERS = {"__import__", "import_module", "exec", "eval"}
+LOADERS = {
+    "__import__", "import_module", "module_from_spec", "exec_module", "load_module",
+    "resolve_name", "run_module", "run_path", "spec_from_file_location", "exec", "eval",
+}
 LOADER_MODULES = {
     "code", "codeop", "importlib", "marshal", "pickle", "pkgutil", "pydoc", "runpy",
     "shelve", "zipimport",
@@ -177,7 +180,9 @@ def imports(path, source):
             plain.add(id(node.func))
             yield node.args[0].value, True
     for node in nodes:
-        if used_name(node) in LOADERS and id(node) not in plain:
+        if used_name(node) in LOADERS and id(node) not in plain or (
+                isinstance(node, ast.alias) and node.asname
+                and node.name.split(".")[-1] in LOADERS):
             raise ValueError("Can't tell what %s loads" % path)
         if isinstance(node, ast.Import):
             yield from ((alias.name, True) for alias in node.names)

@@ -65,6 +65,8 @@ class JudgePackageTests(unittest.TestCase):
             package.check_imports(files, self.known)
 
     def test_a_changed_build_script_stops_the_build(self):
+        self.assertEqual({"tools/build_judge_package.py", "src/lightyear_judge/__init__.py",
+                          "src/lightyear_judge/portable.py"}, set(package.BUILDERS))
         with tempfile.TemporaryDirectory() as folder:
             for name, path in package.BUILDERS.items():
                 changed = Path(folder) / "changed.py"
@@ -109,7 +111,9 @@ class JudgePackageTests(unittest.TestCase):
             ("importlib.import_module('.x', package)", "Can't tell"),
             ("load = importlib.import_module", "Can't tell"),
             ("exec(text)", "Can't tell"),
-            ("from importlib import import_module as load", "imports a loader"),
+            ("from importlib import import_module as load", "Can't tell"),
+            ("from builtins import __import__ as load; load('lightyear_factory')", "Can't tell"),
+            ("from builtins import exec as go", "Can't tell"),
             ("import importlib.util", "imports a loader"),
             ("import pkgutil; pkgutil.resolve_name('lightyear_factory')", "imports a loader"),
             ("import runpy", "imports a loader"),
@@ -117,6 +121,17 @@ class JudgePackageTests(unittest.TestCase):
             ("from lightyear_mainframe.nowhere import thing", "lightyear_mainframe.nowhere"),
         ):
             files = {**self.files, policy: self.files[policy] + b"\n" + line.encode() + b"\n"}
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, reason):
+                package.check_imports(files, self.known)
+
+    def test_the_command_file_may_only_ask_whether_a_part_is_present(self):
+        cli = "src/lightyear_judge/cli.py"
+        for line, reason in (
+            ("import importlib.util\nimportlib.util.spec_from_file_location('x', name)", "Can't tell"),
+            ("from importlib.util import module_from_spec", "imports a loader"),
+            ("import importlib.machinery", "imports a loader"),
+        ):
+            files = {**self.files, cli: self.files[cli] + b"\n" + line.encode() + b"\n"}
             with self.subTest(line=line), self.assertRaisesRegex(ValueError, reason):
                 package.check_imports(files, self.known)
 

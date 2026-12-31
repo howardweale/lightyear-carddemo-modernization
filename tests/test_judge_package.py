@@ -40,11 +40,36 @@ class JudgePackageTests(unittest.TestCase):
         for name, raw in committed.items():
             self.assertEqual(raw, self.files[name], name)
 
-    def test_no_code_that_writes_programs(self):
-        packed = {name.split("/")[1] for name in self.files if name.startswith("src/")}
-        self.assertEqual({"carddemo_oracle", "lightyear_common", "lightyear_control_tower",
-                          "lightyear_judge", "lightyear_mainframe", "lightyear_toolkit"}, packed)
-        self.assertFalse(set(package.LEFT_OUT) & set(self.files))
+    def test_only_code_the_judge_uses(self):
+        packed = {name for name in self.files if name.startswith("src/")}
+        judge = {name for name in self.entries
+                 if name.startswith(package.JUDGE) and name.endswith(".py")}
+        named = {name for name in package.NAMED if name.startswith("src/")}
+        self.assertEqual(judge - set(package.LEFT_OUT) | named, packed)
+        self.assertEqual({"__init__", "records", "source", "zos_bindings", "zos_bridge",
+                          "zos_compare", "zos_evidence", "zos_intake", "zos_logs"},
+                         {Path(name).stem for name in packed if "/lightyear_mainframe/" in name})
+        reached, _ = package.follow(self.files, self.known)
+        self.assertEqual({package.module(name) for name in packed}, reached)
+
+    def test_a_file_the_judge_never_uses_stops_the_build(self):
+        spare = "src/lightyear_mainframe/legacy_twin.py"
+        files = {**self.files, spare: package.contents(
+            package.ROOT, {spare: self.entries[spare]})[spare]}
+        with self.assertRaisesRegex(ValueError, "never uses: lightyear_mainframe.legacy_twin"):
+            package.check_imports(files, self.known)
+
+    def test_a_changed_build_script_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, path in package.BUILDERS.items():
+                changed = Path(folder) / "changed.py"
+                changed.write_bytes(path.read_bytes() + b"# not committed\n")
+                with self.subTest(name=name), patch.dict(package.BUILDERS, {name: changed}):
+                    with self.assertRaisesRegex(ValueError, "different " + name):
+                        package.build()
+                older = {key: value for key, value in self.entries.items() if key != name}
+                with self.subTest(older=name), self.assertRaisesRegex(ValueError, "different"):
+                    package.check_builders(package.ROOT, older)
 
     def test_record_names_the_exact_commit(self):
         head = package.git(package.ROOT, "rev-parse", "HEAD").decode("ascii").strip()
@@ -60,6 +85,31 @@ class JudgePackageTests(unittest.TestCase):
         files["src/lightyear_judge/policy.py"] = b"import requests\n"
         with self.assertRaisesRegex(ValueError, "requests"):
             package.check_imports(files, self.known)
+
+    def test_a_package_start_up_file_is_followed(self):
+        for start in ("src/carddemo_oracle/__init__.py", "src/lightyear_mainframe/__init__.py"):
+            files = {**self.files, start: self.files[start] + b"\nimport lightyear_factory\n"}
+            with self.subTest(start=start), self.assertRaisesRegex(ValueError, "lightyear_factory"):
+                package.check_imports(files, self.known)
+            files = {name: raw for name, raw in self.files.items() if name != start}
+            with self.subTest(missing=start), self.assertRaisesRegex(ValueError, "Unlisted"):
+                package.check_imports(files, self.known)
+
+    def test_loading_code_by_name_is_followed_or_refused(self):
+        policy = "src/lightyear_judge/policy.py"
+        for line, reason in (
+            ("importlib.import_module('lightyear_factory')", "lightyear_factory"),
+            ("__import__('lightyear_factory.contracts')", "lightyear_factory"),
+            ("importlib.import_module(name)", "Can't tell"),
+            ("importlib.import_module('.x', package)", "Can't tell"),
+            ("load = importlib.import_module", "Can't tell"),
+            ("from importlib import import_module as load", "Can't tell"),
+            ("exec(text)", "Can't tell"),
+            ("runpy.run_path(name)", "Can't tell"),
+        ):
+            files = {**self.files, policy: self.files[policy] + b"\n" + line.encode() + b"\n"}
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, reason):
+                package.check_imports(files, self.known)
 
     def test_a_listed_import_that_is_gone_stops_the_build(self):
         extra = {**package.ABSENT, ("lightyear_judge.http", "lightyear_factory"): "gone"}

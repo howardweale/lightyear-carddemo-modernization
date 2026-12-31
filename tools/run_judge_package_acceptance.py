@@ -77,6 +77,8 @@ def check_alone(base, target, empty):
         [str(base / "venv/bin/python"), "-c", script, *names], cwd=empty))
     require(found == packed and "lightyear_factory" not in found,
             "unexpected project code is importable: " + ", ".join(found))
+    require(not (target / "src/lightyear_mainframe/legacy_twin.py").exists(),
+            "it holds code that makes altered programs")
     offered = subprocess.check_output([str(base / "venv/bin/lightyear-judge"), "--help"],
                                       cwd=empty, text=True)
     require("serve" in offered and "graph-project" not in offered and "rule-check" not in offered,

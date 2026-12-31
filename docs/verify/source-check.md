@@ -86,7 +86,9 @@ made-up data, such as a changed copy of the public runs, add that data's fingerp
 refuses the task. Never do this for private data.
 
 The judge copies the test files before it grades a program. If that copy is not exactly
-what `init` recorded, it gives no verdict on the program. `replay` checks the same thing.
+what `init` recorded, the attempt ends as an equipment failure with no verdict, although
+the program may already have started on it. `replay` checks the same thing. Don't change
+the test files while a program is being graded.
 
 ## Limits
 

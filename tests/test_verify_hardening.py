@@ -268,6 +268,50 @@ for i in range(5):
             )["ok"]
         )
 
+    def test_a_result_from_other_test_files_gives_no_verdict(self):
+        """The copy that was graded must match the task's list, here and in replay."""
+        from lightyear_toolkit.workspace import sha
+
+        j = self.judge()
+        arrival = j.root / "arrivals/arrival-one"
+        run = arrival / "runs/run-001"
+        (run / "candidate").mkdir(parents=True)
+        listed = j.config["evaluation_inventory"]
+        other = {**listed, "input": "0" * 64}
+        jar = b"PKjar"
+        (run / "candidate/execution.json").write_bytes(canonical({"jar_sha256": sha(jar)}))
+
+        def copied(files):
+            (arrival / "manifest.json").write_bytes(canonical({"files": [
+                {"path": name, "sha256": value} for name, value in files.items()]}))
+
+        def worker(*args, **kwargs):
+            attempt = args[0][-1]
+            atomic_new(j.root / "worker-results" / (attempt + ".json"), j.signer.sign(dict(
+                task=j.config["content_sha256"], attempt_id=attempt, verdict="equivalent",
+                runs=[{"path": str(run)}], diagnostics=[])))
+
+        def grade(files):
+            copied(files)
+            with (patch.object(self.service.subprocess, "run", side_effect=worker),
+                  patch.object(j.pool, "submit", side_effect=lambda call, *args: call(*args))):
+                sent = j.invoke("submit_candidate", dict(
+                    request_id=str(uuid.uuid4()), artifact=base64.b64encode(jar).decode()))
+            self.assertTrue(sent["ok"], sent)
+            receipt = j.receipt(sent["attempt_id"])
+            return receipt["status"], receipt["verdict"]
+
+        self.assertEqual(("completed", "equivalent"), grade(listed))
+        self.assertEqual(("equipment-failure", "indeterminate"), grade(other))
+        with (patch.object(self.service, "replay_intcalc"),
+              patch.object(self.service, "summarize", return_value=("equivalent", []))):
+            copied(listed)
+            again = (j.root, j.signer.public, j.events[-1]["content_sha256"])
+            self.assertEqual("verified", self.service.replay(*again)["status"])
+            copied(other)
+            with self.assertRaisesRegex(ValueError, "not-the-approved"):
+                self.service.replay(*again)
+
     def test_invalid_and_unauthenticated_flood_is_bounded(self):
         from lightyear_judge.http import create_server
         import http.client

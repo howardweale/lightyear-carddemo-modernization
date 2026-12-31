@@ -86,6 +86,9 @@ class SourceCheckTests(unittest.TestCase):
             {"schema": "other/1"}, {"builder": " "}, {"builder": "\u200b"}, {"builder": "\u2066One\u2069"}, {"builder": None}, {"used": ["main.cob"]},
             {"used": {"main.cob": None}}, {"left_out": {"print.cob": "not needed"}},
             {"left_out": {"print.cob": {"reason": "x", "approved_by": "y"}}}, {"extra": 1},
+            {"builder": "B" * 201},
+            {"left_out": {"print.cob": {**good["left_out"]["print.cob"], "approved_by": "R" * 201}}},
+            {"left_out": {"print.cob": {**good["left_out"]["print.cob"], "reason": "r" * 2001}}},
         ):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "invalid"):
                 check(self.files, {**good, **change})
@@ -194,12 +197,21 @@ class SourceFolderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "too-large"):
             require_complete(self.config, {})
         self.named.unlink()
+        with self.assertRaisesRegex(ValueError, "unreadable"):
+            require_complete(self.config, {})
+        self.named.mkdir()
+        with self.assertRaisesRegex(ValueError, "not-a-file|unreadable"):
+            require_complete(self.config, {})
+        self.named.rmdir()
         if os.name == "posix":
             os.mkfifo(self.named)
-        else:
-            self.named.mkdir()
-        with self.assertRaisesRegex(ValueError, "not-a-file"):
-            require_complete(self.config, {})
+            with self.assertRaisesRegex(ValueError, "not-a-file"):
+                require_complete(self.config, {})
+            self.named.unlink()
+            (self.base / "elsewhere.json").write_text("{}", encoding="utf-8")
+            self.named.symlink_to(self.base / "elsewhere.json")
+            with self.assertRaisesRegex(ValueError, "not-a-file"):
+                require_complete(self.config, {})
 
     def test_the_copy_that_is_graded_must_match_the_approved_files(self):
         arrival = self.base / "arrival"
@@ -278,15 +290,15 @@ class SourceFolderTests(unittest.TestCase):
             require_complete(practice, {})
 
     def test_a_complete_check_is_recorded_from_one_reading(self):
-        real, readings = Path.open, []
+        real, readings = os.open, []
 
         def once(path, *args, **options):
-            readings.append(path)
+            readings.append(str(path))
             return real(path, *args, **options)
 
-        with patch.object(Path, "open", once):
+        with patch.object(os, "open", once):
             result = require_complete(self.config, {})["source_check"]
-        self.assertEqual(1, readings.count(self.named))
+        self.assertEqual(1, readings.count(str(self.named)))
         self.assertEqual("complete", result["status"])
         self.assertEqual(inventory(self.source), result["source"])
         self.assertEqual(sha(self.named.read_bytes()), result["statement_sha256"])

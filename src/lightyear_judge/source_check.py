@@ -11,6 +11,7 @@ was read with care, or that a reason is a good one.
 import argparse
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import stat
 import unicodedata
@@ -27,6 +28,7 @@ BLANK_LETTERS = "\u115f\u1160"  # Unicode calls these letters, but they show not
 # Characters that reorder the text around them, so a name could be shown as another one.
 REORDERING = {"LRE", "RLE", "LRO", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"}
 JSON_LIMIT = 32 * 1024 * 1024
+NAME_LIMIT, REASON_LIMIT = 200, 2000
 
 
 def list_files(folder, kind):
@@ -43,7 +45,8 @@ def list_files(folder, kind):
         while pending:
             for path in pending.pop().iterdir():
                 mode = path.lstat().st_mode
-                if stat.S_ISLNK(mode):
+                # Windows has a second kind of link, which counts as a folder.
+                if stat.S_ISLNK(mode) or getattr(path, "is_junction", bool)():
                     raise ValueError(kind + "-link-refused")
                 if stat.S_ISDIR(mode):
                     pending.append(path)
@@ -83,7 +86,8 @@ def read(path):
     """Read a JSON file and the hash of the same bytes.
 
     A repeated key could hide a file, so it is refused. So is anything but a plain file
-    of a reasonable size, because the builder writes the statement.
+    of a reasonable size, because the builder writes the statement. The opened file is
+    the one that is checked, and opening never waits.
     """
     def unique(pairs):
         result = dict(pairs)
@@ -91,10 +95,19 @@ def read(path):
             raise ValueError("source-json-repeated-key")
         return result
 
-    path = Path(path)
-    if not path.is_file():
+    if Path(path).is_symlink():
         raise ValueError("source-json-not-a-file")
-    with path.open("rb") as stream:
+    flags = os.O_RDONLY
+    for name in ("O_BINARY", "O_NOFOLLOW", "O_NONBLOCK"):
+        flags |= getattr(os, name, 0)
+    try:
+        opened = os.open(path, flags)
+    except OSError as error:
+        raise ValueError("source-json-unreadable") from error
+    if not stat.S_ISREG(os.fstat(opened).st_mode):
+        os.close(opened)
+        raise ValueError("source-json-not-a-file")
+    with os.fdopen(opened, "rb") as stream:
         raw = stream.read(JSON_LIMIT + 1)
     if len(raw) > JSON_LIMIT:
         raise ValueError("source-json-too-large")
@@ -112,24 +125,20 @@ def letters(text):
     return "".join(char for char in plain if char.isalnum() and char not in BLANK_LETTERS)
 
 
-def same_person(first, second):
-    """Compare two names by their letters, so spacing or a hidden character can't differ."""
-    return letters(first) == letters(second)
-
-
 def validate(statement):
     """Refuse a statement with missing, extra or wrongly typed parts."""
-    def text(*values):
-        return all(isinstance(value, str) for value in values)
+    def text(*values, limit=REASON_LIMIT):
+        return all(isinstance(value, str) and len(value) <= limit for value in values)
 
     if (
         not isinstance(statement, dict)
         or set(statement) != STATEMENT
         or statement["schema"] != "source-use-statement/1"
-        or not text(statement["builder"]) or not letters(statement["builder"])
+        or not text(statement["builder"], limit=NAME_LIMIT) or not letters(statement["builder"])
         or not isinstance(statement["used"], dict) or not text(*statement["used"].values())
         or not isinstance(statement["left_out"], dict)
         or not all(isinstance(entry, dict) and set(entry) == REASON and text(*entry.values())
+                   and text(entry["approved_by"], limit=NAME_LIMIT)
                    for entry in statement["left_out"].values())
     ):
         raise ValueError("source-statement-invalid")
@@ -165,6 +174,7 @@ def find_problems(files, statement):
     used, left_out = statement["used"], statement["left_out"]
     claims = [*used.items(), *((path, entry["sha256"]) for path, entry in left_out.items())]
     named = {path for path, _ in claims}
+    builder = letters(statement["builder"])
     return {
         "unexplained": sorted(set(files) - named),
         "not_in_source": sorted(named - set(files)),
@@ -176,7 +186,7 @@ def find_problems(files, statement):
             if not letters(entry["reason"]) or not letters(entry["approved_by"])),
         "excused_by_builder": sorted(
             path for path, entry in left_out.items()
-            if same_person(entry["approved_by"], statement["builder"])),
+            if letters(entry["approved_by"]) == builder),
     }
 
 

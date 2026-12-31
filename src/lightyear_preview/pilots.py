@@ -37,7 +37,7 @@ _STORIES = {'retail': {'key': 'retail/pricing/mixed-versions/paired',
                                 ['1.95 s delay', '503 · Unavailable'],
                                 ['3.30 s delay', '503 · Unavailable']],
                        'stats': [['10 of 10', 'Stalls returned 503'],
-                                 ['1.8075 s', 'Longest checkout'],
+                                 ['1,807.48 ms', 'Longest checkout'],
                                  ['193 ms', 'Approx. time left']],
                        'note': 'A prompt error is the expected result for stalled pricing. The caller can '
                                'recover without waiting indefinitely. These are observed times from one '
@@ -88,13 +88,14 @@ _STORIES = {'retail': {'key': 'retail/pricing/mixed-versions/paired',
                                        'again.'},
                               {'label': 'Transfer',
                                'title': 'Only one writer can own stock',
-                               'text': 'Two handoff tests reversed who reached the lock first. An old '
-                                       'write already inside could finish before the switch. A late old '
-                                       'writer was blocked after the switch, even if it retried.',
+                               'text': 'In both handoffs the controller waited for an existing write to '
+                                       'finish. A later legacy request waited behind the controller and '
+                                       'was rejected as stale. Changing the first order’s quantity changed '
+                                       'who got the unit.',
                                'flow': [['Legacy writer', 'Owns version 2'],
                                         ['Transfer', 'Lock and switch'],
                                         ['New writer', 'Owns version 3']],
-                               'stats': [['2', 'Lock orderings'],
+                               'stats': [['2', 'Handoff cases'],
                                          ['56', 'Forbidden operations denied'],
                                          ['0', 'Late legacy writes']],
                                'note': 'The database checks both the writer and its ownership version. '
@@ -125,7 +126,6 @@ _STORIES = {'retail': {'key': 'retail/pricing/mixed-versions/paired',
                                'stats': [['2 of 2', 'Switches recognized'],
                                          ['1 per case', 'Stock event'],
                                          ['0', 'Duplicate applications']],
-                               'note': 'Across all four cases, stale writes failed and SQL redelivery left '
-                                       'one hold per case. PostgreSQL stayed up. This test covers '
-                                       'controller loss only. Database failure and Kafka recovery remain '
-                                       'untested.'}]}}
+                               'note': 'All four cases blocked stale requests. Each event updated the SQL '
+                                       'projection once, even after redelivery. PostgreSQL stayed up. '
+                                       'Database failure and Kafka recovery remain untested.'}]}}

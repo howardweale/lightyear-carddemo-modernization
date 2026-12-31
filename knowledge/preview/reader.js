@@ -219,8 +219,8 @@ function pilotPanel(pilot) {
 // Pin the two fixture texts to their workload, reader and service inventory.
 // The digest guards accidental swaps and edits. The server still enforces access.
 const walkthroughs = new Map([
-  ["retail/pricing/mixed-versions/paired", "c8c06ff9eb6c3be0b3fb7bf5d65a9ce77b216e577eabc545f751a7c575de0f7a"],
-  ["logistics-demo/stock/reserve-last-unit/rule", "d7995aae3c09751bb6d75adc80db8e44b1b04165a905663bd55b9b6390902672"]
+  ["retail/pricing/mixed-versions/paired", "66d5ac76c9aa2154e8a1b69abeec176f33d93460f4b0541f7dc32384c22f79fa"],
+  ["logistics-demo/stock/reserve-last-unit/rule", "a2eedc3f19b12e1fee0c006045108c60bd3943c4a3305196667707764ce43fea"]
 ]);
 
 async function checkPilot(body, args) {

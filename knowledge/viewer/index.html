@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="convergence.css?v=73.1">
   <link rel="stylesheet" href="run.css?v=75.1">
   <link rel="stylesheet" href="campaign.css?v=4">
+  <link rel="stylesheet" href="discovery.css?v=1">
 </head>
 <body>
   <header class="masthead topbar">
@@ -16,6 +17,7 @@
       <img src="assets/lightyear-primary.svg" alt="LIGHTYEAR primary logo">
       <span class="product-name">Control Tower</span>
     </div>
+  <!-- estate-only -->
     <div class="estate-control">
       <button id="estate-trigger" class="context-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="estate-popover">
         <span class="context-trigger-label">Estate</span>
@@ -69,8 +71,10 @@
       <span id="status-text" aria-hidden="true"></span>
     </div>
     <button id="live-alerts" class="live-alerts" type="button">0 active alerts</button>
+  <!-- /estate-only -->
   </header>
 
+  <!-- estate-only -->
   <section id="estate-boundary" class="estate-boundary claim" aria-label="Composite estate trust boundary" hidden>
     <span class="read-only-badge">Discovery view · not live equivalence</span>
     <p id="estate-boundary-statement"></p>
@@ -85,18 +89,35 @@
     <span id="estate-composite-hash" hidden>—</span>
   </section>
 
+  <!-- /estate-only -->
   <nav class="tower-navigation" aria-label="Control Tower workspace">
     <button id="show-queue" type="button" aria-pressed="true">Work queue <span id="decision-count"></span></button>
     <button id="show-run" type="button" aria-pressed="false">The run</button>
     <button id="show-convergence" type="button" aria-pressed="false">Convergence</button>
     <button id="show-discovery" type="button" aria-pressed="false">Discovery</button>
+  <!-- estate-only -->
     <a href="http://127.0.0.1:8766/" target="_blank" rel="noopener noreferrer" title="Decision-only local console; start with lightyear-control-tower serve">Campaigns and decisions</a>
     <a href="http://127.0.0.1:8766/#settlement" target="_blank" rel="noopener noreferrer">Settlement evidence</a>
     <a href="http://127.0.0.1:8766/#people" target="_blank" rel="noopener noreferrer">People and access</a>
     <span id="operator-session-label">No operator session</span>
     <button id="operator-sign-in" type="button" disabled>Sign in to decide</button>
     <button id="operator-sign-out" type="button" hidden>End session</button>
+  <!-- /estate-only -->
   </nav>
+  <section id="discovery-switch" aria-label="Discovery workload selection">
+    <label for="discovery-workload">Discovery workload</label>
+    <select id="discovery-workload" autocomplete="off" disabled>
+      <option value="carddemo">CardDemo</option>
+      <option value="idempiere">iDempiere</option>
+      <option value="cloudbank">CloudBank</option>
+      <option value="logistics">Logistics</option>
+      <option value="retail">Retail</option>
+    </select>
+    <span id="discovery-description" role="status">Reading the available graph…</span>
+  </section>
+  <script src="discovery.js?v=1" defer></script>
+  <!-- pilot-panels -->
+  <!-- estate-only -->
   <section id="workflow-context" aria-label="Campaign and recorded run">
     <div><label for="workflow-campaign">Campaign</label><select id="workflow-campaign"></select></div>
     <div><label for="workflow-run">Recorded run</label><select id="workflow-run"></select></div>
@@ -721,7 +742,7 @@
     </form>
   </dialog>
   <script src="context.js?v=5" defer></script>
-  <script src="app.js?v=48.5" defer></script>
+  <script src="app.js?v=48.6" defer></script>
   <script src="paired.js?v=4" defer></script>
   <script src="campaign.js?v=4" defer></script>
   <script src="decisions.js?v=78" defer></script>
@@ -739,5 +760,6 @@
   <script src="convergence.js?v=77.2" defer></script>
   <script src="journeys.js?v=89.6" defer></script>
   <script src="run.js?v=87.2" defer></script>
+  <!-- /estate-only -->
 </body>
 </html>

@@ -1463,6 +1463,39 @@ class ExplorerServer(ThreadingHTTPServer):
         }
 
 
+_REFERENCE_IDS = {
+    "carddemo": "carddemo-reference",
+    "idempiere": "oracle-customer-large",
+    "cloudbank": "cloudbank-reference",
+}
+_DEMOS = ("logistics", "retail")
+
+
+def _discovery_view(body: bytes, requested: str, index: GraphExplorerIndex) -> bytes | None:
+    """Route only supported fixtures or companies present in the loaded graph."""
+    if requested not in (*_REFERENCE_IDS, *_DEMOS):
+        return None
+    companies = {row["id"] for row in index.operator_context()["companies"]}
+    available = [key for key, company in _REFERENCE_IDS.items() if company in companies]
+    if requested not in (*available, *_DEMOS) or body.count(b"<body>") != 1:
+        return None
+    if requested in _DEMOS:
+        # The pilot uses the Tower shell without the estate clients or operator controls.
+        # No live history, preview port, credential or workflow context is carried across.
+        parts = body.split(b"<!-- estate-only -->")
+        end = b"<!-- /estate-only -->"
+        if len(parts) != 5 or any(part.count(end) != 1 for part in parts[1:]):
+            return None
+        body = parts[0] + b"".join(part.split(end)[1] for part in parts[1:])
+        if (body.lower().count(b"<script") != 1 or b'<script src="discovery.js?' not in body
+                or body.count(b"<!-- pilot-panels -->") != 1):
+            return None
+        body = body.replace(b"<!-- pilot-panels -->", b'<script src="pilot-workspace.js?v=1" defer></script>')
+    keys = " ".join(available)
+    attrs = f'<body data-discovery="{requested}" data-references="{keys}">'
+    return body.replace(b"<body>", attrs.encode("ascii"))
+
+
 def _preview_link(body: bytes, host: str, port: str) -> bytes:
     """An opt-in link only. Never attach a selection or operator session to the URL."""
     if (host != "127.0.0.1" or not port.isascii() or not port.isdecimal()
@@ -1949,6 +1982,16 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
             return
         content_type, _ = mimetypes.guess_type(candidate.name)
         body = candidate.read_bytes()
+        if requested == "index.html":
+            fields = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            if "discovery" in fields:
+                target = fields["discovery"]
+                view = (_discovery_view(body, target[0], self.server.index)
+                        if len(fields) == len(target) == 1 else None)
+                if view is None:
+                    self._json({"error": "Workload not available in this graph"}, HTTPStatus.NOT_FOUND)
+                    return
+                body = view
         preview_port = os.environ.get("LIGHTYEAR_SYNTHETIC_PREVIEW_PORT")
         if (preview_port and requested == "index.html"
                 and self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"):

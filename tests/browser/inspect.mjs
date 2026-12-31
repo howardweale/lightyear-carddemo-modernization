@@ -8,6 +8,77 @@ import { resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { chromium, webkit } from 'playwright';
 
+async function inspectDiscovery(page, base) {
+  const choose = async key => {
+    await Promise.all([
+      page.waitForURL(base + '/?discovery=' + key, {waitUntil: 'domcontentloaded'}),
+      page.locator('#discovery-workload').selectOption(key)
+    ]);
+    await page.locator('#show-discovery[aria-pressed="true"]').waitFor();
+    await page.locator('#discovery-workspace').waitFor();
+    await page.waitForFunction(value => document.getElementById('discovery-workload')?.value === value, key);
+  };
+  const picker = page.locator('#discovery-workload');
+  assert.deepEqual(await picker.locator('option').allTextContents(),
+    ['CardDemo', 'iDempiere', 'CloudBank', 'Logistics', 'Retail']);
+  assert.equal(await picker.inputValue(), 'cloudbank');
+  const leaks = [];
+  let inPilot = false;
+  const onLoad = frame => {
+    if (frame === page.mainFrame()) inPilot = ['retail','logistics'].includes(new URL(frame.url()).searchParams.get('discovery'));
+  };
+  const observe = req => {
+    if (!inPilot) return;
+    const url = new URL(req.url());
+    if (url.origin !== base || url.pathname.startsWith('/api/') || req.method() !== 'GET') leaks.push(url.pathname);
+  };
+  await choose('carddemo');
+  await page.waitForFunction(() => window.LightyearContext?.state.estate === 'carddemo' &&
+    document.getElementById('customer-context').value === 'carddemo-reference' &&
+    state.fullSelection?.root && state.fullSelection.root === selectedOperatorWorkload()?.root);
+  // Tag requests by the initiating document so old graph polling cannot mask a pilot request.
+  page.on('framenavigated', onLoad);
+  page.on('request', observe);
+  await choose('logistics');
+  assert.equal(await page.locator('.pw-node').count(), 6);
+  await page.locator('.pw-node').filter({hasText: 'Controller'}).click();
+  await page.locator('.pw-inspector button.pw-main').click();
+  await page.locator('#run-workspace').getByText('4 of 4', {exact:true}).waitFor();
+  await page.locator('#show-convergence').click();
+  await page.locator('#convergence-workspace').getByText('Permission denials').waitFor();
+  await page.locator('#show-queue').click();
+  await page.locator('#decision-workspace textarea').first().fill('Check writers');
+  await page.locator('#decision-workspace button').first().click();
+  await page.locator('.pw-inspector h2').filter({hasText: 'Stock writer'}).waitFor();
+  await page.locator('#show-queue').click();
+  assert.equal(await page.locator('#decision-workspace textarea').first().inputValue(), 'Check writers');
+  await page.locator('#decision-workspace textarea').first().fill('');
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await choose('retail');
+  assert.equal(await page.locator('.pw-node').count(), 6);
+  assert.equal(await page.locator('#operator-sign-in, #workflow-run, #estate-trigger').count(), 0);
+  assert.equal(await page.locator('body').getByText('Stock writer', {exact:true}).count(), 0);
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await page.locator('.pw-node').filter({hasText:'Pricing budget'}).click();
+  await page.getByRole('button', {name:'Inspect final byte controls', exact:true}).first().click();
+  await page.locator('#run-workspace').getByText('1,807.48 ms').waitFor();
+  await page.getByRole('button', {name:'Timed rehearsal', exact:true}).click();
+  await page.locator('#run-workspace').getByText('1,295').waitFor();
+  await page.locator('#show-queue').click();
+  assert.equal(await page.locator('#decision-workspace textarea').first().inputValue(), '');
+  assert.deepEqual(leaks, []);
+  assert.equal(inPilot, true);
+  page.off('framenavigated', onLoad);
+  page.off('request', observe);
+  for (const [key, estate] of [['idempiere','oracle-customer-large'], ['cloudbank','cloudbank-reference']]) {
+    await choose(key);
+    await page.waitForFunction(([key, estate]) => window.LightyearContext?.state.estate === key &&
+      document.getElementById('customer-context').value === estate &&
+      state.fullSelection?.root && state.fullSelection.root === selectedOperatorWorkload()?.root, [key, estate]);
+    assert.equal(await page.locator('.pw-node').count(), 0);
+  }
+}
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = resolve(root, 'work/browser-inspection');
 await mkdir(output, { recursive: true });
@@ -187,6 +258,7 @@ try {
         await page.waitForFunction(() => window.ms75Fits.filter((fit) => fit.visible && fit.width > 0 && fit.height > 0).length >= 2);
         await page.evaluate(() => window.controlTowerDecisions.showPanel('invalid-panel'));
         assert.equal(await page.locator('#decision-workspace').isVisible(), true);
+        await inspectDiscovery(page, base);
         assert.deepEqual(writes, []);
         assert.deepEqual(errors, []);
         observations.push({ browser: name, layout, services: 8, action_kinds: 6, executed_kinds: 5, human_approval_gated: true, logo_loaded: true, receipt_column_readable: true, horizontal_overflow: false, filter_and_invalid_state: 'passed', workflow_writes: 0, javascript_errors: [] });

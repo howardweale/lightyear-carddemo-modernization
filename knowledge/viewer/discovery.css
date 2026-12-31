@@ -1,0 +1,90 @@
+/* Same selector and primary navigation across reference and synthetic workloads. */
+#discovery-switch {display:flex; align-items:center; gap:14px; padding:10px 24px;
+  background:var(--surface-2); border-bottom:1px solid var(--border)}
+#discovery-switch label {font-size:13px; font-weight:600; text-transform:none; letter-spacing:0; margin:0; color:var(--ink)}
+#discovery-workload {width:190px; min-height:38px; color:var(--ink); background-color:var(--surface);
+  padding:6px 12px; font:600 15px var(--sans); border:1px solid var(--border-strong); appearance:auto}
+#discovery-description {font-size:14px; color:#555979}
+.pilot-mode {min-width:0}
+.pilot-mode .topbar {display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px}
+.pw-badge {font-size:13px; background:#e3f4ee; color:#146151; border-radius:16px; padding:5px 12px; font-weight:600}
+.pw-space {max-width:1500px; padding:24px clamp(16px,2.5vw,38px) 42px; margin:auto; font-size:15px;
+  line-height:1.45; color:var(--ink); overflow-wrap:anywhere}
+.pw-space :is(h1,h2,h3,p,dl,dd) {margin:0; white-space:normal}
+.pw-space :is(h1,h2) {font-weight:650; line-height:1.15; letter-spacing:-.02em}
+.pw-space h1 {font-size:clamp(24px,3vw,32px); margin-block:5px}
+.pw-space h2 {font-size:22px}
+.pw-space h3, .pw-kicker {font-size:12px; letter-spacing:.07em; font-weight:600; text-transform:uppercase; color:var(--accent-2)}
+.pw-space p {color:#484c71; font-size:15px; line-height:1.5}
+.pw-title {display:block; margin-bottom:20px}
+.pw-title p {font-size:16px}
+.pw-button, .pw-node {background:var(--surface); color:var(--ink); border:1px solid var(--border-strong);
+  border-radius:8px; font:600 14px/1.35 var(--sans); cursor:pointer; text-align:left; min-height:38px; padding:9px 13px}
+.pw-button:hover, .pw-node:hover {background:var(--surface-2); border-color:var(--accent-2)}
+.pw-main, .pw-button[aria-pressed="true"] {color:white; background:var(--accent-2); border-color:var(--accent-2)}
+.pw-main:hover, .pw-button[aria-pressed="true"]:hover {background:#5031ae}
+.pw-space button:focus-visible, #discovery-workload:focus-visible {outline:3px solid var(--accent); outline-offset:3px}
+.pw-split {display:grid; grid-template-columns:minmax(0, 1fr) minmax(285px,28%); align-items:start; gap:16px}
+.pw-inspector, .pw-canvas, .pw-report, .pw-card {background:var(--surface); border:1px solid var(--border); border-radius:14px}
+.pw-inspector, .pw-report, .pw-card {display:flex; flex-direction:column; gap:13px; padding:22px; min-width:0}
+.pw-links {display:grid; gap:7px}
+.pw-links .pw-button {background:var(--surface-2); border-color:transparent; color:#452da0; font-weight:500}
+.pw-links .pw-button:hover {border-color:var(--accent)}
+.pw-tools, .pw-chapters, .pw-tabs {display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+.pw-chapters, .pw-tabs {margin:16px 0}
+.pw-tools {padding:12px 18px; border-bottom:1px solid var(--border)}
+.pw-tools span, .pw-space .pw-caption {color:#565777; font-size:13px}
+.pw-tools button {margin-left:auto}
+.pw-space .pw-caption {border-top:1px solid var(--border); padding:12px 18px}
+.pw-canvas {container-type:inline-size; min-width:0}
+.pw-graph {position:relative; width:100%; aspect-ratio:2/1;
+  background-image:radial-gradient(#dcd6ef .85px, transparent 1px); background-size:16px 16px}
+.pw-graph svg {position:absolute; inset:0; width:100%; height:100%; pointer-events:none}
+.pw-graph svg text {font:600 14px var(--sans); fill:#423479}
+.pw-graph .pw-dim {opacity:.54}
+.pw-graph button.pw-node, .pw-graph button.pw-node:not(:disabled):active {
+  display:flex; position:absolute; transform:translate(-50%,-50%); width:23%; height:23%;
+  padding:0 1.35cqi; flex-direction:column; align-items:start; justify-content:center; gap:.25cqi;
+  box-shadow:0 3px 10px #2316630a; font-size:clamp(14px,2.05cqi,21px); font-weight:600;
+  border-left:4px solid var(--accent); text-transform:none; letter-spacing:0}
+.pw-node strong {font:inherit}
+.pw-node small {font-size:clamp(10px,1.32cqi,13px); text-transform:uppercase; letter-spacing:.06em; color:var(--accent-2)}
+.pw-node span {font-size:clamp(11px,1.5cqi,15px); color:#515779; font-weight:400}
+.pw-node[aria-pressed="true"] {background:#252453; color:white; border-color:#252453}
+.pw-node[aria-pressed="true"] :is(span,small) {color:#ede9ff}
+.pw-report {max-width:1050px}
+.pw-report > button {align-self:start}
+.pw-metrics, .pw-cards {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px}
+.pw-metrics div {display:grid; gap:4px; padding:16px; border-radius:10px; background:var(--surface-2)}
+.pw-metrics strong {font-size:26px; letter-spacing:-.03em; font-variant-numeric:tabular-nums}
+.pw-table>div {display:flex; gap:16px; justify-content:space-between; border-top:1px solid var(--border); padding:13px 0}
+.pw-table dt {flex:0 0 36%; font-weight:600}
+.pw-table dd {flex:1; color:#474c73}
+.pw-card :is(dl,p) {flex:1}
+.pw-card dt {flex:1; font-weight:400}
+.pw-card dd {flex:0 0 auto; font-weight:600}
+.pw-card label {font-size:14px; font-weight:600; color:var(--ink); margin:6px 0 -6px}
+.pw-card textarea {width:100%; min-height:110px; padding:10px; font:14px/1.45 var(--sans); resize:vertical; color:var(--ink);
+  border:1px solid var(--border-strong); border-radius:8px; background:var(--surface)}
+.pw-space .pw-limit {padding:16px; background:#fff4e4; border-left:4px solid #bf7126; color:#73420f; margin-block:18px}
+@media (max-width:1060px) {
+  .pw-split, .pw-cards {grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:655px) {
+  .pw-graph {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; aspect-ratio:auto; padding:12px; box-sizing:border-box}
+  .pw-graph svg {display:none}
+  .pw-graph button.pw-node, .pw-graph button.pw-node:not(:disabled):active {
+    position:static; transform:none; width:100%; height:auto; min-height:82px; padding:8px}
+}
+@media (max-width:650px) {
+  #discovery-switch {display:grid; gap:5px; min-width:0; padding:12px 16px; grid-template-columns:minmax(0,1fr)}
+  #discovery-workload {width:100%}
+  .pw-tools {gap:6px; align-items:start}
+  .pw-tools span {order:3; width:100%}
+  .pw-metrics {grid-template-columns:1fr}
+  .pw-metrics div {display:flex; align-items:center; gap:12px}
+  .pw-chapters, .pw-tabs {display:grid}
+  .pw-inspector, .pw-report, .pw-card {padding:16px}
+  .pilot-mode .tower-navigation {display:grid; grid-template-columns:1fr 1fr; gap:6px}
+  .pilot-mode .tower-navigation button {padding:8px 4px}
+}

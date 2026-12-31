@@ -134,6 +134,40 @@ class GraphExplorerTests(unittest.TestCase):
                 validate_bind_host(host)
             validate_bind_host(host, allow_unauthenticated_network=True)
 
+    def test_discovery_uses_only_loaded_references_and_isolates_both_pilots(self):
+        server = ExplorerServer(("127.0.0.1", 0), self.index, ROOT / "knowledge" / "viewer")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{server.server_port}"
+            with urlopen(f"{base}/?discovery=carddemo", timeout=5) as response:
+                page = response.read().decode()
+                self.assertIn('data-discovery="carddemo"', page)
+                self.assertIn('src="app.js?', page)
+                self.assertNotIn('src="pilot-workspace.js', page)
+            for pilot in ("retail", "logistics"):
+                with urlopen(f"{base}/index.html?discovery={pilot}", timeout=5) as response:
+                    page = response.read().decode()
+                    self.assertEqual(response.headers["Cache-Control"], "no-store")
+                    self.assertIn(f'data-discovery="{pilot}"', page)
+                    self.assertIn('data-references="carddemo"', page)
+                    self.assertIn('id="discovery-workload"', page)
+                    self.assertIn('src="pilot-workspace.js?', page)
+                    self.assertIn('src="discovery.js?', page)
+                    self.assertEqual(page.count("<script "), 2)
+                    for marker in ("operator-credential", "verifier-token", "workflow-campaign",
+                                   "campaign-controls", "isolated-workload-preview", "8766/"):
+                        self.assertNotIn(marker, page)
+            for value in ("", "missing", "cloudbank", "idempiere", "logistics&discovery=retail",
+                          "retail&run_id=current", "retail&code=ignored"):
+                with self.assertRaises(HTTPError) as refused:
+                    urlopen(f"{base}/?discovery={value}", timeout=5)
+                self.assertEqual(refused.exception.code, 404)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(5)
+
     def test_http_server_serves_metadata_and_viewer(self) -> None:
         server = ExplorerServer(("127.0.0.1", 0), self.index, ROOT / "knowledge" / "viewer")
         thread = threading.Thread(target=server.serve_forever, daemon=True)

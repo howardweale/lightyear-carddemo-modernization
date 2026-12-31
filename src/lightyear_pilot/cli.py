@@ -6,6 +6,7 @@ import platform
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 from lightyear_common.io import write_json, write_text
 from lightyear_knowledge_graph.model import load_graph
@@ -244,6 +245,199 @@ def _doctor(project_root: Path) -> int:
     return 0 if all(checks.values()) else 1
 
 
+class PilotInputs(NamedTuple):
+    """What main() loads once and every command except doctor can use."""
+    project_root: Path
+    paths: dict[str, Path]
+    profile: dict
+    compatibility: dict
+
+
+def _run_intake(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """List the approved source files and save the manifest."""
+    payload = build_intake_manifest(args.source_root.resolve(), inputs.profile, approval_id=args.approval_id, source_label=args.source_label)
+    errors = validate_intake_manifest(payload, inputs.profile, args.source_root.resolve())
+    if errors:
+        raise PilotError(errors[0])
+    write_json(args.output, payload)
+    print(payload["content_sha256"])
+
+
+def _run_preflight(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """Save the onboarding checklist for gates 6 to 8."""
+    intake = load_json(args.intake)
+    errors = validate_intake_manifest(intake, inputs.profile)
+    if errors:
+        raise PilotError(errors[0])
+    payload = build_preflight(inputs.project_root, intake, inputs.profile)
+    write_json(args.output, payload)
+    print(payload["content_sha256"])
+
+
+def _run_analyze(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """Build the typed source estate and its receipt."""
+    intake = load_json(args.intake)
+    errors = validate_intake_manifest(intake, inputs.profile, args.source_root.resolve())
+    if errors:
+        raise PilotError(errors[0])
+    graph, payload = build_source_analysis(
+        args.source_root.resolve(),
+        intake,
+        inputs.profile,
+        inputs.project_root / "pilot/analysis-relationships.json",
+    )
+    errors = validate_source_analysis(
+        graph,
+        payload,
+        intake,
+        inputs.profile,
+        inputs.project_root / "pilot/analysis-relationships.json",
+    )
+    if errors:
+        raise PilotError(errors[0])
+    write_analysis_graph(graph, args.output_graph)
+    write_json(args.output_receipt, payload)
+    print(payload["content_sha256"])
+
+
+def _run_assess(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """Split the estate into slices and save the advisory plan."""
+    intake = load_json(args.intake)
+    analysis = load_json(args.analysis)
+    analysis_graph = load_graph(args.analysis_graph)
+    policy = load_assessment_policy(inputs.paths["assessment_policy"])
+    payload = build_estate_assessment(analysis_graph, analysis, intake, policy)
+    errors = validate_estate_assessment(payload, analysis_graph, analysis, intake, policy)
+    if errors:
+        raise PilotError(errors[0])
+    write_json(args.output_json, payload)
+    write_text(args.output_md, render_assessment_markdown(payload))
+    print(payload["content_sha256"])
+
+
+def _run_dossier(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """Build the offline pilot dossier."""
+    intake = load_json(args.intake)
+    preflight = load_json(args.preflight)
+    analysis = load_json(args.analysis)
+    analysis_graph = load_graph(args.analysis_graph)
+    assessment = load_json(args.assessment)
+    assessment_policy = load_assessment_policy(inputs.paths["assessment_policy"])
+    payload = build_dossier(
+        inputs.project_root,
+        intake,
+        preflight,
+        analysis,
+        analysis_graph,
+        assessment,
+        assessment_policy,
+        inputs.profile,
+        inputs.compatibility,
+    )
+    errors = validate_dossier(
+        payload,
+        intake,
+        preflight,
+        analysis,
+        analysis_graph,
+        assessment,
+        inputs.project_root,
+        inputs.profile,
+    )
+    if errors:
+        raise PilotError(errors[0])
+    write_json(args.output_json, payload)
+    write_text(args.output_md, render_dossier_markdown(payload))
+    print(payload["content_sha256"])
+
+
+def _run_select(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """Record which slice a person chose."""
+    assessment = load_json(args.assessment)
+    dossier = load_json(args.dossier)
+    request = load_json(args.request)
+    payload = build_pilot_selection(request, assessment, dossier)
+    errors = validate_pilot_selection(payload, request, assessment, dossier)
+    if errors:
+        raise PilotError(errors[0])
+    write_json(args.output, payload)
+    print(payload["content_sha256"])
+
+
+def _run_package(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """Turn the chosen slice into a work package."""
+    selection = load_json(args.selection)
+    assessment = load_json(args.assessment)
+    analysis_graph = load_graph(args.analysis_graph)
+    dossier = load_json(args.dossier)
+    policy = load_work_package_policy(inputs.paths["work_package_policy"])
+    payload = build_work_package(
+        selection, assessment, analysis_graph, dossier, policy
+    )
+    errors = validate_work_package(
+        payload, selection, assessment, analysis_graph, dossier, policy
+    )
+    if errors:
+        raise PilotError(errors[0])
+    write_json(args.output_json, payload)
+    write_text(args.output_md, render_work_package_markdown(payload))
+    print(payload["content_sha256"])
+
+
+def _run_rehearse(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """Run the whole reference flow, from intake to dossier."""
+    source = args.source_root.resolve() if args.source_root else inputs.paths["source"]
+    payload = _rehearse(inputs.project_root, source, args.output_root, args.approval_id, args.source_label)
+    print(json.dumps({"pilot_ready": payload["pilot_ready"], "dossier_sha256": payload["content_sha256"]}, sort_keys=True))
+
+
+def _run_verify(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """Rebuild the committed pilot evidence and compare every byte."""
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory)
+        payload = _rehearse(inputs.project_root, inputs.paths["source"], output, "repository-reference-fixture", "CardDemo bounded reference intake")
+        for name in (
+            "intake.manifest.json",
+            "source-estate.snapshot.json.gz",
+            "source-analysis.receipt.json",
+            "estate-assessment.json",
+            "estate-assessment.md",
+            "mainframe.preflight.json",
+            "pilot.dossier.json",
+            "pilot.dossier.md",
+            "pilot-selection.json",
+            "pilot-work-package.json",
+            "pilot-work-package.md",
+        ):
+            if (output / name).read_bytes() != (inputs.paths["canonical"] / name).read_bytes():
+                raise PilotError(f"committed-pilot-evidence-drift:{name}")
+    print(json.dumps({"status": "passed", "pilot_ready": payload["pilot_ready"], "mainframe_equivalent": False, "production_ready": False}, sort_keys=True))
+
+
+def _run_compatibility(args: argparse.Namespace, inputs: PilotInputs) -> None:
+    """Check the schema compatibility policy."""
+    errors = validate_compatibility_policy(inputs.compatibility)
+    if errors:
+        raise PilotError(errors[0])
+    print(json.dumps({"status": "passed", "pilot_line": inputs.compatibility["pilot_line"]}, sort_keys=True))
+
+
+# Each command and the function that runs it.
+# main() runs doctor itself, because doctor must work when the contracts do not load.
+COMMANDS = {
+    "intake": _run_intake,
+    "preflight": _run_preflight,
+    "analyze": _run_analyze,
+    "assess": _run_assess,
+    "dossier": _run_dossier,
+    "select": _run_select,
+    "package": _run_package,
+    "rehearse": _run_rehearse,
+    "verify": _run_verify,
+    "compatibility": _run_compatibility,
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     project_root = args.project_root.resolve()
@@ -252,145 +446,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "doctor":
             return _doctor(project_root)
         profile, compatibility = _load_contracts(project_root)
-        if args.command == "intake":
-            payload = build_intake_manifest(args.source_root.resolve(), profile, approval_id=args.approval_id, source_label=args.source_label)
-            errors = validate_intake_manifest(payload, profile, args.source_root.resolve())
-            if errors:
-                raise PilotError(errors[0])
-            write_json(args.output, payload)
-            print(payload["content_sha256"])
-        elif args.command == "preflight":
-            intake = load_json(args.intake)
-            errors = validate_intake_manifest(intake, profile)
-            if errors:
-                raise PilotError(errors[0])
-            payload = build_preflight(project_root, intake, profile)
-            write_json(args.output, payload)
-            print(payload["content_sha256"])
-        elif args.command == "analyze":
-            intake = load_json(args.intake)
-            errors = validate_intake_manifest(intake, profile, args.source_root.resolve())
-            if errors:
-                raise PilotError(errors[0])
-            graph, payload = build_source_analysis(
-                args.source_root.resolve(),
-                intake,
-                profile,
-                project_root / "pilot/analysis-relationships.json",
-            )
-            errors = validate_source_analysis(
-                graph,
-                payload,
-                intake,
-                profile,
-                project_root / "pilot/analysis-relationships.json",
-            )
-            if errors:
-                raise PilotError(errors[0])
-            write_analysis_graph(graph, args.output_graph)
-            write_json(args.output_receipt, payload)
-            print(payload["content_sha256"])
-        elif args.command == "assess":
-            intake = load_json(args.intake)
-            analysis = load_json(args.analysis)
-            analysis_graph = load_graph(args.analysis_graph)
-            policy = load_assessment_policy(paths["assessment_policy"])
-            payload = build_estate_assessment(analysis_graph, analysis, intake, policy)
-            errors = validate_estate_assessment(payload, analysis_graph, analysis, intake, policy)
-            if errors:
-                raise PilotError(errors[0])
-            write_json(args.output_json, payload)
-            write_text(args.output_md, render_assessment_markdown(payload))
-            print(payload["content_sha256"])
-        elif args.command == "dossier":
-            intake = load_json(args.intake)
-            preflight = load_json(args.preflight)
-            analysis = load_json(args.analysis)
-            analysis_graph = load_graph(args.analysis_graph)
-            assessment = load_json(args.assessment)
-            assessment_policy = load_assessment_policy(paths["assessment_policy"])
-            payload = build_dossier(
-                project_root,
-                intake,
-                preflight,
-                analysis,
-                analysis_graph,
-                assessment,
-                assessment_policy,
-                profile,
-                compatibility,
-            )
-            errors = validate_dossier(
-                payload,
-                intake,
-                preflight,
-                analysis,
-                analysis_graph,
-                assessment,
-                project_root,
-                profile,
-            )
-            if errors:
-                raise PilotError(errors[0])
-            write_json(args.output_json, payload)
-            write_text(args.output_md, render_dossier_markdown(payload))
-            print(payload["content_sha256"])
-        elif args.command == "select":
-            assessment = load_json(args.assessment)
-            dossier = load_json(args.dossier)
-            request = load_json(args.request)
-            payload = build_pilot_selection(request, assessment, dossier)
-            errors = validate_pilot_selection(payload, request, assessment, dossier)
-            if errors:
-                raise PilotError(errors[0])
-            write_json(args.output, payload)
-            print(payload["content_sha256"])
-        elif args.command == "package":
-            selection = load_json(args.selection)
-            assessment = load_json(args.assessment)
-            analysis_graph = load_graph(args.analysis_graph)
-            dossier = load_json(args.dossier)
-            policy = load_work_package_policy(paths["work_package_policy"])
-            payload = build_work_package(
-                selection, assessment, analysis_graph, dossier, policy
-            )
-            errors = validate_work_package(
-                payload, selection, assessment, analysis_graph, dossier, policy
-            )
-            if errors:
-                raise PilotError(errors[0])
-            write_json(args.output_json, payload)
-            write_text(args.output_md, render_work_package_markdown(payload))
-            print(payload["content_sha256"])
-        elif args.command == "rehearse":
-            source = args.source_root.resolve() if args.source_root else paths["source"]
-            payload = _rehearse(project_root, source, args.output_root, args.approval_id, args.source_label)
-            print(json.dumps({"pilot_ready": payload["pilot_ready"], "dossier_sha256": payload["content_sha256"]}, sort_keys=True))
-        elif args.command == "verify":
-            with tempfile.TemporaryDirectory() as directory:
-                output = Path(directory)
-                payload = _rehearse(project_root, paths["source"], output, "repository-reference-fixture", "CardDemo bounded reference intake")
-                for name in (
-                    "intake.manifest.json",
-                    "source-estate.snapshot.json.gz",
-                    "source-analysis.receipt.json",
-                    "estate-assessment.json",
-                    "estate-assessment.md",
-                    "mainframe.preflight.json",
-                    "pilot.dossier.json",
-                    "pilot.dossier.md",
-                    "pilot-selection.json",
-                    "pilot-work-package.json",
-                    "pilot-work-package.md",
-                ):
-                    if (output / name).read_bytes() != (paths["canonical"] / name).read_bytes():
-                        raise PilotError(f"committed-pilot-evidence-drift:{name}")
-            print(json.dumps({"status": "passed", "pilot_ready": payload["pilot_ready"], "mainframe_equivalent": False, "production_ready": False}, sort_keys=True))
-        elif args.command == "compatibility":
-            errors = validate_compatibility_policy(compatibility)
-            if errors:
-                raise PilotError(errors[0])
-            print(json.dumps({"status": "passed", "pilot_line": compatibility["pilot_line"]}, sort_keys=True))
+        COMMANDS[args.command](args, PilotInputs(project_root, paths, profile, compatibility))
         return 0
     except (OSError, ValueError, PilotError) as error:
         print(f"pilot-error:{error}", file=sys.stderr)

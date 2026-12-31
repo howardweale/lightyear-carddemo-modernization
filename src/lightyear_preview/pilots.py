@@ -97,12 +97,12 @@ _STORIES = {'retail': {'key': 'retail/pricing/mixed-versions/paired',
                                         ['New writer', 'Owns version 3']],
                                'stats': [['2', 'Handoff cases'],
                                          ['56', 'Forbidden operations denied'],
-                                         ['0', 'Late legacy writes']],
+                                         ['0', 'Late legacy ledger writes']],
                                'note': 'The database checks both the writer and its ownership version. '
                                        'Changing a routing rule alone would leave old clients able to '
                                        'write.'},
                               {'label': 'Before commit',
-                               'title': 'The switch never committed',
+                               'title': 'The first switch attempt aborted',
                                'text': 'The test killed the controller client inside a transaction. '
                                        'PostgreSQL aborted the change. A fresh connection saw the legacy '
                                        'owner at version 2 and completed the transfer to version 3 once.',

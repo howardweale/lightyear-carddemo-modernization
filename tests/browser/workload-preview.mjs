@@ -253,11 +253,13 @@ export async function inspectWorkloads(browser, root) {
     await page.unroute("**/campaigns?**");
     await choose("Refresh catalog");
     await choose(/Logistics/);
+    await check("Writer inventory incomplete");
+    assert.equal(await page.locator(".pilot").count(), 0);
     await choose("Inspect history");
     await choose(/race-01/);
     await choose(/run-017/);
-    assert.equal(await page.locator(".pilot").count(), 0);
     await page.locator(".stage p").filter({hasText: "attempt-1"}).waitFor();
+    assert.equal(await page.locator(".pilot").count(), 0);
     assert.equal(await page.getByRole("button", {name: /attempt-/}).count(), 0);
 
     // Simulate a transport that still delivers a late failure after abort.

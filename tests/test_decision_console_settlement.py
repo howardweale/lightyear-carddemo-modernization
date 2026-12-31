@@ -656,6 +656,66 @@ class SettlementTests(unittest.TestCase):
             self.assertEqual("accepted", self.service.decide(self.token, action)["payload"]["outcome"])
         self.assertTrue({self.authority.name, "review.json", self.path.name} <= seen)
 
+    def test_auditor_confirmation_binds_report_runtime_and_receipt(self):
+        from lightyear_control_tower.settlement import inspect
+        _, complete = self.draft()
+        self.pin(complete)
+        config = json.loads(self.authority.read_bytes())
+        receipt = complete["receipt"]
+        pins = dict(order="2"*64, verifier="3"*64, python="3.13.0", cryptography="46.0.1")
+        result = dict(pins, schema="prism-audit/1", replay="reproduced", receipt=receipt["content_sha256"],
+                      verdict=receipt["verdict"], steps=receipt["steps"], differences=0,
+                      release_authorized=False)
+        evidence = dict(schema="settlement-audit/1", review=self.policy["sha256"],
+                        at=int(time.time()), result=result)
+        policy = config["settlement"]
+        policy["offline"] = dict(pins, public_key_pem=self.custodian.public_key.decode(),
+                                 attestation=self.custodian.sign(evidence))
+        self.authority.write_bytes(canonical(config))
+        status, body = self.call("settlement")
+        self.assertEqual(status, 200)
+        audit = json.loads(body)["audit"]
+        self.assertEqual(audit["replay"], "auditor confirmed")
+        self.assertEqual((audit["decision"], audit["release"]), ("pending", "separate check required"))
+        self.assertNotIn("BEGIN PUBLIC KEY", body)
+        for change in (dict(review="0"*64), dict(at=0),
+                       dict(result=dict(result, python="3.12.1")),
+                       dict(result=dict(result, receipt="9"*64)),
+                       dict(result=dict(result, release_authorized=True))):
+            policy["offline"]["attestation"] = self.custodian.sign(dict(evidence, **change))
+            with self.assertRaises(ValueError):
+                inspect(self.snapshot, policy, self.service.public_key, "demo", time.time())
+        policy["offline"].update(public_key_pem=self.judge.public_key.decode(),
+                                 attestation=self.judge.sign(evidence))
+        with self.assertRaises(ValueError):
+            inspect(self.snapshot, policy, self.service.public_key, "demo", time.time())
+
+    def test_human_projection_requires_matching_identity_and_review(self):
+        from lightyear_control_tower.settlement import view
+        self.pin(self.draft()[1])
+        self.service.grant_roles("howard", ["qualification-approver"], reason="Fixture")
+        action = self.payload(item_id="review", outcome="rejected")
+        self.assertEqual(200, self.call("decide", data=action)[0])
+        events = self.service.export_session(self.token)["events"]
+        event = events[-1]
+        self.assertEqual("tower_decision", event["kind"])
+        def replacement(**changes):
+            body = {k: v for k, v in event.items() if k not in {"signature", "content_sha256"}}
+            return self.service.sign(dict(body, **changes))
+        p = event["payload"]
+        agent = dict(event["actor"], kind="agent")
+        customer = dict(event["actor"], kind="customer")
+        for change in [dict(actor=agent, payload=dict(p, actor=agent)), dict(actor=dict(agent, kind="service")),
+                       dict(actor=customer, payload=dict(p, actor=customer)),
+                       dict(actor=dict(event["actor"], id="other")), dict(session_id="other"),
+                       dict(session_id="other", payload=dict(p, session_id="other")),
+                       dict(payload=dict(p, channel="other")), dict(payload=dict(p, scope="other"))]:
+            with self.assertRaises(ValueError):
+                view(self.service, events[:-1] + [replacement(**change)])
+        later = replacement(payload=dict(p, bound=dict(p["bound"], settlement_report="a"*64)),
+                            sequence=len(events)+1, previous_sha256=event["content_sha256"])
+        self.assertEqual(view(self.service, events + [later])["audit"]["decision"], "not accepted")
+
     def test_report_through_http_and_open_gap(self):
         from lightyear_control_tower.settlement import require_release
         from lightyear_judge.settlement_archive import archive, recover, export_events
@@ -666,6 +726,8 @@ class SettlementTests(unittest.TestCase):
             status, raw = self.call("settlement")
             self.assertEqual(200, status)
             self.assertEqual(ready, json.loads(raw)["ready"])
+            self.assertEqual({"decision":"pending", "operator":None, "replay":"not attested here",
+                              "release":"separate check required"}, json.loads(raw)["audit"])
             self.assertNotIn("synthetic", raw)
             self.assertEqual(200, self.call("review", data={"id":"review"})[0])
             action = self.payload(item_id="review", outcome="accepted", view=False)
@@ -680,6 +742,11 @@ class SettlementTests(unittest.TestCase):
             else:
                 self.assertEqual(200, code, response)
                 self.assertEqual([json.loads(response)], decisions)
+                status, after = self.call("settlement")
+                self.assertEqual(200, status)
+                self.assertEqual({"decision":"accepted", "operator":decisions[0]["actor"]["id"],
+                                  "replay":"not attested here",
+                                  "release":"separate check required"}, json.loads(after)["audit"])
         proof = self.service.proof(self.token, decisions[0]["content_sha256"])
         journal = proof["journal"]
         head = journal["journal_head_sha256"]

@@ -67,6 +67,14 @@ The authenticated views use `/api/tower/people` and `/api/tower/settlement`.
 
 ### Reading the three results
 
+Use [verification scope](verification-scope.md) for historical INTCALC and native
+platform claims. The Settlement panel distinguishes the machine verdict, independent
+reproduction, the latest human decision for the exact review and the separate release
+check. The operator ID comes from the verified journal. Tower checks the human
+identity, matching open session, scope, channel and role grant at the decision time.
+A rejection for another report cannot hide a refusal on this one. A missing attestation leaves
+replay unconfirmed. Even a confirmed replay can reproduce a divergent verdict.
+
 1. Review each included, excluded and unresolved occurrence. The inventory records direct, conditional,
    dispatch and observed use separately from parameter declarations. The coverage check requires
    retrieval and implementation anchors. A reviewer still checks whether those lines support the rule.
@@ -167,6 +175,78 @@ Exit 0 means the receipt was reproduced. Read the verdict too. A difference or a
 result still blocks release. Exit 2 means a usage or verification failure. Stop on any nonzero exit.
 Keep the output private. This replay checks the recorded comparison. It does not rerun either system,
 validate current release authority or replace the full custody and journal recovery below.
+
+### One comparison from a frozen order
+
+This pilot covers a single settlement program and two independently controlled stores.
+Use only an operator-controlled host with external admission, sandboxing, bounded process
+lifetime and protected evidence storage. The hosted fixtures exercise synthetic workers.
+They cannot establish native IBM behavior, third-party provenance or production isolation.
+
+1. **Freeze.** In `lightyear_judge.single_program`, prepare `order(bindings, judge_key,
+   observer_key)` with the two distinct public PEMs. Bind scope, source revision,
+   configuration, challenge, legacy binary, candidate and the two decoder digests.
+   The challenge is the canonical digest of the starting image and every step. Keep
+   the order digest, exact runtime versions and verifier digest outside the package.
+   An independent reviewer must reproduce the build before admission. A digest grants
+   no permission to start. Give each supplier the same interface and keep cases sealed.
+2. **Compare once.** After external admission the host calls
+   `run_once(root, order, order_pin, plan, legacy, replacement, judge, observer)`.
+   The root is an existing protected directory with no aliases. The order digest
+   reserves a new subdirectory. A repeat there fails. Keep that directory even on
+   failure. The operator must prevent reuse elsewhere. No automatic retry is available.
+3. **Observe.** Each controller supplies `restore(initial)`, `start()`, `barrier(worker, phase)`, `readback()` and
+   `close()`. The first returns a unique store ID. Readback returns that ID, the
+   independent reader ID and the durable image. Measure the artifacts before launch
+   and supply a fresh process and writer ID. The operator owns process-tree cleanup
+   and must independently witness transaction barriers. Return true only after
+   confirming the staged or committed phase. The synthetic SQLite probe checks
+   lock occupancy on an isolated single-writer store. Production hosts must distinguish
+   a commit from a rollback and identify the writer. Keep signing services outside the workers.
+4. **Interrupt.** The process adapter in `lightyear_execution.settlement_process`
+   uses newline-delimited JSON. Each response echoes the exact `op` and fresh
+   `ticket` with a `value`. Unsolicited output at a cut invalidates the observation.
+   Open returns `ready`. Stage receives only the entry,
+   amount and ID, and returns `staged`. Commit returns `committed`. Reply returns
+   status, writer, fee and sent amount. Include online, dispute and sweep entries.
+   Interrupt once before commit and once after commit before reply. Read the store
+   before and after a fresh start. Each command has a unique ID except the one
+   mandatory immediate retry of each interrupted input. The controller requires a
+   confirmed stop followed by SIGKILL on POSIX or a matching forced termination
+   code on Windows. An unconfirmed stop cannot establish equivalence.
+5. **Retain.** The private directory contains `order.json`, `prism.pyz`,
+   `bundle.json` and finally `complete.json`. A missing marker requires reconciliation.
+   A marker can also document a difference or missing evidence. For operator effort,
+   call `record_effort(root, order_pin, tasks)` once, including after an interruption.
+   Supply one entry per manual step with integer `seconds` and a `stage` of preparation,
+   custody, comparison, replay or recovery. Divide operator seconds by 60 for minutes.
+   The separate `effort.json` records self-reported time and missing files or witnesses.
+   It carries no authority and stays outside the audit package.
+
+### Independent audit and display
+
+Use a clean offline host with the exact Python and cryptography versions in the order.
+Make cryptography 46.x available under isolated Python. Obtain the reviewed launcher
+independently. Use an immutable copy with regular files, no links and a private temporary
+directory. Supply each lowercase SHA-256 value from separate custody exactly once.
+
+```text
+python -I -B tools/prism_audit.py PACKAGE JUDGE_PEM OBSERVER_PEM --order-sha256 ORDER --receipt-sha256 RECEIPT --verifier-sha256 VERIFIER
+```
+
+The launcher checks the code before using a clean temporary copy. Exit 0 reproduces
+the receipt and prints a compact result. Exit 2 refuses the audit. Stop on any nonzero
+exit. No audit result permits a release. A clean host still needs a trusted interpreter,
+dependencies, clock and operator controls.
+
+For Tower display, an independent auditor can attest to the exact result using a
+separate Ed25519 service. Use the existing envelope format with schema
+`settlement-audit/1`, `review` equal to the complete review digest, `at` in UTC epoch
+seconds within the review window, and `result` equal to the launcher JSON. Under the
+settlement authority, the optional `offline` object holds `public_key_pem`, the independent
+`order` and `verifier` digests, exact `python` and `cryptography` versions, and the
+`attestation` envelope. A mismatch blocks the report. Without this object the previous
+review policy still applies. Tower has no route to launch this tool or enroll a key.
 
 ### Custody and recovery
 

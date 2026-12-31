@@ -285,6 +285,7 @@ class Positive(Tmp):
         p, pub, _, _ = self.proof_file()
         code, out, _ = run("keyinfo", pub)
         self.assertEqual(code, 0)
+        self.assertEqual((out["verdict"], out["summary"]["anchored"]), ("PASS", 0))
         spki = out["results"][0]["detail"].split("SPKI-DER sha256 ")[1].split(";")[0]
         code, out, _ = run("decision", p, "--public-key", pub, "--key-sha256", spki)
         self.assertEqual(code, 0, out)
@@ -861,6 +862,32 @@ class ResourceLimits(Tmp):
         code, out, _ = run("manifest", d, "--allow-extra", "*.zip")  # auto-discovered: SKIP that names the refusal
         self.assertEqual(code, 3)
         self.assertIn("broken.zip refused", json.dumps(out))
+
+
+class DecisionScope(Tmp):
+    def later(self, **changes):
+        def amend(events):
+            later = copy.deepcopy(events[2])
+            later["payload"].update(changes)
+            later["occurred_at"] = "2026-11-01T10:05:30+00:00"
+            events.append(later)
+        proof, pub, fp, _ = self.proof_file(amend)
+        return run("decision", proof, "--public-key", pub, "--key-sha256", fp, "--strict")
+
+    def test_scope_change_alone_does_not_remove_supersession(self):
+        code, out, _ = self.later(scope="other")
+        self.assertEqual(code, 1, out)
+        self.assertIn("superseded by a later", json.dumps(out))
+
+    def test_one_shared_binding_in_another_slot(self):
+        code, out, _ = self.later(decision_slot="other", bound=dict(BOUND, request="33"*32))
+        self.assertEqual((code, out["verdict"]), (3, "INCOMPLETE"), out)
+        self.assertEqual(statuses(out, "decision-superseded"), ["WARN"])
+
+    def test_other_slot_with_disjoint_bindings(self):
+        code, out, _ = self.later(decision_slot="other", bound={"receipt": "33"*32})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(statuses(out, "decision-superseded"), [])
 
 
 class CoverageVerdicts(Tmp):

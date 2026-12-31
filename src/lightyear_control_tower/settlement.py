@@ -1,4 +1,5 @@
 """Strict projection and independent settlement release check. No execution routes."""
+from datetime import datetime
 from hashlib import sha256
 import re
 import time
@@ -69,6 +70,29 @@ def structural(data):
             and gate["obligations"] >= 1 + len(steps) + sum(1 + len(p["writes"]) for p in included))
 
 
+def _audit_status(policy, data, keys, now):
+    """An offline auditor can attest to reproduction. This never grants a release."""
+    if "offline" not in policy:
+        return "not attested here"
+    a = policy["offline"]
+    check(set(a) == {"public_key_pem", "order", "verifier", "python", "cryptography", "attestation"}
+          and fingerprint(a["order"]) and fingerprint(a["verifier"])
+          and re.fullmatch(r"3\.(?:1[1-9]|[2-9]\d)\.\d+", a["python"])
+          and re.fullmatch(r"46\.\d+\.\d+", a["cryptography"]))
+    auditor = a["public_key_pem"].encode("ascii")
+    separate(auditor, *keys)
+    proof = signed(a["attestation"], auditor, ("schema", "review", "at", "result"))
+    check(proof["schema"] == "settlement-audit/1" and proof["review"] == digest(data)
+          and type(proof["at"]) is int and data["issued_at"] <= proof["at"] <= now)
+    r = data["receipt"]
+    expected = dict(schema="prism-audit/1", replay="reproduced", order=a["order"],
+                    verifier=a["verifier"], receipt=r["content_sha256"], verdict=r["verdict"],
+                    steps=r["steps"], differences=len(r["differences"]), python=a["python"],
+                    cryptography=a["cryptography"], release_authorized=False)
+    check(digest(proof["result"]) == digest(expected))
+    return "auditor confirmed"
+
+
 def inspect(data, policy, tower_key, scope, now):
     judge, observer, reviewer = [policy[k].encode("ascii") for k in
                                 ("public_key_pem", "witness_key_pem", "review_key_pem")]
@@ -98,7 +122,9 @@ def inspect(data, policy, tower_key, scope, now):
           and isinstance(receipt["differences"], list) and type(receipt["steps"]) is int)
     ready = (structural(data) and data["captured"] > 0 and receipt["steps"] > 0
              and not receipt["differences"] and receipt["verdict"] == "equivalent")
-    return dict(available=True, ready=bool(ready), gate=data["gate"], paths=data["paths"], steps=data["steps"],
+    audit_status = _audit_status(policy, data, (judge, observer, reviewer, tower_key), now)
+    return dict(available=True, ready=bool(ready), replay=audit_status,
+                gate=data["gate"], paths=data["paths"], steps=data["steps"],
                 pairs=data["pairs"], version=data["version"], issued_at=data["issued_at"],
                 expires_at=data["expires_at"],
                 bindings=b, graph=data["graph_sha256"], digest=policy["sha256"],
@@ -152,6 +178,30 @@ def view(service, events=None):
     return _view_for_policy(service, events, service._authority().get("settlement"))
 
 
+def _operator(event, events, scope):
+    p, actor, sid = event["payload"], event["actor"], event["session_id"]
+    check(p["schema"] == "tower-decision/1" and p["kind_version"] == 1
+          and p["channel"] == "control-tower" and p["scope"] == scope
+          and p["outcome"] in {"accepted", "rejected"}
+          and actor == p["actor"] and actor["kind"] == "human"
+          and isinstance(actor["id"], str) and 0 < len(actor["id"]) <= 200
+          and label(sid) and sid == p["session_id"] and isinstance(p["roles_held"], list)
+          and "qualification-approver" in p["roles_held"])
+    prior = events[:event["sequence"] - 1]
+    roles = next((e["payload"]["roles"] for e in reversed(prior)
+                  if e["kind"] == "roles_assigned" and e["payload"].get("scope") == scope
+                  and e["payload"].get("actor_id") == actor["id"]), [])
+    check(isinstance(roles, list) and set(p["roles_held"]) <= set(roles))
+    session = [e for e in prior if e["session_id"] == sid and e["kind"] in {"session_started", "session_ended"}]
+    check(len(session) == 1 and session[0]["kind"] == "session_started")
+    start = session[0]
+    check(start["actor"] == actor and start["payload"]["scope"] == scope
+          and start["payload"]["authentication"] == p["authentication"]
+          and datetime.fromisoformat(start["occurred_at"]) <= datetime.fromisoformat(event["occurred_at"])
+          < datetime.fromisoformat(start["payload"]["expires_at"]))
+    return actor["id"]
+
+
 def _view_for_policy(service, events, policy):
     if policy is None:
         return {"available": False}
@@ -168,6 +218,22 @@ def _view_for_policy(service, events, policy):
             check(report["version"] > last["version"] or (
                 report["version"] == last["version"] and report["digest"] == last["review"]
                 and history[-1]["payload"]["outcome"] == "accepted"))
+        # Project only a decision about this exact review. A verified signature on a
+        # report cannot tell us whether a separate auditor reproduced its receipt.
+        match = next((e for e in reversed(history)
+                      if e["payload"]["bound"]["settlement_report"] == report["digest"]), None)
+        decision, operator = "pending", None
+        if match:
+            operator = _operator(match, events, service.scope)
+            payload = match["payload"]
+            if payload.get("outcome") == "accepted":
+                check(payload.get("validation") == dict(review=report["digest"],
+                      receipt=report["prism"]["receipt"], version=report["version"]))
+                decision = "accepted"
+            else:
+                decision = "not accepted"
+        report["audit"] = dict(replay=report.pop("replay"), decision=decision, operator=operator,
+                               release="separate check required")
         return report
     except (KeyError, IndexError, AttributeError, TypeError, ValueError, OSError):
         raise ValueError("Untrusted settlement evidence") from None
@@ -187,6 +253,7 @@ def require_release(proof, trusted_key, scope, fresh_head, policy, report, reque
     decision = verify_decision(proof, trusted_key, KIND, bound,
                                expected_head=fresh_head, scope=scope, outcomes={"accepted"})
     latest = decisions(proof["journal"]["events"])[-1]
+    _operator(latest, proof["journal"]["events"], scope)
     check(latest["content_sha256"] == proof["decision_sha256"]
           and decision["validation"] == {"version": v["version"], "receipt": v["prism"]["receipt"],
                                          "review": v["digest"]})

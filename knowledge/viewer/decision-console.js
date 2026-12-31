@@ -740,7 +740,7 @@ async function settlement() {
   }
   const metrics = el("div", undefined, "cards");
   for (const [label, value, detail] of [
-    ["Knowledge graph", v.gate.gaps.length + " gaps", v.gate.obligations + " required links"],
+    ["Discovery", v.gate.gaps.length + " gaps", v.gate.obligations + " required links"],
     ["Spectrum", v.steps.length + " observations", v.steps.filter(s => !s.ack).length + " without a reply"],
     ["Prism", v.prism.verdict, v.prism.steps + " steps · " + v.prism.differences + " differences"]
   ]) {
@@ -748,8 +748,15 @@ async function settlement() {
     card.append(el("strong", label), el("div", value, "metric"), el("small", detail));
     metrics.append(card);
   }
-  content.append(el("p", v.ready ? "Ready for human review. No release decision recorded here." :
+  content.append(el("p", v.ready ? "Evidence complete for review. Release requires a separate check." :
     "Review blocked. Check missing evidence and the independent verdict.", v.ready ? "boundary" : "alert"), metrics);
+  const audit = v.audit || {};
+  reviewTable("Verification and authority", ["Check", "Status", "What it means"], [
+    ["Prism verdict", v.prism.verdict, "Comparison limited to the recorded inputs and fields"],
+    ["Independent replay", audit.replay || "Unknown", "Reproduction can confirm a difference or an inconclusive result"],
+    ["Human decision", audit.decision || "Unknown", audit.operator ? "Operator " + audit.operator : "No operator recorded here"],
+    ["Release", audit.release || "Unknown", "Recheck current policy, journal and delivery bytes at handoff"]
+  ]);
   if (v.gate.gaps.length) reviewTable("Open coverage gaps", ["Obligation", "Owner", "Consequence"],
     v.gate.gaps.map(g => [g.id, g.risk?.owner || "Unassigned", g.risk?.consequence || "Unresolved"]));
   reviewTable("Dependency decisions", ["Entry / unit", "Decision", "Reason", "Reads", "Writes", "Unused", "Observed"],

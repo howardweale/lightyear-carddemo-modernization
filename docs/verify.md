@@ -11,33 +11,18 @@ This revision replaces the supplied draft and addresses each static-review
 finding listed under "Findings addressed" below. It remains a draft until its
 own review and hosted test results are complete.
 
-## Outstanding as of 17 December 2026
+## What this check can establish
 
-Keep this page in draft pending these corrections to the version 1.1.0 guidance.
+Use this draft for public files. For a private comparison, follow the
+[Prism replay instructions](control-tower-users-manual.md#reproduce-a-prism-receipt-offline).
+A sound signature establishes a link to a key. Decide independently who controls
+that key, which result you expect and which journal head is current.
 
-- **Verdict order.** Document the `keyinfo` exception to the anchor requirement.
-  A fingerprint can yield PASS with zero anchors. FAIL takes precedence.
-  With no verified evidence, the verdict is INCOMPLETE. Otherwise an
-  unanchored evidence check returns UNANCHORED before strict-mode warnings
-  are considered. Distinguish input errors from per-file failures.
-- **Decision scope.** Explain that `all --trust-key` can also authenticate a
-  decision. Only `decision` accepts an independent head, decision digest and
-  expected bindings. Describe the supersession test as implemented. It
-  compares kind, bound and slot without a separate scope comparison.
-  A slot change alone does not trigger an overlap warning.
-- **File and archive limits.** Explain the warning for an unlisted link
-  matching `--allow-extra` and the size limit on PEM inspection. Distinguish
-  archive listing, cached member hashes and a possible second read for
-  canonical JSON. The byte budget counts member reads, not every byte
-  decompressed while scanning compressed tar streams.
-- **Evidence boundaries.** Describe the nested-digest budget in terms of
-  canonical JSON size. Separate malformed evidence from skipped limits and
-  walk errors. Verify the historical public-key metadata and the two
-  optional fixture reports separately from the self-contained tests.
-  Keep the distinction between checking signatures and establishing trust.
-
-See the [hosted unit-test log](https://github.com/howardweale/lightyear-carddemo-modernization/actions/runs/41508306227/job/125493198257)
-for the version reviewed. The optional release report is a separate job.
+Keep three records separate during review. Compare historical key metadata with
+its proposed revision. Check the self-contained suite for this revision. Inspect
+each of the two optional release reports separately if evidence about those
+fixtures is needed. The [earlier unit-test log](https://github.com/howardweale/lightyear-carddemo-modernization/actions/runs/41508306227/job/125493198257)
+alone cannot answer all three questions.
 
 ## Prerequisites and examples
 
@@ -72,32 +57,30 @@ shared subcommand switches. The JSON `tool` value remains `lightyear_verify`.
 
 ## Read the coverage as well as the verdict
 
-| Exit | Verdict | Meaning |
+The first matching row determines the result. A command-line error can stop
+the tool before it produces a report.
+
+| Exit | Verdict | Condition |
 | --- | --- | --- |
-| 0 | PASS | No FAIL, at least one check verified evidence, and at least one check is anchored (below). SKIP/WARN permitted unless `--strict`. |
-| 1 | FAIL | At least one FAIL, including malformed or unreadable evidence. |
-| 2 | (none) | Usage or input error, missing or refused path, missing `cryptography` for signature work, or an internal error. Nothing is claimed. |
-| 3 | INCOMPLETE | Nothing was verified (empty scan, no recognisable evidence), or `--strict` with SKIP/WARN. |
-| 3 | UNANCHORED | Everything is internally consistent, but nothing was checked against a key or manifest you supplied. |
+| 2 | No verdict | Bad arguments, missing or refused input path, missing required dependency or internal error |
+| 1 | FAIL | At least one check fails, including malformed evidence in a file under inspection |
+| 3 | INCOMPLETE | No successful evidence check |
+| 3 | UNANCHORED | Zero anchored checks for a command other than `keyinfo`, even with strict warnings |
+| 3 | INCOMPLETE | `--strict` and at least one SKIP or WARN remains |
+| 0 | PASS | All prior conditions are clear. A successful `keyinfo` can have zero anchors |
 
-**Anchored checks.** A self-digest, hash chain, sibling binding or a manifest
-found next to the files can be recomputed by anyone who edits the files, so on
-their own they show consistency, not authenticity. A check is anchored only when
-it rests on something the person running the verifier supplied: an Ed25519
-signature valid under a key pinned with `--trust-key` or `--public-key`, a
-manifest named with `--manifest`, or a journal head given with `--expected-head`
-on an authenticated proof. Without at least one anchored check the verdict is
-UNANCHORED, never PASS. The JSON `summary.anchored` field counts them.
+Read `summary.verified` and `summary.anchored` together. Parsing, pinning a
+key and reporting decision context alone do not count as evidence checks.
+`keyinfo` computes fingerprints without establishing who holds the key.
+A self-digest or hash chain alone shows internal consistency. An anchor
+can be a manifest you name with `--manifest`, a valid signature under a
+key you pin or an independent head on an authenticated proof. An anchor
+for one file gives no assurance about unrelated files.
 
-The JSON `summary.verified` field counts PASS results that check evidence.
-Parsing a file, pinning a key, or recording decision context does not count, so
-a run whose only PASS lines are of those kinds is INCOMPLETE, never PASS. In
-`all`, partial manifests are SKIP and present-file mismatches may be WARN; `all`
-does not enforce a complete file inventory, so prefer `manifest` with explicit
-manifests for a complete download. Strict mode promotes SKIP/WARN to INCOMPLETE;
-it does not add missing checks. HMAC and unsupported signatures are SKIP. A
-self-digest or hash-chain PASS is not a signature PASS. No independently supplied
-head means no freshness assurance.
+Use `manifest` with explicit manifests for a complete inventory. In `all`,
+partial manifests can yield SKIP and mismatches can yield WARN. HMAC and
+unsupported signatures can also yield SKIP. Strict mode cannot supply a
+missing check. Without an independent journal head, freshness remains unknown.
 
 Manifests compare raw bytes and optional sizes. Receipt references can accept a
 canonical JSON hash instead of a raw byte hash. Canonical JSON uses sorted keys,
@@ -112,39 +95,30 @@ target only when it recomputes from the sibling's content.
 
 ## Safety rules
 
-- **Symbolic and hard links are never followed.** A listed path that is, or
-  passes through, a symlink, or a file with more than one hard link, is a FAIL in
-  `manifest`; an unlisted one is an extra (FAIL); `all` reports each as SKIP; a
-  symlinked file or directory, or a hard-linked file, named on the command line
-  is refused with exit 2. Files are opened with `O_NOFOLLOW` where the OS has it,
-  and only regular files are read. The directory you name may itself sit under
-  linked parents; only paths below it are checked. A directory swapped for a
-  link while the verifier runs is not detected; run it on evidence nobody else
-  is changing.
+- **Links.** A listed link fails manifest verification. An unlisted link
+  fails unless `--allow-extra` matches it, in which case it earns WARN.
+  Neither option permits reading a link. This includes files with multiple
+  hard links. The `all` walk reports SKIP. A link as a named input causes
+  exit 2. Paths above the chosen root and directory swaps remain an operator
+  responsibility. Use a protected, immutable copy.
 - **`work/mainframe/arrivals/` is never read.** The check applies to both the
   literal and the resolved path, after Unicode normalisation and case folding,
   ignoring trailing dots and spaces, in every command: walks prune it, manifests
   listing it FAIL, and naming it exits 2.
-- **Archives are read in memory, never extracted, and bounded.** Member count
-  and declared uncompressed size are checked as each tar header is read, and
-  after a zip's central directory is read, so an archive bomb is refused before
-  any member is decompressed. Tar extended headers over 1 MiB are refused before
-  they are buffered. Each member is decompressed at most once per run, and a run
-  decompresses at most 64 GiB in total. A member that yields more bytes than it
-  declares is a FAIL. Member names are normalised as an extractor would write
-  them (`./a`, `/a` and `x/../a` are all `a`), and a repeated name, including an
-  appended tar member, is an `archive-duplicate` FAIL. An unreadable,
-  unsupported or over-limit archive is named in the result instead of being
-  ignored.
-- **Nested digests are bounded.** Re-serialising nested self-digests may use at
-  most 16 times a document's size plus 16 MiB; beyond that the document is not
-  checked (FAIL when named, SKIP in `all`).
-- **Malformed evidence is a FAIL, never a traceback.** Any parse, type or
-  unsupported-format error while checking one file becomes a `malformed`, `json`
-  or entry FAIL for that file; the run continues with the next file. Output that
-  cannot be encoded is escaped, never allowed to crash the report.
-- **Private keys in evidence are a FAIL.** `all` reports any `.pem` file
-  containing a private key block.
+- **Archives.** Members stay in memory. Listing checks counts and declared
+  sizes while reading tar headers or after reading the ZIP central directory.
+  Tar extended headers have a 1 MiB limit. Duplicate normalized names, even
+  across appended tar members, fail. Hashes can come from a cache. A canonical
+  JSON comparison can read a member again. The 64 GiB aggregate limit counts
+  member reads. Scanning headers in a compressed tar stream can decompress
+  additional bytes. Keep independent time, disk and memory limits.
+- **JSON.** Nested digest work has a budget of 16 times the canonical JSON
+  size plus 16 MiB. Malformed evidence within a file can fail verification.
+  A resource limit can instead yield SKIP in `all` and FAIL for a specific
+  file. Unreadable directories produce FAIL in `manifest` and SKIP in `all`.
+- **PEM.** During an `all` scan a private key block in a PEM file fails the
+  check. Files above the 64 KiB inspection limit are skipped. Never use
+  this scan as clearance to distribute evidence.
 
 ## Decision proofs
 
@@ -157,21 +131,23 @@ earlier in the same journal, by the same identity, with an `expires_at`, not
 ended by `session_ended`, and with the decision time between its start and
 expiry.
 
-A later decision of the same kind, scope, bound and `decision_slot` is a FAIL
-(superseded), as in Tower's own verifier. Tower judges "same subject" with a
-per-kind rule this verifier does not reproduce, so a later decision of the same
-kind with an overlapping bound or a different slot, or any later event of a kind
-Tower does not write, is a `decision-superseded` WARN to confirm out-of-band.
+**Which proof still counts?** A later decision with the same kind, full
+`bound` object and `decision_slot` supersedes the selected one and causes
+FAIL. This comparison has no separate scope test. Otherwise a later
+decision of the same kind with at least one identical binding name and
+value triggers a `decision-superseded` WARN, even in a different slot. A
+different slot with disjoint bindings is insufficient. An unknown later
+event kind also warrants WARN. Confirm the subject with Tower because
+its rules vary by decision kind.
 
-Only the `decision` command, with the Tower key pinned out-of-band, can give a
-decision PASS. In `all`, a proof whose key is not pinned is checked for
-structure only and its semantics are SKIP; if you pinned keys and the proof's
-signature is under a different one, that is a `decision-key` FAIL.
-
-Proofs labelled as tests or fixtures (by file name, scope, decision reason,
-decider name or role-grant reason) get a `synthetic-fixture` WARN: they show the
-verification mechanics only, not a real-world decision. Under `--strict` that
-WARN makes the verdict INCOMPLETE.
+Both `decision` and `all --trust-key PEM=FINGERPRINT` can authenticate
+a decision. Without a pinned key, `all` checks structure and skips decision
+semantics. A different signing key from those supplied causes a
+`decision-key` FAIL. Only `decision` accepts `--expected-head`,
+`--decision-sha256` and repeatable `--expect-bound KEY=SHA256`. Supply these
+from a separate record for a specific decision. Fixture labels can cause
+`synthetic-fixture` WARN. Apply the verdict order above, including the anchor
+check before strict warnings.
 
 ## Tower public-key publication dependency
 
@@ -194,7 +170,7 @@ fixture signing key remains unverified; do not substitute the Tower key.
 
 ## Tests and report-only CI
 
-`public_verifier_tests/test_public_evidence.py` holds 88 self-contained tests.
+`public_verifier_tests/test_public_evidence.py` holds the self-contained tests.
 Every fixture is generated in a temporary directory by the test itself, so no
 repository evidence, Release download or network access is needed and no test
 is skipped for a missing fixture. The suite covers positive controls,

@@ -1,5 +1,8 @@
 # Mainframe preparation: decisions, records and a rehearsed handoff
 
+See [verification scope](../verification-scope.md) before quoting any historical
+z/OS figure. Native coverage remains unverified in the available evidence.
+
 We can prepare the measurement and data-reading machinery before a mainframe is available. This kit answers three questions: **what decisions exist in the public source, can we read the record formats accurately, and can the batch lanes collect the right retained outputs?**
 
 The current results are:

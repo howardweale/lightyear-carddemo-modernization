@@ -24,7 +24,7 @@ async function inspectDiscovery(page, base) {
   assert.equal(await picker.inputValue(), 'cloudbank');
   const assets = new Set([
     '/styles.css?v=48.4', '/decisions.css?v=76.1', '/convergence.css?v=73.1', '/run.css?v=75.1',
-    '/campaign.css?v=4', '/discovery.css?v=1', '/discovery.js?v=1', '/pilot-workspace.js?v=1',
+    '/campaign.css?v=4', '/discovery.css?v=2', '/discovery.js?v=1', '/pilot-workspace.js?v=2',
     '/assets/lightyear-primary.svg', '/favicon.ico',
     ...['Sans-Regular','Sans-Medium','Sans-SemiBold','Sans-Bold','Mono-Regular','Mono-Medium']
       .map(font => '/fonts/IBMPlex' + font + '-Latin1.woff2')
@@ -61,11 +61,32 @@ async function inspectDiscovery(page, base) {
     assert.equal(await page.locator('.pw-node').count(), 0);
   };
   const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  const explore = async (file, node, dependent, endpoint) => {
+    const canvas = page.locator('.pw-canvas');
+    const inspector = page.locator('.pw-inspector');
+    const change = name => canvas.getByRole('button', {name, exact:true}).click();
+    await canvas.getByRole('searchbox').fill(file);
+    await canvas.locator('.pw-directory button').filter({hasText:node}).first().click();
+    assert.equal(await inspector.locator('h2').innerText(), node);
+    for (const label of ['Properties', 'Evidence', 'Runtime truth', 'Relationships']) {
+      assert.equal(await inspector.locator('h3').filter({hasText:label}).count(), 1);
+    }
+    assert.ok((await inspector.locator('.pw-ref').allTextContents()).some(ref => ref.includes(file)));
+    await change('Impact');
+    await canvas.locator('.pw-directory').first().getByText(dependent, {exact:true}).waitFor();
+    await change('Trace');
+    assert.equal(await canvas.locator('.pw-route .pw-entity strong').last().innerText(), endpoint);
+    await canvas.locator('.pw-route .pw-verb').first().click();
+    assert.equal(await inspector.locator('h2').innerText(), 'CALLS');
+    await fits();
+    await change('Overview');
+  };
   await reference('carddemo', 'carddemo-reference');
   await page.evaluate(() => history.replaceState(null, '', '/?run_id=synthetic-switch-marker'));
   // Observe the document request itself, every pilot asset, and both reference returns.
   page.on('request', observe);
   await choose('logistics');
+  await explore('handover.sql', 'Owner version', 'Stock writer', 'Outbox reader');
   await fits();
   assert.equal(await page.locator('.pw-node').count(), 6);
   await page.locator('.pw-node').filter({hasText: 'Controller'}).click();
@@ -84,6 +105,7 @@ async function inspectDiscovery(page, base) {
   const acceptDeparture = dialog => dialog.accept();
   page.on('dialog', acceptDeparture);
   await choose('retail');
+  await explore('Contract.java', 'Pricing starter', 'Checkout', 'Pricing.calculate');
   page.off('dialog', acceptDeparture);
   assert.equal(await page.locator('.pw-node').count(), 6);
   assert.equal(await page.locator('#operator-sign-in, #workflow-run, #estate-trigger').count(), 0);

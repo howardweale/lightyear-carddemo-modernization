@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import html
 import json
 import subprocess
 import tempfile
@@ -12,6 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from lightyear_knowledge_graph.explorer import (
+    DiscoveryIndex,
     ExplorerServer,
     GraphExplorerIndex,
     is_loopback_host,
@@ -134,6 +136,39 @@ class GraphExplorerTests(unittest.TestCase):
                 validate_bind_host(host)
             validate_bind_host(host, allow_unauthenticated_network=True)
 
+    def test_discovery_graph_queries_and_impact(self):
+        for key, start, target, dependency, affected in (
+            ("retail", "caller", "calculate", "starter", {"checkout", "pricing", "caller"}),
+            ("logistics", "order", "reader", "version", {"order", "writer", "controller"}),
+        ):
+            graph = DiscoveryIndex(key)
+            ids, view = graph.ids, graph.snapshot()
+            self.assertEqual(graph.gaps(), [])
+            self.assertEqual(graph.canonical_content_sha256, DiscoveryIndex(key).canonical_content_sha256)
+            self.assertEqual(view["metadata"]["perspectives"][0]["root"], ids["root"])
+            self.assertEqual(graph.operator_context()["companies"][0]["rule_count"], 4)
+            self.assertEqual({ids[k] for k in affected}, set(view["impact"][ids[dependency]]))
+            if key == "logistics":
+                self.assertIn(ids["reader"], view["impact"][ids["ledger"]])
+                self.assertIn(ids["reader"], view["impact"][ids["event"]])
+            with self.assertRaises(KeyError):
+                graph.node(WORKLOAD)
+            self.assertNotIn(ids[start], view["directed"][ids[target]])
+            self.assertIn(ids[start], view["any"][ids[target]])
+            path = graph.trace(ids[start], ids[target], direction="directed")
+            self.assertFalse(path["runtime_observed"])
+            self.assertEqual(view["directed"][ids[start]][ids[target]], [e["id"] for e in path["edges"]])
+            for node in view["nodes"].values():
+                self.assertTrue(graph.search(node["name"], customer_id=key))
+                self.assertTrue(node["evidence"])
+                self.assertFalse(node["runtime"]["live"])
+                self.assertEqual(node["properties"]["customer_id"], key)
+                self.assertEqual(node["runtime"]["state"] == "static_only", not node["runtime"]["checkpoints"])
+                for i in node["runtime"]["checkpoints"]:
+                    self.assertIn(i, range(len(view["records"])))
+            for edge in view["edges"].values():
+                self.assertTrue(graph.edge(edge["id"])["supporting_evidence"])
+
     def test_discovery_uses_only_loaded_references_and_isolates_both_pilots(self):
         server = ExplorerServer(("127.0.0.1", 0), self.index, ROOT / "knowledge" / "viewer")
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -155,6 +190,11 @@ class GraphExplorerTests(unittest.TestCase):
                     self.assertIn('src="pilot-workspace.js?', page)
                     self.assertIn('src="discovery.js?', page)
                     self.assertEqual(page.count("<script "), 2)
+                    raw = page.split('<template id="workload-graph">')[1].split("</template>")[0]
+                    graph = json.loads(html.unescape(raw))
+                    self.assertEqual(graph["metadata"]["graph_id"], "discovery:" + pilot)
+                    self.assertEqual({node["properties"]["customer_id"] for node in graph["nodes"].values()}, {pilot})
+                    self.assertNotIn(WORKLOAD, raw)
                     for marker in ("operator-credential", "verifier-token", "workflow-campaign",
                                    "campaign-controls", "isolated-workload-preview", "8766/"):
                         self.assertNotIn(marker, page)

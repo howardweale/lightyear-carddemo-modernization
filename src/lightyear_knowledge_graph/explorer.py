@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import hmac
+import html
 import ipaddress
 import json
 import mimetypes
@@ -32,6 +33,7 @@ from .evidence_pack import EvidenceStore, load_evidence_pack, validate_evidence_
 from .model import load_graph
 from .ontology import load_ontology
 from .validation import rule_gaps
+from .workload_graphs import CATALOG, DEPENDENCIES, ONTOLOGY, build_workload
 from lightyear_factory.memory import SemanticMemoryStore
 from lightyear_factory.store import DurableStore, EvaluationStore, FactoryRunStore, PortfolioStore
 from lightyear_runtime.engine import load_snapshot as load_runtime_snapshot
@@ -1468,7 +1470,76 @@ _REFERENCE_IDS = {
     "idempiere": "oracle-customer-large",
     "cloudbank": "cloudbank-reference",
 }
-_DEMOS = ("logistics", "retail")
+_DEMOS = tuple(CATALOG)
+
+
+class DiscoveryIndex(GraphExplorerIndex):
+    """One read-only synthetic estate. No operator history or runtime store attached."""
+
+    def __init__(self, key: str):
+        self.story = CATALOG[key]
+        payload, self.ids = build_workload(key)
+        super().__init__(payload, ontology=ONTOLOGY, projection_only=True)
+        self.key = key
+
+    def perspectives(self):
+        return [dict(id=self.key, name=self.story["title"], root=self.ids["root"],
+                     depth=2, customer_id=self.key, description=self.story["question"])]
+
+    def operator_context(self):
+        stats = self.payload["statistics"]
+        company = dict(id=self.key, name=self.story["name"], evidence_class="synthetic",
+                       node_count=stats["node_count"], edge_count=stats["edge_count"],
+                       rule_count=stats["nodes_by_kind"]["business_rule"])
+        root = self.ids["root"]
+        problem = dict(id=self.key, name=self.story["question"], company_id=self.key, workload_ids=[root])
+        workload = dict(id=root, root=root, name=self.story["title"], problem_id=self.key,
+                        perspective_id=self.key, status=self.node_by_id[root]["properties"]["status"])
+        return dict(companies=[company], customers=[company], problems=[problem], workloads=[workload],
+                    trace=dict(directed=True, limitations=[self.story["conclusion"]]))
+
+    def runtime_projection(self, entity_kind, entity_id):
+        # A checkpoint is contextual evidence, never a measured invocation of a code symbol.
+        refs = (self.node_by_id[entity_id]["properties"]["checkpoints"]
+                if entity_kind == "node" else [])
+        return dict(state="recorded_synthetic" if refs else "static_only", checkpoints=refs,
+                    observation_count=len(refs), live=False)
+
+    def _paths(self, direction):
+        # Bound to one small fixed mapping. Send only edge IDs, never estate data.
+        return {a: {b: [e["id"] for e in path["edges"]] for b in self.node_by_id
+                    if a != b and (path := self.trace(a, b, direction=direction))}
+                for a in self.node_by_id}
+
+    def _impact(self, root):
+        # Consumers point at dependencies. Data flows point the other way.
+        seen = {root}
+        frontier = {root}
+        for _ in range(5):
+            neighbors = set()
+            for source in frontier:
+                for direction, relations in (("in", DEPENDENCIES), ("out", ("EMITS", "PROJECTS"))):
+                    group = self.neighborhood(source, depth=1, direction=direction, relations=relations)
+                    neighbors.update(item["id"] for item in group.nodes)
+            frontier = neighbors - seen
+            seen.update(frontier)
+            if not frontier:
+                break
+        return sorted(seen - {root})
+
+    def snapshot(self):
+        impact = {node: self._impact(node) for node in self.node_by_id}
+        return dict(self.story, ids=self.ids, metadata=self.metadata(), impact=impact,
+                    nodes={n: self.node(n) for n in self.node_by_id},
+                    edges={e: self.edge_by_id[e] for e in self.edge_by_id},
+                    relations=self.relation_definitions, directed=self._paths("directed"), any=self._paths("any"))
+
+
+def _workload_panel(key):
+    # The isolated viewer needs no scripts from the estate or subsequent API requests.
+    encoded = html.escape(json.dumps(DiscoveryIndex(key).snapshot()), quote=False)
+    return (f'<template id="workload-graph">{encoded}</template>'
+            '<script src="pilot-workspace.js?v=2" defer></script>').encode("utf-8")
 
 
 def _discovery_view(body: bytes, requested: str, index: GraphExplorerIndex) -> bytes | None:
@@ -1490,7 +1561,7 @@ def _discovery_view(body: bytes, requested: str, index: GraphExplorerIndex) -> b
         if (body.lower().count(b"<script") != 1 or b'<script src="discovery.js?' not in body
                 or body.count(b"<!-- pilot-panels -->") != 1):
             return None
-        body = body.replace(b"<!-- pilot-panels -->", b'<script src="pilot-workspace.js?v=1" defer></script>')
+        body = body.replace(b"<!-- pilot-panels -->", _workload_panel(requested))
     keys = " ".join(available)
     attrs = f'<body data-discovery="{requested}" data-references="{keys}">'
     return body.replace(b"<body>", attrs.encode("ascii"))

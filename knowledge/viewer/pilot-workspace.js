@@ -1,63 +1,8 @@
-/* Public synthetic facts only. No journals, operator sessions or preview traffic. */
+/* The server binds just the selected synthetic graph into this read-only document. */
 (() => {
-  const workloads = {
-    retail: {
-      name: "Retail", title: "Checkout and pricing", question: "Can we upgrade either service and still return the complete quote on time?",
-      focus: 1, nodes: [
-        ["Caller", "Client", "POST /checkout", "The clock starts before connection setup and stops after the complete response arrives. A quick error is correct when pricing stalls.", 1],
-        ["Checkout", "Service", "Java 17 → 21", "Checkout validates the order and asks for one quote. It must reject invalid input before forwarding and return a 503 if pricing fails.", 0],
-        ["Pricing", "Service", "POST /quote", "Pricing calculates exact cents. Changing it first tests whether the old checkout can still use the new provider. Rollback restores pricing 1.0.0.", 2],
-        ["Caller deadline", "Rule", "2.00 seconds", "The caller must receive all bytes in two seconds. In the timed rehearsal the slowest complete checkout took 1,807.48 ms, leaving about 193 ms.", 1],
-        ["Pricing budget", "Rule", "1.80 seconds", "The shorter upstream budget leaves time for checkout to finish its own response. It also covers a reply that starts but never finishes.", 1],
-        ["Pricing starter", "Library", "Shared contract", "Both services depend on the starter. Its validation rules must agree across versions, including how they handle oversized quantities.", 2]
-      ],
-      edges: [[0,1,"orders"],[1,2,"quotes"],[0,3,"measures"],[1,4,"enforces"],[3,4,"includes"],[5,2,"validates"],[5,1,"validates"]],
-      records: [
-        ["Original rollback", "Issue observed", "Checkout 1.0.0 stalled twice per reset. Some checkout 2.0.1 responses also exceeded the caller limit. Restoring the original checkout left this risk in place.", [["4","Original stalls"],["2","Clean resets"],["2.00 s","Caller limit"]], 1,
-          [["Pricing first","The old checkout waited for the missing body."],["Checkout rollback","Restoring the original checkout exposed the stall again."]]],
-        ["Final byte controls", "Expected responses", "A delayed final byte tests the difference between receiving headers and receiving a complete response. Both revised versions returned the expected results.", [["1.80 s","Pricing budget"],["10 of 10","Stalls returned 503"],["1,807.48 ms","Longest checkout"]], 4,
-          [["1.60 s delay","200 · Complete quote"],["1.95 s delay","503 · Pricing unavailable"],["3.30 s delay","503 · Pricing unavailable"]]],
-        ["Timed rehearsal", "Checks matched", "The corrected checkout rolled back from 2.0.2 to 1.0.1 before pricing returned from 2.0.1 to 1.0.0. Both resets covered all four old and new combinations.", [["2,042","Checks matched"],["1,295","Checkout calls"],["0","Calls over 2 s"]], 2,
-          [["Reset one","914 checks including both rollback steps"],["Reset two","914 checks on clean fixtures"],["Supplement","214 validation and fault checks"]]]
-      ],
-      tasks: [
-        ["Qualify the common rollback", "Independently verify the corrected checkout 1.0.1 with pricing and starter 1.0.0. Keep the original failure visible.", 1],
-        ["Reconcile every caller", "Bind consumers, scheduled jobs and build dependencies to an owner before narrowing the scope.", 5],
-        ["Prepare a fair comparison", "Give two eligible teams the same starting pair and independent acceptance tests. Freeze time and cost limits before assigning Lightyear.", 3]
-      ],
-      conclusion: "The corrected pair met the caller deadline in this rehearsal. The original checkout remains unsuitable for the tested stall. The proposed trial has no effort or savings result."
-    },
-    logistics: {
-      name: "Logistics", title: "Reserve the last unit", question: "Can a writer hand over stock without losing or duplicating a reservation?",
-      focus: 1, nodes: [
-        ["Order", "Request", "Stable order key", "After a missing reply, resubmit the original order key. The same request returns the recorded decision. A changed quantity conflicts.", 0],
-        ["Stock writer", "Service", "One active owner", "The database checks the writer and its ownership version. A delayed legacy request cannot write after the ownership transfer.", 1],
-        ["Stock ledger", "Store", "PostgreSQL", "A successful reservation records the outcome, stock change and inventory event in one transaction. Each crash case finished with a single hold.", 2],
-        ["Controller", "Process", "Handoff recovery", "A replacement connection reads the committed owner. It must finish an aborted switch or recognize an already committed switch.", 2],
-        ["Owner version", "Rule", "2 → 3", "The original writer owns version 2. The transfer records version 3 for the new writer. Stale requests fail even with a previously valid order key.", 1],
-        ["Outbox reader", "Projection", "Applied once", "The SQL consumer applied the event and treated its second delivery as a duplicate. This does not test a Kafka broker.", 2]
-      ],
-      edges: [[0,1,"reserves"],[1,2,"commits"],[3,4,"transfers"],[1,4,"checks"],[2,5,"publishes"]],
-      records: [
-        ["Last-unit race", "One reservation", "One hundred orders competed for one unit. Order 5 lost the first reply and recovered its original hold on retry. All 99 rejections stayed rejected.", [["100","Orders"],["1","Hold"],["99","Stable rejections"]], 0,
-          [["Initial race","One hold committed before the reply was lost."],["Replay","All 100 orders retried without consuming a second unit."]]],
-        ["Ownership transfer", "Old writer fenced", "The controller waited behind the existing write in both handoffs. The queued legacy request then waited for the switch and was rejected as stale.", [["2","Handoffs"],["56","Permission denials"],["0","Late legacy ledger writes"]], 4,
-          [["Order 1 asks for one","Order 1 held the unit. Order 2 was rejected."],["Order 1 asks for two","Order 1 stayed rejected. Order 2 held the unit."]]],
-        ["Controller crash", "Recovery verified", "The controller client was killed before or after commit. A fresh connection used the persisted owner to decide what to do. PostgreSQL stayed up.", [["4 of 4","Cases recovered"],["1 per case","Hold and event"],["0","Duplicate applications"]], 3,
-          [["Before commit · 2 cases","Ownership stayed at version 2. Recovery completed the transfer once."],["After commit · 2 cases","Version 3 was already committed. Recovery kept the existing switch."],["SQL redelivery","Each event was applied once. The next delivery was a duplicate."]]]
-      ],
-      tasks: [
-        ["Map every stock writer", "Confirm who can write through legacy, administrative, import and scheduled paths.", 1],
-        ["Define database recovery coverage", "Specify a separate database outage and restart exercise. These cases stopped only the controller client.", 3],
-        ["Plan broker replay coverage", "Define producer, consumer and acknowledgement failures for a future broker test. Current evidence ends at SQL redelivery.", 5]
-      ],
-      conclusion: "One reservation survived the race and each handoff case. Controller recovery used committed state. Database failure, Kafka recovery and live operations remain untested."
-    }
-  };
-
   const key = document.body.dataset.discovery;
-  const pilot = workloads[key];
-  if (!pilot) return;
+  const pilot = JSON.parse(document.getElementById("workload-graph").content.textContent);
+  if (pilot.metadata.graph_id !== "discovery:" + key) throw new Error("Discovery graph mismatch.");
   const el = (tag, cls, text) => {
     const element = document.createElement(tag);
     if (cls) element.className = cls;
@@ -120,10 +65,99 @@
   document.querySelector(".masthead").append(el("span", "pw-badge", "Recorded demo · No live actions"));
   by("discovery-description").textContent = pilot.title + " · Synthetic graph";
 
-  // Six typed entities on two rows. The same links drive the diagram and inspector.
-  const graph = el("div", "pw-graph");
+  const {nodes, edges, relations, ids, metadata} = pilot;
+  const overview = pilot.overview.map(slug => ids[slug]);
+  const links = Object.values(edges);
+  const entities = Object.values(nodes).sort((a, b) => a.name.localeCompare(b.name));
+  const human = text => text.replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
   const inspector = el("aside", "pw-inspector");
   inspector.setAttribute("aria-live", "polite");
+  const canvas = el("section", "pw-canvas");
+  canvas.setAttribute("aria-label", pilot.name + " knowledge graph");
+  const stage = el("div");
+  const modes = el("div", "pw-modes");
+  const bar = el("div", "pw-tools");
+  const search = el("input");
+  search.type = "search";
+  search.placeholder = "Find an entity, rule or file";
+  search.setAttribute("aria-label", "Search knowledge graph");
+  search.autocomplete = "off";
+  const {node_count, edge_count} = metadata.statistics;
+  bar.append(el("strong", null, "Knowledge graph"),
+    el("span", null, node_count + " entities · " + edge_count + " relationships"),
+    button("Reset focus", () => select(overview[1], "Overview")));
+  canvas.append(bar, modes, stage);
+  const split = el("div", "pw-split");
+  split.append(canvas, inspector);
+  discovery.append(heading(pilot.title, pilot.question), split);
+
+  const kindName = kind => ({software_dependency:"Library", data_store:"Store",
+    business_rule:"Rule", verification_scenario:"Check", modernization_workload:"Workload"})[kind] || human(kind);
+  const titleFor = node => kindName(node.kind) + " · " + node.properties.caption;
+  function evidence(items) {
+    const box = el("div", "pw-links");
+    for (const ref of items) {
+      const row = el("div", "pw-ref");
+      row.append(el("strong", null, ref.symbol), el("code", null,
+        ref.path + ":" + ref.line_start + (ref.line_start === ref.line_end ? "" : "–" + ref.line_end)));
+      box.append(row);
+    }
+    box.append(el("small", null, "Curated source locations · synthetic fixture. Source files stay private."));
+    return box;
+  }
+  const reference = (id, caption, onClick) => {
+    const node = nodes[id];
+    const link = button("", onClick || (() => select(id, "Focus")), "pw-button pw-entity");
+    link.append(el("strong", null, node.name), el("small", null, caption || titleFor(node)));
+    return link;
+  };
+  function inspectEdge(edge) {
+    const relation = relations[edge.relation];
+    inspector.replaceChildren(el("span", "pw-kicker", "Relationship"), el("h2", null, edge.relation),
+      el("p", null, relation.purpose), reference(edge.source, "Source"), reference(edge.target, "Target"),
+      el("h3", null, "Properties"), list([["Category", relation.category], ["Direction", "Source → Target"]]),
+      el("h3", null, "Evidence"), evidence(edge.evidence), el("h3", null, "Runtime truth"),
+      el("p", null, "Static relationship. Inspect the endpoints for recorded checks."));
+    inspector.scrollTop = 0;
+  }
+  const relationLink = (edge, reverse = false) => {
+    const label = relations[edge.relation].label;
+    const link = button(reverse ? "← " + label : label + " →", () => inspectEdge(edge), "pw-button pw-verb");
+    link.title = edge.relation + " · Inspect relationship";
+    return link;
+  };
+  function neighbors(node) {
+    const box = el("div", "pw-links");
+    for (const ref of [...node.outgoing, ...node.incoming]) {
+      const incoming = ref.target === node.id;
+      const row = el("div", "pw-pair");
+      row.append(relationLink(edges[ref.id], incoming), reference(incoming ? ref.source : ref.target));
+      box.append(row);
+    }
+    return box;
+  }
+  function inspect(node) {
+    const {statement, checkpoints, results, ...fields} = node.properties;
+    for (const key of ["caption", "customer_id", "reference_fixture"]) delete fields[key];
+    const props = Object.entries({...fields, ...results}).map(([k,v]) => [human(k), String(v)]);
+    const runtime = el("div", "pw-links");
+    node.runtime.checkpoints.forEach((i, j) => {
+      const [name, status,, stats] = pilot.records[i];
+      runtime.append(el("strong", null, name + " · " + status),
+        el("p", null, stats.map(([value, key]) => value + " " + key.toLowerCase()).join(" · ")),
+        button("Inspect " + name.toLowerCase(), () => openRecord(i), j ? "pw-button" : "pw-button pw-main"));
+    });
+    inspector.replaceChildren(el("span", "pw-kicker", titleFor(node)), el("h2", null, node.name),
+      el("p", null, statement), el("code", "pw-id", node.id), traceButtons(node.id),
+      el("h3", null, "Properties"), list(props), el("h3", null, "Runtime truth"),
+      el("small", null, checkpoints.length ? "Related synthetic checks · recorded results" : "Static source only"),
+      runtime, el("h3", null, "Evidence"), evidence(node.evidence),
+      el("h3", null, "Relationships"), neighbors(node));
+    inspector.scrollTop = 0;
+  }
+
+  // The overview is a stable six-node lens. Search, focus, trace and impact use the complete index.
+  const graph = el("div", "pw-graph");
   const svg = (tag, attrs) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
@@ -138,7 +172,12 @@
   layer.append(defs);
   graph.append(layer);
   const point = id => [112 + id % 3 * 298, id < 3 ? 84 : 326];
-  const links = pilot.edges.map(([from, to, verb]) => {
+  // Keep the long controller-to-ledger diagonal in Focus to avoid covering the owner check.
+  const drawn = links.filter(e => overview.includes(e.source) && overview.includes(e.target) &&
+    !(e.source === ids.controller && e.target === ids.ledger));
+  const lines = drawn.map(edge => {
+    const from = overview.indexOf(edge.source), to = overview.indexOf(edge.target);
+    const verb = relations[edge.relation].label;
     const [x, y] = point(from), [u, v] = point(to);
     const dx = u - x, dy = v - y;
     const t = 1 / Math.max(Math.abs(dx) / 98, Math.abs(dy) / 51);
@@ -151,8 +190,10 @@
     layer.append(group);
     return group;
   });
-  const nodes = pilot.nodes.map(([title, type, caption], i) => {
-    const node = button("", () => focusNode(i), "pw-node");
+  const tiles = overview.map((id, i) => {
+    const {name:title, kind, properties:{caption}} = nodes[id];
+    const type = kindName(kind);
+    const node = button("", () => select(id, "Overview"), "pw-node");
     const [x,y] = point(i);
     node.style.left = x / 8.2 + "%";
     node.style.top = y / 4.1 + "%";
@@ -160,33 +201,112 @@
     graph.append(node);
     return node;
   });
-  function focusNode(id) {
-    const [title, type, caption, description, record] = pilot.nodes[id];
-    const neighbors = el("div", "pw-links");
-    pilot.edges.forEach(([from, to, verb], i) => {
-      const related = from === id || to === id;
-      links[i].classList.toggle("pw-dim", !related);
-      if (!related) return;
-      const other = from === id ? to : from;
-      neighbors.append(button(pilot.nodes[from][0] + " " + verb + " → " + pilot.nodes[to][0],
-        () => { focusNode(other); nodes[other].focus({preventScroll:true}); }));
-    });
-    nodes.forEach((node, i) => node.setAttribute("aria-pressed", String(id === i)));
-    inspector.replaceChildren(el("span", "pw-kicker", type + " / " + caption), el("h2", null, title),
-      el("p", null, description), el("h3", null, "Connections"), neighbors,
-      button("Inspect " + pilot.records[record][0].toLowerCase(), () => openRecord(record), "pw-button pw-main"));
+
+  let current, mode;
+  function drawOverview() {
+    lines.forEach((line, i) => line.classList.toggle("pw-dim",
+      ![drawn[i].source, drawn[i].target].includes(current)));
+    tiles.forEach((tile, i) => tile.setAttribute("aria-pressed", String(overview[i] === current)));
+    stage.replaceChildren(graph, el("p", "pw-caption",
+      "Six key entities. Select a node and choose Focus to explore all its connections."));
   }
-  const canvas = el("section", "pw-canvas");
-  canvas.setAttribute("aria-label", pilot.name + " knowledge graph");
-  const bar = el("div", "pw-tools");
-  bar.append(el("strong", null, "Knowledge graph"), el("span", null,
-    pilot.nodes.length + " entities · " + pilot.edges.length + " relationships"),
-    button("Reset focus", () => focusNode(pilot.focus)));
-  canvas.append(bar, graph, el("p", "pw-caption", "Select an entity to inspect its dependencies and recorded evidence. This graph maps the pilot only."));
-  const split = el("div", "pw-split");
-  split.append(canvas, inspector);
-  discovery.append(heading(pilot.title, pilot.question), split);
-  focusNode(pilot.focus);
+  function directory() {
+    const query = search.value.toLowerCase().trim();
+    const hits = entities.filter(n => [n.name, n.id, ...Object.values(n.properties),
+      ...n.evidence.flatMap(e => [e.path, e.symbol])].join(" ").toLowerCase().includes(query));
+    const grid = el("div", "pw-directory");
+    grid.append(...hits.map(n => reference(n.id)));
+    stage.replaceChildren(el("p", "pw-caption", hits.length ? hits.length + " matching entities" :
+      "No matches. Try a service, rule or source file."), grid);
+  }
+
+  function selector(label, options, value) {
+    const field = el("select");
+    field.setAttribute("aria-label", label);
+    for (const [id, name] of options) field.add(new Option(name, id));
+    field.value = value;
+    return field;
+  }
+  const choices = entities.map(n => [n.id, n.name]);
+  const from = selector("Trace from", choices, overview[0]);
+  const to = selector("Trace to", choices, ids.calculate || ids.reader);
+  const direction = selector("Trace direction", [["directed", "Directed"], ["any", "Either direction"]], "directed");
+  const traceTools = el("div", "pw-trace");
+  const route = el("div", "pw-route");
+  function traceButtons(id) {
+    const actions = el("div", "pw-trace");
+    for (const [label, field] of [["Trace from here", from], ["Trace to here", to]]) {
+      actions.append(button(label, () => {
+        field.value = id;
+        select(id, "Trace");
+      }));
+    }
+    return actions;
+  }
+  for (const field of [from, to, direction]) {
+    field.addEventListener("change", renderPath);
+    const label = el("label", null, field.getAttribute("aria-label"));
+    label.append(field);
+    traceTools.append(label);
+  }
+  function renderPath() {
+    let id = from.value;
+    const path = pilot[direction.value][id][to.value];
+    route.replaceChildren();
+    if (!path) {
+      route.append(el("p", null, id === to.value ? "Select two different entities." :
+        "No directed path. Try either direction to include incoming relationships."));
+      return;
+    }
+    const step = nodeId => reference(nodeId, null, () => select(nodeId, "Trace"));
+    route.append(step(id));
+    for (const edgeId of path) {
+      const edge = edges[edgeId];
+      const reverse = edge.target === id;
+      id = reverse ? edge.source : edge.target;
+      route.append(relationLink(edge, reverse), step(id));
+    }
+    route.append(el("small", null, path.length + " hops · Static dependency path. Select a step to inspect it."));
+  }
+  function trace() {
+    stage.replaceChildren(traceTools, route);
+    renderPath();
+  }
+  function impact() {
+    const affected = pilot.impact[current];
+    const scope = [current, ...affected];
+    const checks = new Set(scope.flatMap(id => nodes[id].runtime.checkpoints));
+    const grid = el("div", "pw-directory");
+    grid.append(...affected.map(id => reference(id)));
+    const review = el("div", "pw-directory");
+    for (const i of checks) review.append(reference(ids["check" + i]));
+    if (!checks.size) review.append(el("p", null, "No recorded check for this selection."));
+    stage.replaceChildren(el("h2", null, "Changing " + nodes[current].name),
+      el("p", null, affected.length ? "Potential dependents within five hops, including data consumers" :
+        "No upstream dependents in this mapping."), grid,
+      el("h3", null, "Related checks to review"), review,
+      el("small", null, "Based on mapped dependencies and their recorded checks. Confirm unlisted callers separately."));
+  }
+  function focus() {
+    const node = nodes[current];
+    stage.replaceChildren(el("h2", null, node.name), el("p", null, "Choose a relationship or a connected entity."),
+      neighbors(node));
+  }
+  const views = {Overview: drawOverview, Entities: directory, Focus: focus, Trace: trace, Impact: impact};
+  const buttons = Object.keys(views).map(name => button(name, () =>
+    select(name === "Overview" && !overview.includes(current) ? overview[1] : current, name)));
+  modes.append(...buttons, search);
+  search.addEventListener("input", () => select(current, "Entities"));
+  function select(id, view) {
+    current = id;
+    mode = view;
+    if (view !== "Entities") search.value = "";
+    buttons.forEach(b => b.setAttribute("aria-pressed", String(b.textContent === mode)));
+    stage.className = mode === "Overview" ? "" : "pw-stage";
+    views[mode]();
+    inspect(nodes[id]);
+  }
+  select(overview[1], "Overview");
 
   const recordButtons = el("div", "pw-tabs");
   const report = el("article", "pw-report");
@@ -202,10 +322,10 @@
     if (reveal) show("run");
   }
   function graphLink(id) {
-    return button("Locate " + pilot.nodes[id][0] + " in Discovery", () => {
+    return button("Locate " + nodes[ids[id]].name + " in Discovery", () => {
       show("discovery");
-      focusNode(id);
-      nodes[id].focus();
+      select(ids[id], "Overview");
+      tiles[overview.indexOf(ids[id])].focus();
     });
   }
   openRecord(pilot.records.length - 1, false);

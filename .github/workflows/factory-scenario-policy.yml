@@ -1,7 +1,7 @@
 name: Factory scenario policy
 on:
   pull_request:
-    paths: ['src/lightyear_factory/**', 'src/lightyear_common/canonical_json.py', 'src/lightyear_control_tower/**', 'src/lightyear_business_rules/**', 'tests/test_constant_evidence.py', 'src/lightyear_mainframe/constant_evidence.py', 'tests/test_scenario_policy.py', 'tests/test_release_grade.py', 'tests/test_threshold*.py', 'tests/test_factory_decisions.py', 'tools/build_factory_decision_review.py', 'src/lightyear_mainframe/systematic_mutation.py', 'docs/factory/**', '.github/workflows/factory-scenario-policy.yml', 'tests/test_intcalc_releasability.py', 'tests/test_claim_scope.py', 'tests/test_equivalence_decisions.py', 'src/lightyear_mainframe/claim_scope.py', 'tools/crosscheck_release_threshold.py', 'src/lightyear_common/settlement.py', 'src/lightyear_common/settlement_proof.py']
+    paths: ['src/lightyear_factory/**', 'src/lightyear_common/canonical_json.py', 'src/lightyear_control_tower/**', 'src/lightyear_business_rules/**', 'tests/test_constant_evidence.py', 'src/lightyear_mainframe/constant_evidence.py', 'tests/test_scenario_policy.py', 'tests/test_release_grade.py', 'tests/test_threshold*.py', 'tests/test_factory_decisions.py', 'tools/build_factory_decision_review.py', 'src/lightyear_mainframe/systematic_mutation.py', 'docs/factory/**', '.github/workflows/factory-scenario-policy.yml', 'tests/test_intcalc_releasability.py', 'tests/test_claim_scope.py', 'tests/test_equivalence_decisions.py', 'src/lightyear_mainframe/claim_scope.py', 'tools/crosscheck_release_threshold.py', 'src/lightyear_common/settlement.py', 'src/lightyear_common/settlement_proof.py', 'src/lightyear_judge/source_check.py']
   push:
     branches: [main]
   workflow_dispatch:

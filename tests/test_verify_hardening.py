@@ -13,6 +13,7 @@ import uuid
 from unittest.mock import patch
 
 from lightyear_judge.policy import disclosure, project, fingerprint
+from lightyear_judge.source_check import inventory
 from lightyear_control_tower.decisions import canonical, digest, verify_envelope
 from lightyear_control_tower.status_export import atomic_new
 from lightyear_mainframe.zos_evidence import read_json
@@ -90,6 +91,15 @@ class ServiceTests(unittest.TestCase):
         (self.eval / "input").write_bytes(b"protected-value-82746")
         self.tower = self.base / "tower"
         self.tower.mkdir()
+        source = self.base / "source"
+        source.mkdir()
+        (source / "program.cob").write_bytes(b"synthetic")
+        statement = self.base / "statement.json"
+        statement.write_bytes(canonical({
+            "schema": "source-use-statement/1", "builder": "Synthetic builder",
+            "used": inventory(source), "left_out": {},
+        }))
+        self.source_check = {"source": str(source), "statement": str(statement)}
         for name, value in (
             ("require_isolation", None),
             ("require_trusted_installation", None),
@@ -113,6 +123,7 @@ class ServiceTests(unittest.TestCase):
             exports=str(self.tower / (name + "-exports")),
             tower_workspace=str(self.tower),
             public_task={},
+            source_check=self.source_check,
             **extra,
         )
         self.service.initialize(root, config)

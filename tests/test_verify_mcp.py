@@ -214,6 +214,8 @@ class VerifyAcceptance(unittest.IsolatedAsyncioTestCase):
             },
         }
         config.update(self.graph_config())
+        if not config["fixture"]:
+            config["source_check"] = self.source_check()
         config["public_task"]["development_manifest_sha256"] = sha(self.manifest.read_bytes())
         config_path = self.private / "config.json"
         config_path.write_bytes(canonical(config))
@@ -266,6 +268,20 @@ class VerifyAcceptance(unittest.IsolatedAsyncioTestCase):
         self.url = "http://127.0.0.1:" + str(json.loads(startup)["port"])
         self.env["LIGHTYEAR_VERIFY_TOKEN"] = (self.root / "token").read_text().strip()
         self.responses = []
+
+    def source_check(self):
+        """Private tasks need every source file accounted for; here, one public program."""
+        from lightyear_judge.source_check import inventory
+
+        source = self.private / "source"
+        source.mkdir()
+        shutil.copyfile(ROOT / "spec/mainframe/public-source/CBACT04C.cbl", source / "CBACT04C.cbl")
+        statement = self.private / "statement.json"
+        statement.write_bytes(canonical({
+            "schema": "source-use-statement/1", "builder": "Acceptance test",
+            "used": inventory(source), "left_out": {},
+        }))
+        return {"source": str(source), "statement": str(statement)}
 
     def as_user(self, uid):
         return ["setpriv", "--reuid", str(uid), "--regid", str(uid), "--clear-groups"]

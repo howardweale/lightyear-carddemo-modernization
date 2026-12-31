@@ -1,0 +1,19 @@
+{
+  "source_commit": "aa36265ea1b7ef7f762748f9d9f2a6ffb06e958a",
+  "source_folder": "factory/clearinghouse/source",
+  "offered": ["acapture.cob", "adraw.cob", "aexpire.cob", "aexpose.cob", "ahold.cob", "ainput.cob", "ainsert.cob", "akeys.cob", "alimits.cob", "aprice.cob", "arelease.cob", "ashare.cob", "asource.cob", "aterm.cob", "bbatch.cob", "bclaims.cob", "bclose.cob", "bcover.cob", "bdaily.cob", "bledger.cob", "bqueue.cob", "breason.cob", "brecon.cob", "breject.cob", "bretire.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dalloc.cob", "dargs.cob", "dclaims.cob", "dclose.cob", "dcredit.cob", "devent.cob", "dinsert.cob", "dmerch.cob", "dorder.cob", "dreserv.cob", "dsource.cob", "dstmt.cob", "dterms.cob", "faccess.cob", "fargs.cob", "fbook.cob", "ffunds.cob", "finflow.cob", "fldfee.cob", "fledger.cob", "flimit.cob", "fpair.cob", "fproof.cob", "freverse.cob", "fround.cob", "ftrfee.cob", "fwdfee.cob"],
+  "not_requested": {
+    "A1": ["adraw.cob", "aexpire.cob", "ainsert.cob", "arelease.cob", "bclaims.cob", "bcover.cob", "bdaily.cob", "bledger.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dcredit.cob", "dmerch.cob", "dorder.cob", "fproof.cob"],
+    "A2": ["adraw.cob", "aexpire.cob", "ainsert.cob", "arelease.cob", "bclaims.cob", "bcover.cob", "bdaily.cob", "bledger.cob", "bqueue.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dcredit.cob", "dmerch.cob", "fproof.cob"],
+    "A3": ["adraw.cob", "ainsert.cob", "arelease.cob", "bclaims.cob", "bcover.cob", "bdaily.cob", "bledger.cob", "bqueue.cob", "bretire.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dcredit.cob", "dmerch.cob", "fproof.cob"],
+    "B1": ["aexpire.cob", "aexpose.cob", "ainsert.cob", "arelease.cob", "bclaims.cob", "bclose.cob", "bcover.cob", "bledger.cob", "breject.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dcredit.cob", "dmerch.cob", "fproof.cob"],
+    "B2": ["aexpire.cob", "ainsert.cob", "arelease.cob", "bclaims.cob", "bclose.cob", "bcover.cob", "bledger.cob", "breject.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dcredit.cob", "dinsert.cob", "dmerch.cob", "fproof.cob"],
+    "B3": ["acapture.cob", "aexpire.cob", "ahold.cob", "ainsert.cob", "akeys.cob", "arelease.cob", "bclaims.cob", "bclose.cob", "bcover.cob", "bledger.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dmerch.cob", "fproof.cob"],
+    "C1": ["aexpire.cob", "aexpose.cob", "ainsert.cob", "arelease.cob", "bclaims.cob", "bcover.cob", "bdaily.cob", "bledger.cob", "bqueue.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dcredit.cob", "dmerch.cob", "dorder.cob"],
+    "C2": ["adraw.cob", "aexpire.cob", "aexpose.cob", "ainsert.cob", "arelease.cob", "bclaims.cob", "bcover.cob", "bledger.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dalloc.cob", "dcredit.cob", "dmerch.cob", "fproof.cob"],
+    "C3": ["aexpire.cob", "aexpose.cob", "ainsert.cob", "bclaims.cob", "bcover.cob", "bdaily.cob", "bledger.cob", "bqueue.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dcredit.cob", "dmerch.cob", "ffunds.cob", "fproof.cob"],
+    "D1": ["aexpire.cob", "aexpose.cob", "ainsert.cob", "akeys.cob", "arelease.cob", "bclaims.cob", "bclose.cob", "bcover.cob", "bledger.cob", "breject.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dmerch.cob", "fproof.cob"],
+    "D2": ["aexpire.cob", "aexpose.cob", "ainsert.cob", "arelease.cob", "bclaims.cob", "bclose.cob", "bcover.cob", "bledger.cob", "breject.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dmerch.cob", "dorder.cob", "fproof.cob"],
+    "D3": ["aexpire.cob", "aexpose.cob", "ainsert.cob", "arelease.cob", "bclaims.cob", "bclose.cob", "bcover.cob", "bledger.cob", "breject.cob", "bsource.cob", "bstamps.cob", "bwallet.cob", "dacct.cob", "dmerch.cob", "dorder.cob", "fproof.cob"]
+  }
+}

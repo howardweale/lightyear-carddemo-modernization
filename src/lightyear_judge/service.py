@@ -22,6 +22,7 @@ from .policy import disclosure, project, fingerprint
 from .ledger import Ledger
 from .review import verify_review, request_review
 from .sandbox import require_isolation, require_trusted_installation
+from .source_check import require_complete
 from lightyear_toolkit.graph_approval import receipt_context, load_approved, SHA
 
 METHODS = {
@@ -72,6 +73,7 @@ def implementation():
 
 
 def initialize(root, config):
+    config = require_complete(config)
     context = config.get("context_projection_sha256")
     if context is not None:
         graph = config["graph_context"]

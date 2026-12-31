@@ -59,6 +59,11 @@ class JudgePackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "never uses: lightyear_mainframe.legacy_twin"):
             package.check_imports(files, self.known)
 
+    def test_a_judge_file_nothing_starts_or_imports_stops_the_build(self):
+        files = {**self.files, package.JUDGE + "unused.py": b"VALUE = 1\n"}
+        with self.assertRaisesRegex(ValueError, "never uses: lightyear_judge.unused"):
+            package.check_imports(files, self.known)
+
     def test_a_changed_build_script_stops_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
             for name, path in package.BUILDERS.items():
@@ -98,14 +103,18 @@ class JudgePackageTests(unittest.TestCase):
     def test_loading_code_by_name_is_followed_or_refused(self):
         policy = "src/lightyear_judge/policy.py"
         for line, reason in (
-            ("importlib.import_module('lightyear_factory')", "lightyear_factory"),
+            ("import_module('lightyear_factory')", "lightyear_factory"),
             ("__import__('lightyear_factory.contracts')", "lightyear_factory"),
             ("importlib.import_module(name)", "Can't tell"),
             ("importlib.import_module('.x', package)", "Can't tell"),
             ("load = importlib.import_module", "Can't tell"),
-            ("from importlib import import_module as load", "Can't tell"),
             ("exec(text)", "Can't tell"),
-            ("runpy.run_path(name)", "Can't tell"),
+            ("from importlib import import_module as load", "imports a loader"),
+            ("import importlib.util", "imports a loader"),
+            ("import pkgutil; pkgutil.resolve_name('lightyear_factory')", "imports a loader"),
+            ("import runpy", "imports a loader"),
+            ("import lightyear_mainframe.nowhere", "lightyear_mainframe.nowhere"),
+            ("from lightyear_mainframe.nowhere import thing", "lightyear_mainframe.nowhere"),
         ):
             files = {**self.files, policy: self.files[policy] + b"\n" + line.encode() + b"\n"}
             with self.subTest(line=line), self.assertRaisesRegex(ValueError, reason):
@@ -117,7 +126,7 @@ class JudgePackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "listed but gone"):
                 package.check_imports(self.files, self.known)
 
-    def test_a_new_judge_file_is_packed_and_a_moved_or_linked_one_stops_the_build(self):
+    def test_a_new_judge_file_is_chosen_and_a_moved_or_linked_one_stops_the_build(self):
         new = package.JUDGE + "added.py"
         self.assertIn(new, package.choose({**self.entries, new: ("100644", "0" * 40)}))
         with self.assertRaisesRegex(ValueError, "plain files"):

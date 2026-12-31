@@ -7,7 +7,7 @@ code with its own tools can use it to have the result checked, without taking ou
 
 It has the judge, the record formats and file comparison it uses, the
 CardDemo reference files, and the third-party notices. Every Python file in it is one
-the judge can reach, and the build stops at one it never uses. That leaves out the
+the judge's commands can import, and the build stops at any other. That leaves out the
 Factory and the test tools that make altered programs. `PACKAGE.json` inside it names the exact source commit and what was left
 out: graph and business-rule commands, factory and CloudBank decisions, Control Tower
 sign-in and the agent toolkit's lane lookup.
@@ -21,14 +21,15 @@ python tools/build_judge_package.py lightyear-judge.zip --commit HEAD
 ```
 
 Check out the commit you want to pack. The builder reads the files from Git and stops if
-the build script itself differs from that commit, so changes you have not committed are
+the project code that does the building differs from that commit, so changes you have not committed are
 never packed and the same commit always gives the same bytes. It prints the package's
 SHA-256.
 
 The build also stops if the judge could reach project code that is neither packed nor on
 the builder's left-out list. It follows import statements, package start-up files and
-code loaded by a fixed name, and refuses code loaded by a name it can't read. It can't
-see through code written to hide what it loads.
+code loaded by a fixed name. It refuses Python's usual tools for loading code by name.
+It can't see through code written to hide what it loads. If one were missed, the judge
+would stop with an error, because the file is not in the package.
 
 ## Install it
 
@@ -71,5 +72,6 @@ this tests the package and says nothing about any translated program.
 - Not yet free of Control Tower code: the judge still uses nine of its files for
   signatures and human decisions.
 - A record can be replayed only by the same package with the same Java and bubblewrap
-  files in the same places, because the judge signs a fingerprint of all of them. Keep
-  each version you used for as long as you need to replay its records.
+  files in the same places, because the judge signs a fingerprint of all of them. The
+  same goes for a task that is still open, and for a full copy of the repository. Keep
+  each installation for as long as you need its tasks or records.

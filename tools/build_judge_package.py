@@ -20,9 +20,12 @@ sys.path.insert(0, str(ROOT / "src"))
 from lightyear_judge import portable  # noqa: E402
 
 JUDGE = "src/lightyear_judge/"
-# These two shape the package, so they must match the chosen commit too.
+# The judge starts here. Everything packed must be reachable from these.
+STARTS = ("lightyear_judge", "lightyear_judge.cli", "lightyear_judge.worker")
+# The project code this build runs, so it must match the chosen commit too.
 BUILDERS = {
     "tools/build_judge_package.py": Path(__file__),
+    "src/lightyear_judge/__init__.py": Path(portable.__file__).with_name("__init__.py"),
     "src/lightyear_judge/portable.py": Path(portable.__file__),
 }
 # Graph context and settlement review are separate tools; new judge files are packed.
@@ -65,10 +68,13 @@ ABSENT = {
         "the agent toolkit's lane lookup",
 }
 # Ways to load or run code by name, which an import statement would not show.
-LOADERS = {
-    "__import__", "import_module", "exec_module", "load_module", "run_module", "run_path",
-    "spec_from_file_location", "exec", "eval",
+LOADERS = {"__import__", "import_module", "exec", "eval"}
+LOADER_MODULES = {
+    "code", "codeop", "importlib", "marshal", "pickle", "pkgutil", "pydoc", "runpy",
+    "shelve", "zipimport",
 }
+# The one packed file that may import a loader: it only asks whether a part is present.
+MAY_ASK = ("src/lightyear_judge/cli.py", "importlib.util.find_spec")
 README = """# Lightyear judge
 
 The judge runs a Java program on private test data in a locked-down space, compares
@@ -124,7 +130,7 @@ def contents(root, entries):
 
 
 def check_builders(root, entries):
-    """Stop unless this script and the archive writer are the ones in the commit."""
+    """Stop unless the project code this build runs is the code in the commit."""
     for name, path in BUILDERS.items():
         ours = path.read_bytes().replace(b"\r\n", b"\n")
         if name not in entries or contents(root, {name: entries[name]})[name] != ours:
@@ -155,10 +161,11 @@ def module(path):
 
 
 def imports(path, source):
-    """Yield every name one file imports, including imports inside functions.
+    """Yield every name one file imports, and whether it has to be a module.
 
-    Loading code by a fixed name counts as an import. Any other use of a loader stops
-    the build, because nobody could tell from the file what it brings in.
+    `from a import b` may name a value in a, so only a has to be one. Imports inside
+    functions count, and so does loading code by a fixed name. Any other use of a loader
+    stops the build, because nobody could tell from the file what it brings in.
     """
     package = path.removeprefix("src/").split("/")[:-1]
     nodes, plain = list(ast.walk(ast.parse(source, path))), set()
@@ -168,19 +175,17 @@ def imports(path, source):
                 and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
                 and not node.args[0].value.startswith(".")):
             plain.add(id(node.func))
-            yield node.args[0].value
+            yield node.args[0].value, True
     for node in nodes:
-        if used_name(node) in LOADERS and id(node) not in plain or (
-                isinstance(node, ast.alias) and node.asname
-                and node.name.split(".")[-1] in LOADERS):
+        if used_name(node) in LOADERS and id(node) not in plain:
             raise ValueError("Can't tell what %s loads" % path)
         if isinstance(node, ast.Import):
-            yield from (alias.name for alias in node.names)
+            yield from ((alias.name, True) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             base = package[:len(package) - node.level + 1] if node.level else []
             base = ".".join([*base, *filter(None, [node.module])])
-            yield base
-            yield from (base + "." + alias.name for alias in node.names)
+            yield base, True
+            yield from ((base + "." + alias.name, False) for alias in node.names)
 
 
 def used_name(node):
@@ -194,20 +199,24 @@ def follow(files, known):
     Importing a.b also runs the start-up file of a, so that is followed as well.
     """
     sources = {module(path): path for path in files if path.endswith(".py")}
-    pending = [name for name in sources if name.split(".")[0] == "lightyear_judge"]
+    pending = [name for name in STARTS if name in sources]
     seen, result = set(pending), set()
     while pending:
         name = pending.pop()
-        for target in imports(sources[name], files[sources[name]]):
+        path = sources[name]
+        for target, certain in imports(path, files[path]):
             parts = target.split(".")
             top = parts[0]
+            if top in LOADER_MODULES and not (
+                    path == MAY_ASK[0] and MAY_ASK[1].startswith(target)):
+                raise ValueError("%s imports a loader: %s" % (path, target))
             chain = {".".join(parts[:count + 1]) for count in range(len(parts))}
             new = (chain & set(sources)) - seen
             seen |= new
             pending.extend(new)
             if target in sources:
                 result |= {(name, parent) for parent in (chain & known) - set(sources)}
-            elif target in known:
+            elif target in known or certain and top in known:
                 result.add((name, target))
             elif top not in known and top not in sys.stdlib_module_names:
                 result.add((name, top))

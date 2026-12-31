@@ -162,17 +162,11 @@ for name, module in list(sys.modules.items()):
 json.dump(answers, sys.stdout)
 """
 
-# Only for a download without Git history: the older evaluators kept in this folder.
-KEPT_COPIES = MappingProxyType({
-    FIRST: {"engine.py": "engine_v1.py"},
-    SECOND: {"engine.py": "engine_v2.py", "strength.py": "strength_v2.py"},
-})
 
-
-def code_fingerprint(folder, files=FILES, copies=MappingProxyType({})):
-    """Hash the evaluator files in a folder; ``copies`` names a kept copy to read instead."""
+def code_fingerprint(folder, files=FILES):
+    """Hash the evaluator files in a folder."""
     # Git may write CRLF on Windows; line endings do not alter Python semantics.
-    return digest({name: sha256((folder / copies.get(name, name)).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    return digest({name: sha256((folder / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
                    for name in files})
 
 
@@ -204,16 +198,13 @@ def replay(receipt, rules, records, public_key):
     if fingerprint == implementation_hash():
         source = "current"
         require(signed == current_answers(*question), mismatch)
-    elif has_history():
+    else:
         evaluator = recorded_evaluator(fingerprint)
         source = evaluator.commit
         require(signed == recorded_answers(*question), mismatch)
         if not evaluator.superseded:
             today = {**current_answers(*question), "evaluator_sha256": fingerprint}
             require(signed == today, "evaluator-answers-changed")
-    else:
-        source = "kept-copy"
-        require(signed == kept_copy_answers(*question), mismatch)
     return dict(status="passed", receipt_sha256=receipt["content_sha256"], rules=len(rules), model_calls=0, evaluator=source)
 
 
@@ -228,11 +219,6 @@ def recorded_evaluator(fingerprint):
     """Return the recorded evaluator for a fingerprint, or refuse an unknown one."""
     require(fingerprint in RECORDED, "evaluator-not-recorded")
     return RECORDED[fingerprint]
-
-
-def has_history():
-    """Say whether this source is a Git checkout, as opposed to a plain download."""
-    return (ROOT / ".git").exists()
 
 
 def recorded_answers(signed, rules, records, public_key):
@@ -279,26 +265,8 @@ def _run(folder, asked):
     return json.loads(finished.stdout)
 
 
-def kept_copy_answers(signed, rules, records, public_key):
-    """Work out the answers with a copy kept in this folder, if it still matches the receipt."""
-    fingerprint = signed.get("evaluator_sha256")
-    require(fingerprint in KEPT_COPIES, "evaluator-history-missing")
-    files = recorded_evaluator(fingerprint).files
-    kept = code_fingerprint(Path(__file__).parent, files, KEPT_COPIES[fingerprint])
-    require(kept == fingerprint, "evaluator-history-missing")
-    if "original_receipt" in signed:
-        return assessment_body(signed["original_receipt"], signed["mutation_assessment"], public_key)
-    if fingerprint == FIRST:
-        from .engine_v1 import check as kept_check
-    else:
-        from .engine_v2 import check as kept_check
-    return {**kept_check(rules, records, visibility=signed["visibility"]), "evaluator_sha256": fingerprint}
-
-
 def assessment_body(original, report, public_key):
     from .strength import assess
-    if original.get("evaluator_sha256") == SECOND:
-        from .strength_v2 import assess
     require(verify_envelope(original, public_key) and verify_envelope(report, public_key), "assessment-signature")
     require(report.get("schema") == "lightyear-rule-mutations/2" and report["receipt_sha256"] == original["content_sha256"]
             and report["rule_set_sha256"] == original["rule_set_sha256"], "assessment-binding")
@@ -313,4 +281,11 @@ def assessment_body(original, report, public_key):
 
 
 def issue_assessment(original, report, signer):
+    """Sign a mutation assessment of a receipt, unless its evaluator is superseded.
+
+    The assessment keeps the receipt's evaluator fingerprint, so it is replayed with
+    that evaluator. Today's code would rate a superseded one's receipt differently.
+    """
+    evaluator = RECORDED.get(original.get("evaluator_sha256"))
+    require(evaluator is None or not evaluator.superseded, "evaluator-superseded")
     return signer.sign(assessment_body(original, report, signer.public))

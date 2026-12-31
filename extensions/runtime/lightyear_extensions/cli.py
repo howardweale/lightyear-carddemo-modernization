@@ -33,10 +33,8 @@ from .pli_conformance import build_conformance_lab, validate_conformance_receipt
 from .pli_proof import build_proof, validate_development_receipt
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="LIGHTYEAR trusted extension foundation")
-    commands = parser.add_subparsers(dest="command", required=True)
-
+def _add_capture_commands(commands) -> None:
+    """Add the catalog and the single capture commands."""
     catalog = commands.add_parser("catalog", help="List registered adapter and language contracts")
     catalog.add_argument("--output", type=Path)
 
@@ -58,6 +56,9 @@ def build_parser() -> argparse.ArgumentParser:
     replay.add_argument("--trusted-key-id")
     replay.add_argument("--trusted-key-env", default="LIGHTYEAR_EXTENSION_EVIDENCE_KEY")
 
+
+def _add_pli_commands(commands) -> None:
+    """Add the PL/I fragment and conformance commands."""
     build_pli = commands.add_parser("build-pli", help="Build a base-graph-bound PL/I extension fragment")
     build_pli.add_argument("--graph", type=Path, required=True)
     build_pli.add_argument("--source-root", type=Path, required=True)
@@ -87,6 +88,9 @@ def build_parser() -> argparse.ArgumentParser:
     validate_pli_conformance.add_argument("--golden", type=Path, required=True)
     validate_pli_conformance.add_argument("--receipt", type=Path, required=True)
 
+
+def _add_pli_proof_commands(commands) -> None:
+    """Add the PL/I proof and attestation commands."""
     build_pli_proof = commands.add_parser(
         "build-pli-proof", help="Build the bounded mixed PL/I development proof"
     )
@@ -116,6 +120,9 @@ def build_parser() -> argparse.ArgumentParser:
     validate_pli_attestation.add_argument("--project-root", type=Path, required=True)
     validate_pli_attestation.add_argument("--artifact-root", type=Path, required=True)
 
+
+def _add_campaign_commands(commands) -> None:
+    """Add the mainframe access campaign commands."""
     fixture_campaign = commands.add_parser(
         "campaign-fixture", help="Run the mainframe access campaign against deterministic responses"
     )
@@ -145,6 +152,9 @@ def build_parser() -> argparse.ArgumentParser:
     validate_campaign.add_argument("--trusted-key-id")
     validate_campaign.add_argument("--trusted-key-env", default="LIGHTYEAR_EXTENSION_EVIDENCE_KEY")
 
+
+def _add_appliance_commands(commands) -> None:
+    """Add the enterprise collector commands."""
     appliance_fixture = commands.add_parser(
         "appliance-fixture",
         help="Build deterministic enterprise collector resilience evidence",
@@ -195,226 +205,327 @@ def build_parser() -> argparse.ArgumentParser:
     appliance_validate.add_argument(
         "--trusted-key-env", default="LIGHTYEAR_EXTENSION_EVIDENCE_KEY"
     )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="LIGHTYEAR trusted extension foundation")
+    commands = parser.add_subparsers(dest="command", required=True)
+    _add_capture_commands(commands)
+    _add_pli_commands(commands)
+    _add_pli_proof_commands(commands)
+    _add_campaign_commands(commands)
+    _add_appliance_commands(commands)
     return parser
+
+
+def _run_build_pli_attestation(args: argparse.Namespace) -> int:
+    """Build the PL/I artifact attestation."""
+    receipt = build_attestation(args.project_root, args.output_root, args.source_commit)
+    return _result(
+        "passed" if receipt["status"] == "passed" else "failed",
+        output=str(args.output_root),
+        content_sha256=receipt["content_sha256"],
+        checks=receipt["checks"],
+    )
+
+
+def _run_validate_pli_attestation(args: argparse.Namespace) -> int:
+    """Check the PL/I artifacts, their origin and signature."""
+    errors = validate_attestation(args.project_root, args.artifact_root)
+    return _result("passed" if not errors else "failed", errors=errors)
+
+
+def _run_catalog(args: argparse.Namespace) -> int:
+    """List the registered adapters and language packs."""
+    payload = {
+        "schema_version": "1.0",
+        "adapters": default_registry().catalog(),
+        "language_packs": [{
+            "id": "lightyear.pli",
+            "version": PACK_VERSION,
+            "language": "PL/I",
+            "status": "development-proof",
+        }],
+    }
+    payload["content_sha256"] = canonical_hash(payload)
+    if args.output:
+        write_json(args.output, payload)
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return 0
+
+
+def _run_appliance_fixture(args: argparse.Namespace, graph: dict) -> int:
+    """Build the collector resilience evidence from fixed responses."""
+    campaign_profile = load_profile(args.campaign_profile)
+    appliance_profile = json.loads(
+        args.appliance_profile.read_text(encoding="utf-8")
+    )
+    fixture = json.loads(args.responses.read_text(encoding="utf-8"))
+    faults = json.loads(args.faults.read_text(encoding="utf-8"))
+    receipt = build_appliance_evidence(
+        appliance_profile,
+        campaign_profile,
+        graph,
+        fixture,
+        faults,
+        args.output_root,
+    )
+    return _result(
+        "passed" if receipt["status"] == "passed" else "failed",
+        output=str(args.output_root),
+        content_sha256=receipt["content_sha256"],
+        checks=receipt["checks"],
+        operations=receipt["operations"],
+    )
+
+
+def _run_appliance_live(args: argparse.Namespace, graph: dict) -> int:
+    """Run the signed collector against authorized HTTPS endpoints."""
+    campaign_profile = load_profile(args.campaign_profile)
+    appliance_profile = json.loads(
+        args.appliance_profile.read_text(encoding="utf-8")
+    )
+    credential = os.environ.get(args.credential_env)
+    signing_value = os.environ.get(args.signing_key_env)
+    if credential is None:
+        raise CampaignError(f"Set {args.credential_env} for read-only mainframe access")
+    if signing_value is None:
+        raise CampaignError(f"Set {args.signing_key_env} to sign live appliance evidence")
+    faults = json.loads(args.faults.read_text(encoding="utf-8"))
+    fault_receipt = run_fault_laboratory(faults, appliance_profile)
+    write_json(args.output_root / "fault-lab.receipt.json", fault_receipt)
+    transport = EnterpriseHttpTransport(
+        args.base_url,
+        credential,
+        auth_mode=args.auth_mode,
+        timeout_seconds=campaign_profile["bounds"]["timeout_seconds"],
+        max_response_bytes=campaign_profile["bounds"]["max_response_bytes"],
+        ca_file=args.ca_file,
+        client_certificate=args.client_certificate,
+        client_key=args.client_key,
+    )
+    receipt = run_appliance(
+        appliance_profile,
+        campaign_profile,
+        graph,
+        transport,
+        args.output_root,
+        collected_at=datetime.now(timezone.utc).isoformat(),
+        resume=args.resume,
+        evidence_class="live",
+        signing_key=signing_value.encode("utf-8"),
+        key_id=args.key_id,
+        fault_receipt=fault_receipt,
+    )
+    return _result(
+        "passed" if receipt["status"] == "passed" else "failed",
+        output=str(args.output_root),
+        content_sha256=receipt["content_sha256"],
+        live_observed=receipt["live_observed"],
+        production_ready=receipt["production_ready"],
+        checks=receipt["checks"],
+        operations=receipt["operations"],
+    )
+
+
+def _run_appliance_validate(args: argparse.Namespace, graph: dict) -> int:
+    """Check the collector checkpoint, captures, faults and receipt."""
+    campaign_profile = load_profile(args.campaign_profile)
+    appliance_profile = json.loads(
+        args.appliance_profile.read_text(encoding="utf-8")
+    )
+    errors = validate_appliance_evidence(
+        appliance_profile,
+        campaign_profile,
+        graph,
+        args.artifact_root,
+        trusted_keys=_trusted_keys(args),
+    )
+    return _result("passed" if not errors else "failed", errors=errors)
+
+
+def _run_build_pli_conformance(args: argparse.Namespace, graph: dict) -> int:
+    """Build the PL/I conformance evidence."""
+    golden, receipt = build_conformance_lab(
+        graph, args.corpus_root, args.manifest, args.support_matrix, args.repository_root
+    )
+    write_json(args.golden_output, golden)
+    write_json(args.receipt, receipt)
+    return _result(
+        receipt["status"], output=str(args.receipt),
+        content_sha256=receipt["content_sha256"], corpus=receipt["corpus"],
+        checks=receipt["checks"],
+    )
+
+
+def _run_validate_pli_conformance(args: argparse.Namespace, graph: dict) -> int:
+    """Check the PL/I conformance evidence."""
+    golden = json.loads(args.golden.read_text(encoding="utf-8"))
+    receipt = json.loads(args.receipt.read_text(encoding="utf-8"))
+    errors = validate_conformance_receipt(receipt, golden, graph)
+    return _result("passed" if not errors else "failed", errors=errors)
+
+
+def _run_build_pli_proof(args: argparse.Namespace, graph: dict) -> int:
+    """Build the mixed PL/I development proof."""
+    fragment = json.loads(args.fragment.read_text(encoding="utf-8"))
+    receipt = build_proof(args.project_root, graph, fragment, args.output_root)
+    return _result(
+        "passed" if receipt["status"] == "passed" else "failed",
+        output=str(args.output_root),
+        content_sha256=receipt["content_sha256"],
+        checks=receipt["checks"],
+    )
+
+
+def _run_validate_pli_proof(args: argparse.Namespace, graph: dict) -> int:
+    """Check a mixed PL/I development receipt."""
+    fragment = json.loads(args.fragment.read_text(encoding="utf-8"))
+    receipt = json.loads(args.receipt.read_text(encoding="utf-8"))
+    errors = validate_development_receipt(receipt, args.project_root, graph, fragment)
+    return _result("passed" if not errors else "failed", errors=errors)
+
+
+def _run_campaign_fixture(args: argparse.Namespace, graph: dict) -> int:
+    """Run the access campaign against fixed responses."""
+    profile = load_profile(args.profile)
+    responses = json.loads(args.responses.read_text(encoding="utf-8"))
+    timestamp = responses.get("collected_at")
+    captures, receipt = collect_campaign(
+        profile,
+        graph,
+        FixtureTransport(responses, profile["bounds"]["max_response_bytes"]),
+        evidence_class="simulated",
+        collected_at=timestamp,
+    )
+    _write_campaign(args.output_root, captures, receipt)
+    return _result(
+        "passed", output=str(args.output_root),
+        content_sha256=receipt["content_sha256"], checks=receipt["checks"],
+    )
+
+
+def _run_campaign_live(args: argparse.Namespace, graph: dict) -> int:
+    """Run the read-only collectors against a live mainframe."""
+    profile = load_profile(args.profile)
+    credential = os.environ.get(args.credential_env)
+    signing_value = os.environ.get(args.signing_key_env)
+    if credential is None:
+        raise CampaignError(f"Set {args.credential_env} for read-only mainframe access")
+    if signing_value is None:
+        raise CampaignError(f"Set {args.signing_key_env} to sign live campaign evidence")
+    transport = BoundedHttpTransport(
+        args.base_url,
+        credential,
+        timeout_seconds=profile["bounds"]["timeout_seconds"],
+        max_response_bytes=profile["bounds"]["max_response_bytes"],
+        ca_file=args.ca_file,
+    )
+    captures, receipt = collect_campaign(
+        profile, graph, transport, evidence_class="live",
+        signing_key=signing_value.encode(), key_id=args.key_id,
+    )
+    _write_campaign(args.output_root, captures, receipt)
+    return _result(
+        "passed", output=str(args.output_root),
+        content_sha256=receipt["content_sha256"], checks=receipt["checks"],
+    )
+
+
+def _run_campaign_validate(args: argparse.Namespace, graph: dict) -> int:
+    """Check a complete access campaign."""
+    profile = load_profile(args.profile)
+    captures, receipt = _read_campaign(args.capture_root)
+    errors = validate_campaign_receipt(
+        receipt, profile, graph, captures, trusted_keys=_trusted_keys(args)
+    )
+    return _result("passed" if not errors else "failed", errors=errors)
+
+
+def _run_build_fixture_capture(args: argparse.Namespace, graph: dict) -> int:
+    """Save one bounded fixture capture."""
+    envelope = FixtureAdapter(args.spec, graph).capture()
+    write_json(args.output, envelope)
+    return _result("passed", output=str(args.output), content_sha256=envelope["content_sha256"])
+
+
+def _run_validate_capture(args: argparse.Namespace, graph: dict) -> int:
+    """Check one adapter evidence envelope."""
+    envelope = json.loads(args.capture.read_text(encoding="utf-8"))
+    errors = validate_envelope(envelope, graph=graph, trusted_keys=_trusted_keys(args))
+    return _result("passed" if not errors else "failed", errors=errors)
+
+
+def _run_replay(args: argparse.Namespace, graph: dict) -> int:
+    """Replay a capture and keep its evidence class."""
+    capture = json.loads(args.capture.read_text(encoding="utf-8"))
+    envelope = RecordedReplayAdapter(capture, graph, _trusted_keys(args)).capture()
+    write_json(args.output, envelope)
+    return _result(
+        "passed",
+        output=str(args.output),
+        content_sha256=envelope["content_sha256"],
+        evidence_class=envelope["evidence_class"],
+    )
+
+
+def _run_build_pli(args: argparse.Namespace, graph: dict) -> int:
+    """Build the PL/I extension fragment and its receipt."""
+    fragment = build_pli_fragment(graph, args.source_root, args.repository_root)
+    errors = validate_pli_fragment(fragment, graph)
+    if errors:
+        return _result("failed", errors=errors)
+    write_json(args.output, fragment)
+    write_json(args.receipt, fragment_receipt(fragment))
+    return _result(
+        "passed",
+        output=str(args.output),
+        content_sha256=fragment["content_sha256"],
+        statistics=fragment["statistics"],
+    )
+
+
+def _run_validate_pli(args: argparse.Namespace, graph: dict) -> int:
+    """Check a PL/I extension fragment."""
+    fragment = json.loads(args.fragment.read_text(encoding="utf-8"))
+    errors = validate_pli_fragment(fragment, graph)
+    return _result("passed" if not errors else "failed", errors=errors)
+
+
+# Each command and the function that runs it.
+COMMANDS = {
+    "build-pli-attestation": _run_build_pli_attestation,
+    "validate-pli-attestation": _run_validate_pli_attestation,
+    "catalog": _run_catalog,
+}
+# These also need the graph named by --graph, which main() loads for them.
+GRAPH_COMMANDS = {
+    "appliance-fixture": _run_appliance_fixture,
+    "appliance-live": _run_appliance_live,
+    "appliance-validate": _run_appliance_validate,
+    "build-pli-conformance": _run_build_pli_conformance,
+    "validate-pli-conformance": _run_validate_pli_conformance,
+    "build-pli-proof": _run_build_pli_proof,
+    "validate-pli-proof": _run_validate_pli_proof,
+    "campaign-fixture": _run_campaign_fixture,
+    "campaign-live": _run_campaign_live,
+    "campaign-validate": _run_campaign_validate,
+    "build-fixture-capture": _run_build_fixture_capture,
+    "validate-capture": _run_validate_capture,
+    "replay": _run_replay,
+    "build-pli": _run_build_pli,
+    "validate-pli": _run_validate_pli,
+}
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.command == "build-pli-attestation":
-            receipt = build_attestation(args.project_root, args.output_root, args.source_commit)
-            return _result(
-                "passed" if receipt["status"] == "passed" else "failed",
-                output=str(args.output_root),
-                content_sha256=receipt["content_sha256"],
-                checks=receipt["checks"],
-            )
-        if args.command == "validate-pli-attestation":
-            errors = validate_attestation(args.project_root, args.artifact_root)
-            return _result("passed" if not errors else "failed", errors=errors)
-        if args.command == "catalog":
-            payload = {
-                "schema_version": "1.0",
-                "adapters": default_registry().catalog(),
-                "language_packs": [{
-                    "id": "lightyear.pli",
-                    "version": PACK_VERSION,
-                    "language": "PL/I",
-                    "status": "development-proof",
-                }],
-            }
-            payload["content_sha256"] = canonical_hash(payload)
-            if args.output:
-                write_json(args.output, payload)
-            print(json.dumps(payload, indent=2, sort_keys=True))
-            return 0
-
-        graph = load_graph(args.graph)
-        if args.command in {"appliance-fixture", "appliance-live", "appliance-validate"}:
-            campaign_profile = load_profile(args.campaign_profile)
-            appliance_profile = json.loads(
-                args.appliance_profile.read_text(encoding="utf-8")
-            )
-            if args.command == "appliance-fixture":
-                fixture = json.loads(args.responses.read_text(encoding="utf-8"))
-                faults = json.loads(args.faults.read_text(encoding="utf-8"))
-                receipt = build_appliance_evidence(
-                    appliance_profile,
-                    campaign_profile,
-                    graph,
-                    fixture,
-                    faults,
-                    args.output_root,
-                )
-                return _result(
-                    "passed" if receipt["status"] == "passed" else "failed",
-                    output=str(args.output_root),
-                    content_sha256=receipt["content_sha256"],
-                    checks=receipt["checks"],
-                    operations=receipt["operations"],
-                )
-            if args.command == "appliance-live":
-                credential = os.environ.get(args.credential_env)
-                signing_value = os.environ.get(args.signing_key_env)
-                if credential is None:
-                    raise CampaignError(f"Set {args.credential_env} for read-only mainframe access")
-                if signing_value is None:
-                    raise CampaignError(f"Set {args.signing_key_env} to sign live appliance evidence")
-                faults = json.loads(args.faults.read_text(encoding="utf-8"))
-                fault_receipt = run_fault_laboratory(faults, appliance_profile)
-                write_json(args.output_root / "fault-lab.receipt.json", fault_receipt)
-                transport = EnterpriseHttpTransport(
-                    args.base_url,
-                    credential,
-                    auth_mode=args.auth_mode,
-                    timeout_seconds=campaign_profile["bounds"]["timeout_seconds"],
-                    max_response_bytes=campaign_profile["bounds"]["max_response_bytes"],
-                    ca_file=args.ca_file,
-                    client_certificate=args.client_certificate,
-                    client_key=args.client_key,
-                )
-                receipt = run_appliance(
-                    appliance_profile,
-                    campaign_profile,
-                    graph,
-                    transport,
-                    args.output_root,
-                    collected_at=datetime.now(timezone.utc).isoformat(),
-                    resume=args.resume,
-                    evidence_class="live",
-                    signing_key=signing_value.encode("utf-8"),
-                    key_id=args.key_id,
-                    fault_receipt=fault_receipt,
-                )
-                return _result(
-                    "passed" if receipt["status"] == "passed" else "failed",
-                    output=str(args.output_root),
-                    content_sha256=receipt["content_sha256"],
-                    live_observed=receipt["live_observed"],
-                    production_ready=receipt["production_ready"],
-                    checks=receipt["checks"],
-                    operations=receipt["operations"],
-                )
-            errors = validate_appliance_evidence(
-                appliance_profile,
-                campaign_profile,
-                graph,
-                args.artifact_root,
-                trusted_keys=_trusted_keys(args),
-            )
-            return _result("passed" if not errors else "failed", errors=errors)
-        if args.command == "build-pli-conformance":
-            golden, receipt = build_conformance_lab(
-                graph, args.corpus_root, args.manifest, args.support_matrix, args.repository_root
-            )
-            write_json(args.golden_output, golden)
-            write_json(args.receipt, receipt)
-            return _result(
-                receipt["status"], output=str(args.receipt),
-                content_sha256=receipt["content_sha256"], corpus=receipt["corpus"],
-                checks=receipt["checks"],
-            )
-        if args.command == "validate-pli-conformance":
-            golden = json.loads(args.golden.read_text(encoding="utf-8"))
-            receipt = json.loads(args.receipt.read_text(encoding="utf-8"))
-            errors = validate_conformance_receipt(receipt, golden, graph)
-            return _result("passed" if not errors else "failed", errors=errors)
-        if args.command in {"build-pli-proof", "validate-pli-proof"}:
-            fragment = json.loads(args.fragment.read_text(encoding="utf-8"))
-            if args.command == "build-pli-proof":
-                receipt = build_proof(args.project_root, graph, fragment, args.output_root)
-                return _result(
-                    "passed" if receipt["status"] == "passed" else "failed",
-                    output=str(args.output_root),
-                    content_sha256=receipt["content_sha256"],
-                    checks=receipt["checks"],
-                )
-            receipt = json.loads(args.receipt.read_text(encoding="utf-8"))
-            errors = validate_development_receipt(receipt, args.project_root, graph, fragment)
-            return _result("passed" if not errors else "failed", errors=errors)
-        if args.command in {"campaign-fixture", "campaign-live", "campaign-validate"}:
-            profile = load_profile(args.profile)
-            if args.command == "campaign-fixture":
-                responses = json.loads(args.responses.read_text(encoding="utf-8"))
-                timestamp = responses.get("collected_at")
-                captures, receipt = collect_campaign(
-                    profile,
-                    graph,
-                    FixtureTransport(responses, profile["bounds"]["max_response_bytes"]),
-                    evidence_class="simulated",
-                    collected_at=timestamp,
-                )
-                _write_campaign(args.output_root, captures, receipt)
-                return _result(
-                    "passed", output=str(args.output_root),
-                    content_sha256=receipt["content_sha256"], checks=receipt["checks"],
-                )
-            if args.command == "campaign-live":
-                credential = os.environ.get(args.credential_env)
-                signing_value = os.environ.get(args.signing_key_env)
-                if credential is None:
-                    raise CampaignError(f"Set {args.credential_env} for read-only mainframe access")
-                if signing_value is None:
-                    raise CampaignError(f"Set {args.signing_key_env} to sign live campaign evidence")
-                transport = BoundedHttpTransport(
-                    args.base_url,
-                    credential,
-                    timeout_seconds=profile["bounds"]["timeout_seconds"],
-                    max_response_bytes=profile["bounds"]["max_response_bytes"],
-                    ca_file=args.ca_file,
-                )
-                captures, receipt = collect_campaign(
-                    profile, graph, transport, evidence_class="live",
-                    signing_key=signing_value.encode(), key_id=args.key_id,
-                )
-                _write_campaign(args.output_root, captures, receipt)
-                return _result(
-                    "passed", output=str(args.output_root),
-                    content_sha256=receipt["content_sha256"], checks=receipt["checks"],
-                )
-            captures, receipt = _read_campaign(args.capture_root)
-            errors = validate_campaign_receipt(
-                receipt, profile, graph, captures, trusted_keys=_trusted_keys(args)
-            )
-            return _result("passed" if not errors else "failed", errors=errors)
-        if args.command == "build-fixture-capture":
-            envelope = FixtureAdapter(args.spec, graph).capture()
-            write_json(args.output, envelope)
-            return _result("passed", output=str(args.output), content_sha256=envelope["content_sha256"])
-        if args.command == "validate-capture":
-            envelope = json.loads(args.capture.read_text(encoding="utf-8"))
-            errors = validate_envelope(envelope, graph=graph, trusted_keys=_trusted_keys(args))
-            return _result("passed" if not errors else "failed", errors=errors)
-        if args.command == "replay":
-            capture = json.loads(args.capture.read_text(encoding="utf-8"))
-            envelope = RecordedReplayAdapter(capture, graph, _trusted_keys(args)).capture()
-            write_json(args.output, envelope)
-            return _result(
-                "passed",
-                output=str(args.output),
-                content_sha256=envelope["content_sha256"],
-                evidence_class=envelope["evidence_class"],
-            )
-        if args.command == "build-pli":
-            fragment = build_pli_fragment(graph, args.source_root, args.repository_root)
-            errors = validate_pli_fragment(fragment, graph)
-            if errors:
-                return _result("failed", errors=errors)
-            write_json(args.output, fragment)
-            write_json(args.receipt, fragment_receipt(fragment))
-            return _result(
-                "passed",
-                output=str(args.output),
-                content_sha256=fragment["content_sha256"],
-                statistics=fragment["statistics"],
-            )
-        if args.command == "validate-pli":
-            fragment = json.loads(args.fragment.read_text(encoding="utf-8"))
-            errors = validate_pli_fragment(fragment, graph)
-            return _result("passed" if not errors else "failed", errors=errors)
+        if args.command in COMMANDS:
+            return COMMANDS[args.command](args)
+        return GRAPH_COMMANDS[args.command](args, load_graph(args.graph))
     except (ExtensionContractError, OSError, json.JSONDecodeError) as exc:
         return _result("failed", errors=[str(exc)])
-    return 2
 
 
 def _result(status: str, **values: object) -> int:

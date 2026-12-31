@@ -61,3 +61,42 @@ progress {width: 100%; accent-color: var(--accent)}
   nav button {font-size: .93rem; padding: .7rem}
   .tag {font-size: .68rem}
 }
+
+.pilot {margin-block: 1.25rem; overflow-wrap: anywhere; container-type: inline-size}
+.pilot-steps {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem}
+.pilot-steps button {display: flex; align-items: center; gap: .5em; font-size: .92rem; padding: .7rem .55rem}
+.pilot-steps span {font: 700 .75rem ui-monospace, monospace; color: var(--accent)}
+.pilot-steps [aria-pressed="true"] {background: #113e3d; color: white; border-color: #113e3d}
+.pilot-steps [aria-pressed="true"] span {color: #92e7d8}
+.pilot-body h3 {font-size: clamp(1.3rem, 3.2cqi, 1.72rem); line-height: 1.2; letter-spacing: -.025em}
+.pilot-body p {max-width: 88ch}
+.pilot-flow, .pilot-stats {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 1.1rem 0; padding: 0; gap: 1.25rem}
+.pilot-flow {list-style: none}
+.pilot-flow li {background: #e5f3ee; border-radius: 7px; position: relative; padding: .75rem .85rem}
+.pilot-flow li + li::before {content: "→"; color: var(--accent); position: absolute; right: 100%;
+  width: 1.25rem; text-align: center; top: 50%; transform: translateY(-50%)}
+.pilot-flow small, .pilot-flow strong {display: block}
+.pilot-flow small {font-weight: 600; color: #365952}
+.pilot-flow strong {font-size: 1rem; color: #103d39}
+.pilot-stats div {display: flex; flex-direction: column-reverse; justify-content: end; padding: 0 .45rem}
+.pilot-stats dt {font-size: .88rem; color: var(--sub)}
+.pilot-stats dd {margin: 0; color: #123c38; line-height: 1.28; font-weight: 700; font-variant-numeric: tabular-nums;
+  font-size: clamp(1.38rem, 4.2cqi, 2.1rem); letter-spacing: -.045em}
+.pilot-body .pilot-note {background: #fff2dc; color: #633815; border-left: 4px solid #ca662b;
+  padding: .7rem .9rem; max-width: none; font-size: .95rem}
+.pilot-foot {display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .45rem; margin-top: 1rem}
+.pilot-foot button:disabled {background: transparent; border-color: var(--line); color: var(--sub); cursor: default}
+@container (max-width: 590px) {
+  .pilot-steps {grid-template-columns: repeat(2, minmax(0, 1fr))}
+  .pilot-flow, .pilot-stats {grid-template-columns: 1fr; gap: .35rem}
+  .pilot-flow li, .pilot-stats div {display: flex; flex-direction: row; gap: .6rem;
+    justify-content: space-between; align-items: center; padding: .4rem .6rem}
+  .pilot-flow li + li::before {content: none}
+  .pilot-flow strong, .pilot-stats dd {text-align: right}
+  .pilot-foot button {font-size: .9rem; padding-inline: .55rem}
+}
+@container (max-width: 350px) {
+  .pilot-foot small {width: 100%; order: -1; text-align: center}
+  .pilot-steps button {font-size: .83rem; padding: .5rem .35rem}
+}

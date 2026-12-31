@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass, field
 from threading import RLock
 
+from .pilots import walkthrough
 from .projection import HISTORIES, registry_for, summarize
 from .registry import EXAMPLES, FIELDS, REGISTRY, SCOPES, Campaign, Observation, dependencies
 
@@ -301,6 +302,9 @@ class Reader:
                     result.update(question=w.question, blocker=w.blocker,
                                   inventory=summarize(registry[scope], current),
                                   checklist=dependencies(w, registry))
+                    pilot = walkthrough(user, w, registry[scope])
+                    if pilot is not None:
+                        result["pilot"] = pilot
                 else:
                     if view is None:
                         if len(self.views) >= 128:

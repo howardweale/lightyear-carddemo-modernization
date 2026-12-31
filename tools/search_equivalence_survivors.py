@@ -1,12 +1,11 @@
 """Coverage-directed bounded public search; only two executed lanes can kill."""
 import json
-from pathlib import Path
 import re
 import shutil
 import subprocess
 from lightyear_mainframe.equivalence_automation import PROGRAMS,digest,sealed
 from lightyear_mainframe.legacy_twin import ROOT,build
-from lightyear_mainframe.scenario_coverage import code,observe
+from lightyear_mainframe.scenario_coverage import code
 from lightyear_mainframe.systematic_mutation import outcome
 from tools.check_factory_review import attempt
 

@@ -1,8 +1,5 @@
 """CI only: private dual freeze; publish one allowlisted hash-only receipt."""
-import argparse
-import contextlib
 import hashlib
-import json
 import os
 from pathlib import Path
 import subprocess

@@ -1,5 +1,5 @@
 """Post-Maven streamed runtime capture; never walk live build directories."""
-import copy,hashlib,json,os,shutil,tempfile,traceback,zipfile
+import copy,hashlib,json,tempfile,traceback,zipfile
 from pathlib import Path,PurePosixPath
 try:
  from .tycho_runtime import path,properties

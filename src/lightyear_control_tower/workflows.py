@@ -7,10 +7,9 @@ code. A request cannot supply executable Python, a command, or a validator.
 import hashlib
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from pathlib import Path
-from carddemo_oracle.compare import validate_normalization_ledger, NORMALIZATION_RULES
+from carddemo_oracle.compare import validate_normalization_ledger
 from .decisions import DecisionConflict, digest, verify_envelope
-from .requests import confined, read_json, read_bytes, identifier
+from .requests import confined, read_json, read_bytes
 from .verification import verify_decision, subject
 from .proposals import proposal_actor
 

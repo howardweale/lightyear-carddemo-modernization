@@ -8,7 +8,7 @@ from decimal import Decimal
 import hashlib
 from pathlib import Path
 
-from .contracts import digest, require, seal, verify
+from .contracts import require, seal, verify
 from .native_reconciliation import rows, state, valid_uuid
 from .application_journey import read_trace, number
 from .boundary_contract import INPUT, check_business_values, expected

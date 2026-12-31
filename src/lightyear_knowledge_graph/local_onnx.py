@@ -5,7 +5,6 @@ specified by sentence-transformers/all-MiniLM-L6-v2. Model execution is opt-in;
 the normal projection search remains keyword plus graph proximity.
 """
 import hashlib
-import json
 from pathlib import Path
 from lightyear_control_tower.decisions import digest
 

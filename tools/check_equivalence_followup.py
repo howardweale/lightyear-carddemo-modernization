@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import time
-from lightyear_mainframe.legacy_twin import ROOT,PROGRAMS,FLAGS,execute,receipt,write_json,sha
+from lightyear_mainframe.legacy_twin import ROOT,PROGRAMS,execute,receipt,write_json,sha
 from lightyear_mainframe.systematic_mutation import generate,apply,outcome
 from lightyear_mainframe.equivalence_evidence import appl_result_census,class_covered,register_dependencies,mutation_threshold_report,amended_threshold_report
 from lightyear_mainframe.targeted_witness import profile

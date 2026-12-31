@@ -59,7 +59,7 @@ from .oracle_source import (
     build_oracle_source_artifacts,
     validate_oracle_postgresql_source_qualification,
 )
-from .postgres import PostgreSQLAdapter, fixture_sql
+from .postgres import PostgreSQLAdapter
 from .rehearsal import build_rehearsal_evidence, validate_rehearsal_evidence
 from .validation import validate_assets
 from .semantic_core import validate_compatibility_ledger

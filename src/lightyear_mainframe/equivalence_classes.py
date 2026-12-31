@@ -1,7 +1,6 @@
 """Narrow typed-IR classes. Match evidence never substitutes for a signature."""
-import re
 from .equivalence_automation import digest, sealed, refs
-from .equivalence_solver import pair, Unsupported
+from .equivalence_solver import pair
 from .scenario_coverage import code
 
 CLASSES = {
@@ -56,7 +55,6 @@ def class_contract(job, head, class_id, matches, packet_path, packet_sha256, mat
 
 def signed_member(authority, request, proof, mutant_id, match, matcher_sha256):
     from .equivalence_automation import verify
-    from .equivalence_compiler import require_ci
     verify(request['class_proof'])
     cp = request['class_proof']; contract = request['contract']
     if cp['matcher_sha256'] != matcher_sha256 or cp['matches'].get(mutant_id) != match:

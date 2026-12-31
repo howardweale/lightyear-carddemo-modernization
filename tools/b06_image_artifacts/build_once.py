@@ -7,7 +7,7 @@ import copy,hashlib,json,re
 from pathlib import Path
 from lightyear_evidence.build_once import descriptor, compare_package, verify_consumer_states
 from .bundle_content import bundle_content_view
-from .tycho_runtime import path,option,properties
+from .tycho_runtime import path,option
 from .application_identity import records as application_records,copies_at as application_copies
 from .transient_sources import classify,copies_at,catalogue
 from .runtime_capture import digest_file

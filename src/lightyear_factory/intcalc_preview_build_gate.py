@@ -7,7 +7,6 @@ records, not native-owner or production-controller proof.
 """
 from dataclasses import asdict
 import codecs
-import hashlib
 import io
 import json
 import math

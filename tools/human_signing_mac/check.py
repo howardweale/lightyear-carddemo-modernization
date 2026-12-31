@@ -16,10 +16,6 @@ for name, item in manifest[arch]["wheels"].items():
     if importlib.metadata.version(name) != item["version"]:
         raise SystemExit("STOP: dependency version mismatch")
 # Imports load extensions and the OS PC/SC framework; never enumerate a token.
-from ykman.device import list_all_devices
-from yubikit.piv import PivSession
-from smartcard import scard
-from tools import human_signing
 from lightyear_execution.signing_key_a import PUBLIC_KEYS
 expected = {
     "controller-receipt": "58c97a1c25b649a8d61b4b36afe5ae8099d953720892f97764021a343e533c8c",

@@ -1,9 +1,7 @@
 """Native lane operations executed inside the private, offline runner container."""
 from __future__ import annotations
-import gzip
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys

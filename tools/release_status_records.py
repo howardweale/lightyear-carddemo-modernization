@@ -3,7 +3,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from tools import carddemo_web_gaps, carddemo_status_record, appl_contract_selection, carddemo_idiomatic_status, carddemo_account_status, retained_intcalc, carddemo_account_scope
 from lightyear_control_tower.decisions import digest

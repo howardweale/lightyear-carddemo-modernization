@@ -13,7 +13,7 @@ from lightyear_data import transfer_observations as protocol
 from lightyear_common import io as common_io
 
 from .contracts import (CalibrationError, MAX_CASES, MAX_RECORDS, MAX_UNITS, count, digest,
-                        exact, implementation, label, read_json, require, seal, sha, verify)
+                        exact, implementation, label, require, sha, verify)
 
 ADAPTERS = {"oracle-postgresql-sql": ".sql", "transfer-observations": ".json"}
 MAX_FILE = 16 * 1024 * 1024

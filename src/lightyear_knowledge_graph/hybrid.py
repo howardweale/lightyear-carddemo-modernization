@@ -4,7 +4,6 @@ The default is keyword plus graph-proximity search. Semantic ranking requires a
 separately pinned local provider and a passing held-out benchmark.
 """
 
-import hashlib
 import math
 import re
 from collections import Counter, deque

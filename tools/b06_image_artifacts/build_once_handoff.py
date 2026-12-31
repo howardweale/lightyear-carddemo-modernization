@@ -6,7 +6,7 @@ A native evidence driver must verify this envelope before any external command.
 import hashlib,json,re
 from datetime import datetime,timezone
 from pathlib import Path
-from lightyear_calibration.contracts import canonical,digest,seal,verify
+from lightyear_calibration.contracts import digest,seal,verify
 from lightyear_control_tower.verification import verify_decision
 from .build_once_practice import validate,audit
 

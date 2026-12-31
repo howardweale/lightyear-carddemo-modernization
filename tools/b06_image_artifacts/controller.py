@@ -16,7 +16,6 @@ import time
 from lightyear_calibration.contracts import canonical, digest, read_json, verify
 from lightyear_control_tower.status_export import atomic_new
 from lightyear_control_tower.verification import verify_decision
-from .extract import LIMITS, verify_catalogue
 
 IMAGE = 'sha256:f3bed005214fbaec7f580a2d27e0dffa7a868bfc913db8c231d6f2b3fe4e0300'
 KIND = 'campaign-authorization'

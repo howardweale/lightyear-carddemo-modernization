@@ -1,6 +1,5 @@
 """Verified, shared APPL-RESULT selection for status, guide and decision packet."""
 from hashlib import sha256
-import json
 from pathlib import Path
 from lightyear_control_tower.factory_selection import load_selection, selection_path
 

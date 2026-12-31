@@ -2,12 +2,10 @@
 import json
 from pathlib import Path
 import shutil
-import tempfile
 import unittest
 
 from tests.test_decision_console_factory import FactoryTests
 from lightyear_control_tower.factory_policy import FactoryDecisions, validate_contract
-from lightyear_control_tower.decisions import digest
 from tools.build_intcalc_signing_requests import build
 
 ROOT = Path(__file__).resolve().parents[1]

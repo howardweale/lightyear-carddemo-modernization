@@ -1,6 +1,5 @@
 """CI host boundary for public reference qualification, not a candidate gate."""
 import argparse
-import json
 import os
 from pathlib import Path
 import platform

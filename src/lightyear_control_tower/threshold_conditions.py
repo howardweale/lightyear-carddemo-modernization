@@ -6,7 +6,7 @@ prove every condition; an empty list can never turn into unconditional authority
 from hashlib import sha256
 from pathlib import Path
 
-from .requests import confined, read_bytes, read_json
+from .requests import confined, read_bytes
 
 DECISIONS = "docs/factory/howard-decisions-2026-10-11b.json"
 DECISIONS_SHA256 = "74fe7a1d88d8740a7f3ba147dfcad8d9355c27c439f02cc5a85f7704b453b0e4"

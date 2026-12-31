@@ -5,7 +5,6 @@ program, provider, signing, admission or process-launch operation is performed.
 """
 from collections import Counter
 import hashlib
-from pathlib import Path
 
 from .records import decode_fixed, decode_text_lines, load_copybook
 from .zos_bindings import ROOT, dataset_binding, load_bindings

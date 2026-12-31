@@ -1,5 +1,5 @@
 """Closed, hash-bound intersection of prior log severity messages; no suppression."""
-import collections,hashlib,json,re
+import hashlib,json,re
 SCHEMA='b06-warning-baseline/1'
 RULES=['ISO UTC timestamp -> <timestamp>','Maven log UUID -> <run-id>',
  '14-digit OSGi build qualifier -> <qualifier>',

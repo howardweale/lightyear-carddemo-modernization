@@ -29,7 +29,7 @@ from lightyear_common.evidence import evidence_floor
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Protocol, Sequence
+from typing import Any, Mapping, Protocol
 import json
 import re
 

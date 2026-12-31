@@ -5,7 +5,6 @@ native admission and cannot substitute for external runtime origin evidence.
 """
 import hashlib
 import io
-import json
 import zipfile
 from pathlib import Path
 from tools.ms94_b06_classfile import Reader

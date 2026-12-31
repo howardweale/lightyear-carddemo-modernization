@@ -8,8 +8,6 @@ import gzip
 import json
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import zipfile
 
 from .contracts import canonical, digest, read_json, require, seal, verify

@@ -4,13 +4,10 @@ No path assumptions are required: proofs cover the entire PIC domain, including
 old receiving state. Aliases, partial writes, divisions, variable arithmetic
 precision and size-error handlers are refused rather than approximated.
 """
-from decimal import Decimal
 from fractions import Fraction
 import json
 import random
-import re
 import subprocess
-from pathlib import Path
 
 from .equivalence_automation import digest, sealed, refs
 from .generic_scenario_ir import expression

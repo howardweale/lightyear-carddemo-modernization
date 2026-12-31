@@ -3,7 +3,7 @@
 No Tower request/decision, campaign authority, database, native pair or model.
 Only an ephemeral in-memory test key exercises the mandatory replay verifier.
 """
-import hashlib,json,subprocess,time,uuid
+import json,subprocess,time,uuid
 from pathlib import Path
 from .controller import IMAGE
 from .runtime_capture import digest_file,atomic_json

@@ -4,7 +4,6 @@ The fixed CLI has live and no-spend rehearsal entries. Live use still requires
 reviewed code, green CI, machine evidence and independent attended approval.
 A public hash is an integrity join, not an authenticated Howard approval.
 """
-from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 import os
 import argparse
@@ -13,7 +12,6 @@ import hashlib
 import hmac
 import secrets
 import warnings
-import shutil
 from pathlib import Path
 import platform
 import sys

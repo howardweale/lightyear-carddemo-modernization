@@ -21,6 +21,8 @@ import tempfile
 from . import evaluation
 from .evaluation import evidence
 
+SOURCE = Path(__file__).resolve().parents[1]
+
 # Written out by hand, so a fault in the judge's own reading shows up as a wrong answer.
 EBCDIC = {" ": 0x40, ".": 0x4B, "-": 0x60, "?": 0x6F, ":": 0x7A}
 for start, letters in (
@@ -183,27 +185,38 @@ def unnoticed(path, public):
     evaluation.replay(path, public)
 
 
+def digest(file):
+    """Fingerprint one file."""
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
 def graded(root, delivery, signer, name):
     """Grade one case like a real program and name everything that differs from its answer."""
     accounts, interest, code, verdict, findings = CASES[name]
     evaluation.run = stand_in(accounts, interest, code)
     jar = root / "program.jar"
     jar.write_bytes(b"no program is started")
+    submitted = digest(jar)
+    supplied = {file.relative_to(delivery).as_posix(): digest(file)
+                for file in delivery.rglob("*") if file.is_file()}
     result, closed, runs = evaluation.evaluate(
         root, delivery, jar, signer, review_root=root / "requests")
     found = [(row["dataset"], row["field"], row["kind"], row["count_band"]) for row in closed]
     if (result, found) != (verdict, [(*row, "1") for row in findings]):
         yield f"{name}: expected {verdict} but got {result}, {found}"
-    # A right verdict also needs saved evidence. An offline replay makes the same checks.
-    if len(runs) != 1 or evaluation.summarize(runs) != (result, closed):
-        yield f"{name}: the saved evidence is missing or doesn't lead to the verdict"
+    # A right verdict also needs saved evidence. The service and a replay check the same things.
+    path = Path(runs[0]["path"]).resolve() if len(runs) == 1 else None
+    if path is None or not path.is_relative_to(root):
+        yield f"{name}: the saved evidence is missing"
         return
-    path = Path(runs[0]["path"]).resolve()
+    if evaluation.summarize(runs) != (result, closed):
+        yield f"{name}: the saved evidence doesn't lead to the verdict"
     evaluation.replay(path, signer.public)
-    graded_jar = evidence.read_json(path / "candidate/execution.json")["jar_sha256"]
-    submitted = hashlib.sha256(jar.read_bytes()).hexdigest()
-    if not path.is_relative_to(root) or graded_jar != submitted:
-        yield f"{name}: the saved evidence belongs to another program or folder"
+    if evidence.read_json(path / "candidate/execution.json")["jar_sha256"] != submitted:
+        yield f"{name}: the saved evidence is about another program"
+    copied = evidence.read_json(path.parent.parent / "manifest.json")["files"]
+    if {file["path"]: file["sha256"] for file in copied} != supplied:
+        yield f"{name}: the saved evidence is about other test files"
     if name == "match":
         yield from misread(path)
         yield from unnoticed(path, signer.public)
@@ -217,6 +230,8 @@ def check(folder):
     finished, problems = 0, []
     before = evaluation.run, evidence.ARRIVALS
     base = Path(folder).resolve()
+    if any(base.iterdir()):
+        raise ValueError("self-test-folder-not-empty")
     deliver(base / "delivery")
     evidence.initialize_key(base / "authority.pem")
     signer = evidence.Signer(base / "authority.pem")
@@ -246,11 +261,20 @@ def main(folder):
 def child_env():
     """Copy the environment for a process that must load only the judge's own code.
 
-    Start it with -P as well, so Python doesn't look in the folder the service was started
-    in. PYTHONPATH can name that folder too, as "." or an empty entry. Only full paths stay.
+    Start it with -P as well, so Python doesn't look in the folder the service was started in.
     """
-    paths = os.environ.get("PYTHONPATH", "").split(os.pathsep)
-    return {**os.environ, "PYTHONPATH": os.pathsep.join(filter(os.path.isabs, paths))}
+    return {**os.environ, "PYTHONPATH": str(SOURCE)}
+
+
+def require_own_path():
+    """Stop if PYTHONPATH makes Python look for code outside the judge's own installation.
+
+    An empty entry counts too, because Python reads it as the current folder.
+    """
+    given = os.environ.get("PYTHONPATH")
+    for folder in given.split(os.pathsep) if given else ():
+        if not os.path.isabs(folder) or not Path(folder).resolve().is_relative_to(SOURCE.parent):
+            raise ValueError("python-path-outside-installation")
 
 
 def outcome():

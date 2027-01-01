@@ -5,6 +5,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import shutil
 from subprocess import CompletedProcess, TimeoutExpired
 import sys
 import tempfile
@@ -46,7 +47,7 @@ class SelfTestTests(unittest.TestCase):
         self.assertEqual(b"\xf1\xf5\xf4\xc3", self_test.mainframe([self_test.amount("15.43", 4)]))
 
     def test_each_broken_judge_is_caught_by_the_right_cases(self):
-        read, evaluate = records._number, evaluation.evaluate
+        read = records._number
 
         def reading(change):
             """Misread every amount on both sides in the same way."""
@@ -67,18 +68,44 @@ class SelfTestTests(unittest.TestCase):
              {"changed program output", "changed mainframe record", "changed verdict"}),
             (patch.object(evaluation, "intake", side_effect=OSError("disk fault")),
              set(self_test.CASES)),
-            # The right verdicts, but no saved evidence behind them.
-            (patch.object(evaluation, "evaluate",
-                          lambda *args, **more: (*evaluate(*args, **more)[:2], [])),
-             set(self_test.CASES)),
-            # The right verdicts, but the evidence names a program nobody submitted.
-            (patch.object(evaluation, "evaluate",
-                          lambda root, delivery, jar, signer, **more:
-                          evaluate(root, delivery, Path(__file__), signer, **more)),
-             set(self_test.CASES)),
         ):
             with self.subTest(expected=expected), broken:
                 self.assertEqual(expected, {row.split(":")[0] for row in self.check()[1]})
+
+    def test_a_right_verdict_with_the_wrong_evidence_is_caught(self):
+        evaluate = evaluation.evaluate
+
+        def no_evidence(*args, **more):
+            return (*evaluate(*args, **more)[:2], [])
+
+        def other_program(root, delivery, jar, signer, **more):
+            return evaluate(root, delivery, Path(__file__), signer, **more)
+
+        def other_files(root, delivery, jar, signer, **more):
+            """Change an interest rate, which these prepared answers don't depend on."""
+            copy = root / "other"
+            shutil.copytree(delivery, copy)
+            rates = next(copy.rglob("before/DISCGRP.bin"))
+            old, new = (self_test.mainframe([self_test.amount(rate, 6)])
+                        for rate in ("15.00", "16.00"))
+            self.assertEqual(1, rates.read_bytes().count(old))
+            rates.write_bytes(rates.read_bytes().replace(old, new))
+            return evaluate(root, copy, jar, signer, **more)
+
+        for broken, problem in ((no_evidence, "the saved evidence is missing"),
+                                (other_program, "the saved evidence is about another program"),
+                                (other_files, "the saved evidence is about other test files")):
+            with self.subTest(problem=problem), patch.object(evaluation, "evaluate", broken):
+                finished, found = self.check()
+                self.assertEqual(len(self_test.CASES), finished)
+                self.assertEqual([f"{name}: {problem}" for name in self_test.CASES], found)
+
+    def test_a_folder_in_use_is_refused_and_left_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "delivery").mkdir()
+            with self.assertRaisesRegex(ValueError, "self-test-folder-not-empty"):
+                self_test.check(tmp)
+            self.assertEqual(["delivery"], [path.name for path in Path(tmp).rglob("*")])
 
     def test_only_a_full_pass_counts(self):
         full = json.dumps(self_test.PASSED).encode()
@@ -131,11 +158,26 @@ class SelfTestTests(unittest.TestCase):
             java.chmod(0o755)
             source = str(Path(self_test.__file__).resolve().parents[1])
             with contextlib.chdir(folder), patch.dict(
-                os.environ, PYTHONPATH=os.pathsep.join(["", ".", source]),
+                os.environ, PYTHONPATH=os.pathsep.join(["", ".", str(folder), source]),
                 PATH=os.pathsep.join([str(java.parent), os.environ["PATH"]]),
             ):
                 self.assertEqual(self_test.PASSED, self_test.outcome())
             self.assertFalse((folder / "loaded").exists())
+
+    def test_the_judge_refuses_search_paths_outside_its_installation(self):
+        home = Path(self_test.__file__).resolve().parents[2]
+        inside, outside = str(home / "src"), str(home.parent / "another-folder")
+        for paths, allowed in (
+            ([], True), ([inside], True), ([inside, str(home)], True), ([outside, inside], False),
+            ([inside, outside], False), (["src"], False), ([".", inside], False), ([inside, ""], False),
+            ([str(home / ".." / "another-folder")], False),
+        ):
+            with self.subTest(paths=paths), patch.dict(os.environ, PYTHONPATH=os.pathsep.join(paths)):
+                if allowed:
+                    self_test.require_own_path()
+                else:
+                    with self.assertRaisesRegex(ValueError, "python-path-outside-installation"):
+                        self_test.require_own_path()
 
     def test_a_stopped_self_test_fails_and_leaves_no_files(self):
         for ending, problem in (

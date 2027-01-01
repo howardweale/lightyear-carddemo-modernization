@@ -106,6 +106,7 @@ class ServiceTests(unittest.TestCase):
             ("require_trusted_installation", None),
             ("implementation", {"test": "a" * 64}),
             ("require_self_test", None),
+            ("require_own_path", None),
         ):
             p = patch.object(service, name, return_value=value)
             p.start()
@@ -324,6 +325,10 @@ for i in range(5):
                           side_effect=ValueError("installation-writable")):
             with self.assertRaisesRegex(ValueError, "installation-writable"):
                 self.judge()
+        with patch.object(self.service, "require_own_path",
+                          side_effect=ValueError("python-path-outside-installation")):
+            with self.assertRaisesRegex(ValueError, "python-path-outside-installation"):
+                self.judge()
         self.service.require_self_test.assert_not_called()
         self.assertFalse((self.base / "task").exists())
 
@@ -344,7 +349,7 @@ for i in range(5):
         import sys
 
         j = self.judge()
-        with (patch.dict(os.environ, PYTHONPATH=":.:src:/opt/judge/src"),
+        with (patch.dict(os.environ, PYTHONPATH=":.:src:/home/builder"),
               patch.object(self.service.subprocess, "run") as worker):
             sent = j.invoke("submit_candidate", dict(
                 request_id=str(uuid.uuid4()), artifact=base64.b64encode(b"PKjar").decode()))
@@ -352,7 +357,8 @@ for i in range(5):
         self.assertTrue(sent["ok"], sent)
         self.assertEqual([sys.executable, "-P", "-m", "lightyear_judge.worker"],
                          worker.call_args.args[0][:4])
-        self.assertEqual("/opt/judge/src", worker.call_args.kwargs["env"]["PYTHONPATH"])
+        self.assertEqual(str(Path(self.service.__file__).resolve().parents[1]),
+                         worker.call_args.kwargs["env"]["PYTHONPATH"])
 
     def test_a_result_from_other_test_files_gives_no_verdict(self):
         """The copy that was graded must match the task's list, here and in replay."""

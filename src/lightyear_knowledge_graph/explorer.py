@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import hmac
+import html
 import ipaddress
 import json
 import mimetypes
@@ -32,6 +33,7 @@ from .evidence_pack import EvidenceStore, load_evidence_pack, validate_evidence_
 from .model import load_graph
 from .ontology import load_ontology
 from .validation import rule_gaps
+from .workload_graphs import CATALOG, DEPENDENCIES, ONTOLOGY, build_workload
 from lightyear_factory.memory import SemanticMemoryStore
 from lightyear_factory.store import DurableStore, EvaluationStore, FactoryRunStore, PortfolioStore
 from lightyear_runtime.engine import load_snapshot as load_runtime_snapshot
@@ -1463,6 +1465,108 @@ class ExplorerServer(ThreadingHTTPServer):
         }
 
 
+_REFERENCE_IDS = {
+    "carddemo": "carddemo-reference",
+    "idempiere": "oracle-customer-large",
+    "cloudbank": "cloudbank-reference",
+}
+_DEMOS = tuple(CATALOG)
+
+
+class DiscoveryIndex(GraphExplorerIndex):
+    """One read-only synthetic estate. No operator history or runtime store attached."""
+
+    def __init__(self, key: str):
+        self.story = CATALOG[key]
+        payload, self.ids = build_workload(key)
+        super().__init__(payload, ontology=ONTOLOGY, projection_only=True)
+        self.key = key
+
+    def perspectives(self):
+        return [dict(id=self.key, name=self.story["title"], root=self.ids["root"],
+                     depth=2, customer_id=self.key, description=self.story["question"])]
+
+    def operator_context(self):
+        stats = self.payload["statistics"]
+        company = dict(id=self.key, name=self.story["name"], evidence_class="synthetic",
+                       node_count=stats["node_count"], edge_count=stats["edge_count"],
+                       rule_count=stats["nodes_by_kind"]["business_rule"])
+        root = self.ids["root"]
+        problem = dict(id=self.key, name=self.story["question"], company_id=self.key, workload_ids=[root])
+        workload = dict(id=root, root=root, name=self.story["title"], problem_id=self.key,
+                        perspective_id=self.key, status=self.node_by_id[root]["properties"]["status"])
+        return dict(companies=[company], customers=[company], problems=[problem], workloads=[workload],
+                    trace=dict(directed=True, limitations=[self.story["conclusion"]]))
+
+    def runtime_projection(self, entity_kind, entity_id):
+        # A checkpoint is contextual evidence, never a measured invocation of a code symbol.
+        refs = (self.node_by_id[entity_id]["properties"]["checkpoints"]
+                if entity_kind == "node" else [])
+        return dict(state="recorded_synthetic" if refs else "static_only", checkpoints=refs,
+                    observation_count=len(refs), live=False)
+
+    def _paths(self, direction):
+        # Bound to one small fixed mapping. Send only edge IDs, never estate data.
+        return {a: {b: [e["id"] for e in path["edges"]] for b in self.node_by_id
+                    if a != b and (path := self.trace(a, b, direction=direction))}
+                for a in self.node_by_id}
+
+    def _impact(self, root):
+        # Consumers point at dependencies. Data flows point the other way.
+        seen = {root}
+        frontier = {root}
+        for _ in range(5):
+            neighbors = set()
+            for source in frontier:
+                for direction, relations in (("in", DEPENDENCIES), ("out", ("EMITS", "PROJECTS"))):
+                    group = self.neighborhood(source, depth=1, direction=direction, relations=relations)
+                    neighbors.update(item["id"] for item in group.nodes)
+            frontier = neighbors - seen
+            seen.update(frontier)
+            if not frontier:
+                break
+        return sorted(seen - {root})
+
+    def snapshot(self):
+        impact = {node: self._impact(node) for node in self.node_by_id}
+        return dict(self.story, ids=self.ids, metadata=self.metadata(), impact=impact,
+                    nodes={n: self.node(n) for n in self.node_by_id},
+                    edges={e: self.edge_by_id[e] for e in self.edge_by_id},
+                    relations=self.relation_definitions, directed=self._paths("directed"), any=self._paths("any"))
+
+
+def _workload_panel(key):
+    # The isolated viewer needs no scripts from the estate or subsequent API requests.
+    encoded = html.escape(json.dumps(DiscoveryIndex(key).snapshot()), quote=False)
+    return (f'<template id="workload-graph">{encoded}</template>'
+            '<script src="pilot-workspace.js?v=2" defer></script>').encode("utf-8")
+
+
+def _discovery_view(body: bytes, requested: str, index: GraphExplorerIndex) -> bytes | None:
+    """Route only supported fixtures or companies present in the loaded graph."""
+    if requested not in (*_REFERENCE_IDS, *_DEMOS):
+        return None
+    companies = {row["id"] for row in index.operator_context()["companies"]}
+    available = [key for key, company in _REFERENCE_IDS.items() if company in companies]
+    if requested not in (*available, *_DEMOS) or body.count(b"<body>") != 1:
+        return None
+    if requested in _DEMOS:
+        # The pilot uses the Tower shell without the estate clients or operator controls.
+        # No live history, preview port, credential or workflow context is carried across.
+        parts = body.split(b"<!-- estate-only -->")
+        end = b"<!-- /estate-only -->"
+        if len(parts) != 5 or any(part.count(end) != 1 for part in parts[1:]):
+            return None
+        body = parts[0] + b"".join(part.split(end)[1] for part in parts[1:])
+        if (body.lower().count(b"<script") != 1 or b'<script src="discovery.js?' not in body
+                or body.count(b"<!-- pilot-panels -->") != 1):
+            return None
+        body = body.replace(b"<!-- pilot-panels -->", _workload_panel(requested))
+    keys = " ".join(available)
+    attrs = f'<body data-discovery="{requested}" data-references="{keys}">'
+    return body.replace(b"<body>", attrs.encode("ascii"))
+
+
 def _preview_link(body: bytes, host: str, port: str) -> bytes:
     """An opt-in link only. Never attach a selection or operator session to the URL."""
     if (host != "127.0.0.1" or not port.isascii() or not port.isdecimal()
@@ -1939,6 +2043,10 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
         }
 
     def _static(self, raw_path: str) -> None:
+        fields = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        if "discovery" in fields and self.path.partition("?")[0] not in {"/", "/index.html"}:
+            self._json({"error": "Unknown Discovery path"}, HTTPStatus.NOT_FOUND)
+            return
         requested = "index.html" if raw_path in {"", "/"} else unquote(raw_path.lstrip("/"))
         candidate = (self.server.viewer_root / requested).resolve()
         if self.server.viewer_root not in candidate.parents and candidate != self.server.viewer_root:
@@ -1949,6 +2057,15 @@ class ExplorerRequestHandler(BaseHTTPRequestHandler):
             return
         content_type, _ = mimetypes.guess_type(candidate.name)
         body = candidate.read_bytes()
+        if "discovery" in fields:
+            target = fields["discovery"]
+            view = (_discovery_view(body, target[0], self.server.index)
+                    if candidate == self.server.viewer_root / "index.html"
+                    and len(fields) == len(target) == 1 else None)
+            if view is None:
+                self._json({"error": "Workload not available in this graph"}, HTTPStatus.NOT_FOUND)
+                return
+            body = view
         preview_port = os.environ.get("LIGHTYEAR_SYNTHETIC_PREVIEW_PORT")
         if (preview_port and requested == "index.html"
                 and self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"):

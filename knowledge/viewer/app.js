@@ -319,7 +319,9 @@ async function initialize() {
     renderEstateBoundary();
     setConnectionStatus("Loading initial estate");
     $("live-endpoint").textContent = `Live endpoint · ${window.location.host}`;
-    populateOperatorContext();
+    const companyId = window.LightyearDiscovery?.company;
+    if (document.body.dataset.discovery && !companyId) throw new Error("Discovery workload unavailable.");
+    populateOperatorContext({ companyId });
     initializeComboboxes();
     populatePerspectives();
     populateLegend();
@@ -408,7 +410,12 @@ function populateOperatorContext(preferred = {}) {
     option.textContent = item.name;
     companies.appendChild(option);
   });
-  if ([...companies.options].some((item) => item.value === preferred.companyId)) companies.value = preferred.companyId;
+  if (preferred.companyId) {
+    companies.value = preferred.companyId;
+    if (companies.value !== preferred.companyId) {
+      throw new Error("This workload is missing from the loaded graph. Reopen Discovery.");
+    }
+  }
   populateProblemOptions(preferred.problemId, preferred.workloadId);
   context.scopes.forEach((item) => {
     const option = document.createElement("option");
@@ -524,6 +531,7 @@ function renderOperatorContext() {
   $("metric-edges").textContent = formatNumber(customer.edge_count);
   $("metric-rules").textContent = formatNumber(customer.rule_count);
   renderEstateTrigger();
+  window.LightyearDiscovery?.syncReference(customer, problem);
   window.LightyearContext?.setEstate(customer);
 }
 
@@ -541,6 +549,10 @@ async function activateSelectedWorkload(resetScope = false) {
     refreshCombobox("technology-scope");
   }
   if (resetScope) toggleEstatePopover(false);
+  // Never display the previous graph under the new workload while a request is pending.
+  $("graph").style.visibility = "hidden";
+  $("density-guard").hidden = true;
+  $("selection-count").textContent = "Loading graph…";
   populatePerspectives(workload.perspective_id);
   renderOperatorContext();
   const perspective = state.meta.perspectives.find((item) => item.id === workload.perspective_id);
@@ -1015,10 +1027,12 @@ async function loadNeighborhood(nodeId, overrideDepth) {
       ? `${state.selection.nodes.length} visible · ${selection.nodes.length} total · packages collapsed`
       : `${state.selection.nodes.length} nodes · ${state.selection.edges.length} links${state.selection.truncated ? " · bounded" : ""}`;
     renderGraph();
+    $("graph").style.visibility = "";
     await inspectNode(nodeId);
     return requestGeneration === state.graphRequestGeneration;
   } catch (error) {
     if (!isAbortError(error) && requestGeneration === state.graphRequestGeneration) {
+      if ($("graph").style.visibility === "hidden") $("selection-count").textContent = "Graph unavailable";
       showInspectorFailure(error.message);
       setError(error);
     }

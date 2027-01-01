@@ -87,6 +87,13 @@ async function verifyIsolation(page) {
   await page.locator(".inventory").waitFor();
   await change("summary", data => { data.inventory.attempts = -1; });
   await blank(/This view is unavailable/);
+  await change("summary", data => { data.pilot.steps[0].stats[0][0] = "999"; });
+  await choose(/Retail/);
+  await blank(/This view is unavailable/);
+  await choose(/Logistics/);
+  await page.locator(".pilot").waitFor();
+  await change("summary", data => { data.allowed_actions = []; });
+  await blank(/Access ended/);
   const openEvidence = async (name, campaign, run) => {
     await choose(name);
     await choose("Inspect history");
@@ -161,6 +168,30 @@ export async function inspectWorkloads(browser, root) {
     assert.equal(await page.locator("#catalog button").count(), 6);
     assert.equal(await page.locator("#detail > *").count(), 0);
     await verifyIsolation(page);
+    await choose(/Retail/);
+    await check("Checkout kept waiting");
+    await choose("Next step");
+    await check("Leave time for the last byte");
+    await choose(/Rollback/);
+    await check("2,042");
+    await choose("Next step");
+    await check("Would the same upgrade take less effort?");
+    await choose("Previous");
+    await check("1,295");
+    await choose(/Logistics/);
+    await check("A hundred orders");
+    assert.equal(await page.locator(".pilot").getByText("2,042").count(), 0);
+    await choose(/Transfer/);
+    await check("Forbidden operations denied");
+    await choose(/Before commit/);
+    await check("Transactions aborted");
+    await choose(/After commit/);
+    await check("Switches recognized");
+    await choose("Start over");
+    await check("A hundred orders");
+    await choose(/APAC Accounting/);
+    await check("No trusted original run");
+    assert.equal(await page.locator(".pilot").count(), 0);
     for (const [name, expected, counts] of [
       [/CardDemo/, "every cent", "2111"], [/iDempiere/, "No ERP connection", "2111"],
       [/CloudBank/, "No cloud environment", "2222"], [/Retail/, "availability-legacy", "2000"],
@@ -183,6 +214,9 @@ export async function inspectWorkloads(browser, root) {
     await page.setViewportSize({width: 390, height: 800});
     await choose(/Retail/);
     await check("availability-legacy");
+    await choose(/Trial/);
+    await check("Proposed teams");
+    assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     await choose("Inspect history");
     await check("No recorded examples");
     assert.equal(await page.locator("progress").count(), 0);
@@ -219,10 +253,13 @@ export async function inspectWorkloads(browser, root) {
     await page.unroute("**/campaigns?**");
     await choose("Refresh catalog");
     await choose(/Logistics/);
+    await check("Writer inventory incomplete");
+    assert.equal(await page.locator(".pilot").count(), 0);
     await choose("Inspect history");
     await choose(/race-01/);
     await choose(/run-017/);
     await page.locator(".stage p").filter({hasText: "attempt-1"}).waitFor();
+    assert.equal(await page.locator(".pilot").count(), 0);
     assert.equal(await page.getByRole("button", {name: /attempt-/}).count(), 0);
 
     // Simulate a transport that still delivers a late failure after abort.

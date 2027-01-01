@@ -1,5 +1,6 @@
 """Hosted synthetic checks only. No external identity service or live estate."""
 from dataclasses import replace
+from hashlib import sha256
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
@@ -49,6 +50,34 @@ class Reading(unittest.TestCase):
 
     def start(self, scope=STOCK):
         return self.get("campaigns", scope, start="1")
+
+    def test_pilot_is_scoped_to_a_complete_inspectable_pair(self):
+        script = (Path(__file__).resolve().parents[1] / "knowledge/preview/reader.js").read_text("utf8")
+        for i, workload in enumerate(REGISTRY):
+            with self.subTest(workload.name):
+                self.user = replace(self.user, scopes=frozenset([workload.scope]), inspect=True)
+                summary = self.get("summary", selection(i))
+                self.assertNotIn("pilot", self.start(selection(i)))
+                if i not in (3, 4):
+                    self.assertNotIn("pilot", summary)
+                    continue
+                pilot = summary["pilot"]
+                self.assertEqual(pilot["key"], "/".join((*workload.scope, workload.reader)))
+                self.assertEqual(pilot["services"], summary["inventory"]["services"])
+                self.assertEqual(len(pilot["steps"]), 4)
+                encoded = json.dumps(pilot, ensure_ascii=False, separators=(",", ":")).encode()
+                self.assertIn(sha256(encoded).hexdigest(), script)
+                pilot["steps"].clear()
+                self.assertEqual(len(self.get("summary", selection(i))["pilot"]["steps"]), 4)
+                self.refused(404, "summary", selection(7 - i))
+                links = tuple(x for x in LINKS if x[1] != workload.scope or
+                              x[2].endswith(summary["inventory"]["services"][0]))
+                with patch("lightyear_preview.projection.LINKS", links):
+                    partial = self.get("summary", selection(i))
+                    self.assertEqual(len(partial["inventory"]["services"]), 1)
+                    self.assertNotIn("pilot", partial)
+                self.user = replace(self.user, inspect=False)
+                self.assertNotIn("pilot", self.get("summary", selection(i)))
 
     def test_inventory_has_no_fallback(self):
         left, right = REGISTRY[0].scope, REGISTRY[1].scope

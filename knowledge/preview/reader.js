@@ -166,8 +166,76 @@ function inventoryPanel(data) {
   return section;
 }
 
+function pilotPanel(pilot) {
+  const panel = element("section", "", "pilot");
+  panel.setAttribute("aria-label", "Synthetic pilot walkthrough");
+  const controls = element("div", "", "pilot-steps");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "Walkthrough steps");
+  const body = element("div", "", "pilot-body");
+  body.setAttribute("aria-live", "polite");
+  body.setAttribute("aria-atomic", "true");
+  let index = 0;
+  const tabs = pilot.steps.map((step, i) => {
+    const tab = button("", () => show(i));
+    tab.append(element("span", String(i + 1).padStart(2, "0")), step.label);
+    return tab;
+  });
+  controls.append(...tabs);
+  const foot = element("div", "", "pilot-foot");
+  const previous = button("Previous", () => show(index - 1));
+  const next = button("Next step", () => show((index + 1) % tabs.length), "primary");
+  const counter = element("small", "");
+  foot.append(previous, counter, next);
+  panel.append(controls, body, foot);
+
+  function show(position) {
+    index = position;
+    const step = pilot.steps[index];
+    tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === index)));
+    const flow = element("ol", "", "pilot-flow");
+    for (const [label, outcome] of step.flow) {
+      const point = element("li", "");
+      point.append(element("small", label), element("strong", outcome));
+      flow.append(point);
+    }
+    const stats = element("dl", "", "pilot-stats");
+    for (const [number, label] of step.stats) {
+      const cell = element("div", "");
+      cell.append(element("dt", label), element("dd", number));
+      stats.append(cell);
+    }
+    const takeaway = element("p", step.note, "pilot-note");
+    body.replaceChildren(element("h3", step.title), element("p", step.text), flow, stats, takeaway);
+    counter.textContent = "Step " + (index + 1) + " of " + tabs.length;
+    next.textContent = index === tabs.length - 1 ? "Start over" : "Next step";
+    if (!index && document.activeElement === previous) tabs[0].focus();
+    previous.disabled = index === 0;
+  }
+  show(0);
+  return panel;
+}
+
+// Pin the two fixture texts to their workload, reader and service inventory.
+// The digest guards accidental swaps and edits. The server still enforces access.
+const walkthroughs = new Map([
+  ["retail/pricing/mixed-versions/paired", "66d5ac76c9aa2154e8a1b69abeec176f33d93460f4b0541f7dc32384c22f79fa"],
+  ["logistics-demo/stock/reserve-last-unit/rule", "628efc990d878013b8f5d0cc1218b2a4f9d8044c5a8f9dcacc5802a0f082f387"]
+]);
+
+async function checkPilot(body, args) {
+  const story = body.pilot;
+  const key = fields.map(k => args[k]).join("/");
+  const expected = walkthroughs.get(key);
+  if (!expected || story?.key !== key || !body.inventory ||
+      JSON.stringify(story.services) !== JSON.stringify(body.inventory.services)) throw Error();
+  const bytes = new TextEncoder().encode(JSON.stringify(story));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  if (Array.from(digest, n => n.toString(16).padStart(2, "0")).join("") !== expected) throw Error();
+}
+
 function drawSummary(summary, pages) {
-  const next = JSON.stringify([summary.inventory, summary.checklist, summary.blocker, summary.question,
+  const next = JSON.stringify([summary.pilot, summary.inventory, summary.checklist, summary.blocker, summary.question,
     pages.map(p => [p.items, p.allowed_actions, p.newer_available, p.total, p.next_cursor])]);
   if (next === signature) return;
   signature = next;
@@ -177,6 +245,13 @@ function drawSummary(summary, pages) {
   detail.replaceChildren(element("p", item.name + " / " + item.problem, "eyebrow"),
     element("h2", item.title), element("p", summary.question), element("p", summary.blocker, "issue"),
     inventoryPanel(summary.inventory), element("h3", "What to check"), list);
+  if (summary.pilot) {
+    const inventory = detail.querySelector(".inventory");
+    inventory.querySelector("h3").textContent = "Separate training inventory";
+    inventory.prepend(element("small", "The sample campaigns below are independent of the pilot."));
+    detail.querySelector(".issue").before(
+      element("p", "Recorded synthetic pilot", "eyebrow"), pilotPanel(summary.pilot));
+  }
   if (pages.length) {
     const stamp = new Date(pages[0].as_of).toLocaleTimeString();
     detail.append(element("p", "History as of " + stamp + (pages[0].newer_available ? " · Newer records available" : "")));
@@ -291,10 +366,18 @@ async function refresh() {
     if (!body.read_context || (readContext && readContext !== body.read_context)) throw 403;
     readContext = body.read_context;
     inspect = inspect && body.allowed_actions.includes("inspect");
-    if (!inspect) body.allowed_actions = [];
+    if (!inspect) {
+      body.allowed_actions = [];
+      delete body.pilot;
+    }
     if (!inspect && (historyState?.path.length > 2 || showingInspect)) throw 403;
     if (name !== "catalog" && (args.registry_revision !== body.registry_revision ||
         fields.some(k => args[k] !== body.scope[k]))) throw Error();
+    if ("pilot" in body) {
+      if (name !== "summary") throw Error();
+      await checkPilot(body, args);
+      if (!live() || expired() || performance.now() - started >= 5000 || Date.now() - wall >= 5000) throw Error();
+    }
     deadline = Math.min(deadline, started + body.session_ms, started + 30000 - body.age_ms);
     if (resources.includes(name)) {
       if (!validPage(name, body, args) || !body.navigation_id || !body.snapshot_id ||
@@ -342,7 +425,8 @@ async function refresh() {
     if (!live()) return;
     if (expired() || performance.now() >= deadline) throw Error();
     drawCatalog(data);
-    showingInspect = inspect && pages.length >= 3;
+    if (!inspect && summary) delete summary.pilot;
+    showingInspect = inspect && (pages.length >= 3 || Boolean(summary?.pilot));
     if (summary) drawSummary(summary, pages);
     notice.textContent = selected ? "Read-only · Synthetic records" :
       (data.items.length ? "Choose a workload to see its scope and evidence." : "No visible workloads.");

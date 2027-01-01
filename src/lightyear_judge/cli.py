@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import sys
 from importlib.util import find_spec
 from pathlib import Path
+from . import self_test
 from .service import Judge, initialize, replay
 from .http import create_server
 
@@ -18,6 +20,7 @@ def main(argv=None):
     if find_spec("lightyear_business_rules"):
         from lightyear_business_rules.cli import parsers as rule_parsers
         rule_parsers(commands)
+    commands.add_parser("self-test", help="grade made-up programs with known answers")
     init = commands.add_parser("init")
     init.add_argument("--data-root", type=Path, required=True)
     init.add_argument("--config", type=Path, required=True)
@@ -47,6 +50,8 @@ def main(argv=None):
         from .graph_cli import execute
         result = execute(args)
         print(json.dumps({"status": "written", "sha256": result["content_sha256"], "model_calls": 0}))
+    elif args.command == "self-test":
+        return self_test.main()
     elif args.command == "init":
         initialize(args.data_root, json.loads(args.config.read_text()))
         print(json.dumps({"status": "initialized", "model_calls": 0}))
@@ -95,4 +100,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

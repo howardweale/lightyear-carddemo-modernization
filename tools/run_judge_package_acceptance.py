@@ -101,6 +101,13 @@ def check_alone(base, target, empty):
             "the command list is not the package's own")
 
 
+def check_known_answers(command, empty):
+    """Confirm the judge's own self-test passes for its user, outside the repository."""
+    done = subprocess.run([*AS_JUDGE, command, "self-test"], cwd=empty, capture_output=True, text=True)
+    require(done.returncode == 0 and json.loads(done.stdout)["status"] == "passed",
+            "the self-test did not pass: " + (done.stdout + done.stderr)[-1000:])
+
+
 def answers(target):
     """Turn the recorded results into the text files a rewritten program would write."""
     sys.dont_write_bytecode = True
@@ -256,12 +263,13 @@ def main():
         programs = stand_ins(base, target)
         private = prepare(base)
         command, session = str(base / "venv/bin/lightyear-judge"), private / "session"
+        check_known_answers(command, empty)
         subprocess.run([*AS_JUDGE, command, "init", "--data-root", str(session),
                         "--config", str(private / "config.json")], cwd=empty, check=True)
         with serving(command, session, empty) as call:
             check_verdicts(call, programs)
         check_replay(command, session, empty)
-    print("JUDGE_PACKAGE: installed alone; match, one-cent difference, failed run, "
+    print("JUDGE_PACKAGE: installed alone; self-test, match, one-cent difference, failed run, "
           "offline replay and refused change all as expected")
 
 

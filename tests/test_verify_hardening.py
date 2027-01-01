@@ -105,6 +105,7 @@ class ServiceTests(unittest.TestCase):
             ("require_isolation", None),
             ("require_trusted_installation", None),
             ("implementation", {"test": "a" * 64}),
+            ("require_self_test", None),
         ):
             p = patch.object(service, name, return_value=value)
             p.start()
@@ -293,6 +294,21 @@ for i in range(5):
             with self.assertRaisesRegex(ValueError, "changed-while-copied"):
                 self.judge("second")
         self.assertFalse((self.base / "second/task.json").exists())
+
+    def test_a_failed_self_test_stops_a_new_task_and_a_submission(self):
+        j = self.judge()
+        self.service.require_self_test.assert_called_once_with()
+        with (patch.object(self.service, "require_self_test", side_effect=ValueError("self-test-failed")),
+              patch.object(self.service.subprocess, "run") as worker):
+            with self.assertRaisesRegex(ValueError, "self-test-failed"):
+                self.judge("second")
+            sent = j.invoke("submit_candidate", dict(
+                request_id=str(uuid.uuid4()), artifact=base64.b64encode(b"PKjar").decode()))
+        self.assertFalse((self.base / "second").exists())
+        self.assertFalse(sent["ok"])
+        worker.assert_not_called()
+        self.assertEqual([], j.accepted())
+        self.assertEqual(5, j.budget()["submissions_left"])
 
     def test_a_result_from_other_test_files_gives_no_verdict(self):
         """The copy that was graded must match the task's list, here and in replay."""

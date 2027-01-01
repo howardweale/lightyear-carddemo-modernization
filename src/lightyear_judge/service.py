@@ -23,6 +23,7 @@ from .policy import disclosure, project, fingerprint
 from .ledger import Ledger
 from .review import verify_review, request_review
 from .sandbox import require_isolation, require_trusted_installation
+from .self_test import require_self_test
 from .source_check import files_sha256, is_practice, list_files, require_complete
 from lightyear_toolkit.graph_approval import receipt_context, load_approved, SHA
 
@@ -107,6 +108,7 @@ def initialize(root, config):
     if config.get("source_check") is not None:
         require_isolation(Path(config["source_check"]["source"]), config["agent_uid"])
     config = require_complete(config, test_files)
+    require_self_test()
     root = Path(root).absolute()
     root.mkdir(mode=0o700)
     require_isolation(root, config["agent_uid"])
@@ -621,6 +623,7 @@ class Judge:
             raise ValueError("judge-implementation-changed")
         if inventory(self.config["evaluation"]) != self.config["evaluation_inventory"]:
             raise ValueError("evaluation-changed")
+        require_self_test()  # Last, so a judge that is out of order uses up no attempt.
         attempt_id = "attempt-" + uuid.uuid4().hex
         path = self.root / "artifacts" / (attempt_id + ".jar")
         path.parent.mkdir(exist_ok=True)

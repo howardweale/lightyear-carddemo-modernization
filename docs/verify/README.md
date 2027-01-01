@@ -145,6 +145,33 @@ overwrites an existing task. Restarting the service preserves budgets and journa
 an interrupted accepted attempt is consumed, becomes indeterminate, and blocks
 new submissions pending operator investigation. A crash cannot reset the budget.
 
+### Known answers first
+
+The judge grades a small set of made-up records with known answers before it creates a
+task, and again before each submission. If any answer comes out wrong, it refuses, and
+the submission uses up no attempt. To see the details, use the judge account:
+
+```sh
+sudo -u lyjudge /opt/lightyear-verify-venv/bin/lightyear-judge self-test
+```
+
+| Case | Right answer |
+| --- | --- |
+| The same results | Match |
+| One cent out on one account | Difference, naming the balance |
+| The right amount with the wrong sign | Difference, naming the amount |
+| A missing record, or an extra one | Difference, naming which |
+| An amount that isn't a number | Inconclusive |
+| Right results from a program that reports failure | Inconclusive |
+
+It also compares the amounts the judge read from the mainframe bytes with the amounts
+put in. Without that, a mistake made on both sides would look like a match. Last, it
+changes a saved output, a mainframe record and a verdict, and expects each replay to refuse.
+
+The records are written with separate tables, not the judge's own reading code. The
+self-test doesn't start a Java program, so it says nothing about the sandbox, and it
+covers only the interest calculation's record formats. Those have no packed decimals.
+
 Provision **only** the contents of `session/token` into the agent launcher's
 `LIGHTYEAR_VERIFY_TOKEN` environment through the operator's local secret channel.
 Do not copy the private key, evaluation data, config or entire session folder.

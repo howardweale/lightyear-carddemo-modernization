@@ -3,12 +3,15 @@
 import contextlib
 from io import StringIO
 import json
-from subprocess import CompletedProcess
+import os
+from pathlib import Path
+from subprocess import CompletedProcess, TimeoutExpired
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from lightyear_judge import evaluation, self_test
+from lightyear_judge import cli, evaluation, self_test
 from lightyear_mainframe import records, zos_bridge
 
 
@@ -21,7 +24,7 @@ class SelfTestTests(unittest.TestCase):
 
     def test_a_sound_judge_gets_every_answer_right(self):
         before = evaluation.run, evaluation.evidence.ARRIVALS
-        self.assertEqual([], self_test.check())
+        self.assertEqual((len(self_test.CASES), []), self_test.check())
         self.assertEqual(before, (evaluation.run, evaluation.evidence.ARRIVALS))
 
     def test_the_handwritten_records_are_well_formed(self):
@@ -39,7 +42,7 @@ class SelfTestTests(unittest.TestCase):
         self.assertEqual(b"\xf1\xf5\xf4\xc3", self_test.mainframe([self_test.amount("15.43", 4)]))
 
     def test_each_broken_judge_is_caught_by_the_right_cases(self):
-        read = records._number
+        read, evaluate = records._number, evaluation.evaluate
 
         def reading(change):
             """Misread every amount on both sides in the same way."""
@@ -60,34 +63,88 @@ class SelfTestTests(unittest.TestCase):
              {"changed program output", "changed mainframe record", "changed verdict"}),
             (patch.object(evaluation, "intake", side_effect=OSError("disk fault")),
              set(self_test.CASES)),
+            # The right verdicts, but no saved evidence behind them.
+            (patch.object(evaluation, "evaluate",
+                          lambda *args, **more: (*evaluate(*args, **more)[:2], [])),
+             set(self_test.CASES)),
         ):
             with self.subTest(expected=expected), broken:
-                self.assertEqual(expected, {row.split(":")[0] for row in self_test.check()})
+                self.assertEqual(expected, {row.split(":")[0] for row in self_test.check()[1]})
 
     def test_only_a_full_pass_counts(self):
         full = json.dumps(self_test.PASSED).encode()
         fewer = json.dumps({**self_test.PASSED, "cases": 1}).encode()
         for code, printed, passes in ((0, full + b"\n", True), (1, full, False),
-                                      (0, b"", False), (0, fewer, False)):
+                                      (0, b"", False), (0, fewer, False), (0, b"[]", False)):
             with self.subTest(code=code, printed=printed), patch.object(
-                self_test.subprocess, "run", return_value=CompletedProcess([], code, printed)
+                self_test.subprocess, "run", return_value=CompletedProcess([], code, printed, b"")
             ) as started:
                 if passes:
                     self_test.require_self_test()
                 else:
                     with self.assertRaisesRegex(ValueError, "self-test-failed"):
                         self_test.require_self_test()
-                self.assertEqual([sys.executable, "-m", "lightyear_judge.self_test"],
+                self.assertEqual([sys.executable, "-P", "-m", "lightyear_judge.self_test"],
                                  started.call_args.args[0])
 
     def test_the_command_reports_what_went_wrong(self):
-        for problems, code, status in (([], 0, "passed"), (["one cent: missed"], 1, "failed")):
-            with patch.object(self_test, "check", return_value=problems):
-                with contextlib.redirect_stdout(StringIO()) as printed:
-                    self.assertEqual(code, self_test.main())
-            result = json.loads(printed.getvalue())
-            self.assertEqual(status, result["status"])
-            self.assertEqual(problems, result.get("problems", []))
+        every = len(self_test.CASES)
+        for finished, problems, expected in (
+            (every, [], self_test.PASSED),
+            (every, ["one cent: missed"], {"status": "failed", "problems": ["one cent: missed"]}),
+            (1, [], {"status": "failed", "problems": [f"only 1 of {every} cases were finished"]}),
+        ):
+            code = 0 if expected == self_test.PASSED else 1
+            with (self.subTest(finished=finished, problems=problems),
+                  patch.object(self_test, "check", return_value=(finished, list(problems))),
+                  contextlib.redirect_stdout(StringIO()) as printed):
+                self.assertEqual(code, self_test.main())
+                self.assertEqual(expected, json.loads(printed.getvalue()))
+            # The operator's command passes on what the separate process found.
+            with (self.subTest(command=expected),
+                  patch.object(self_test, "outcome", return_value=expected),
+                  contextlib.redirect_stdout(StringIO()) as printed):
+                self.assertEqual(code, cli.main(["self-test"]))
+                self.assertEqual(expected, json.loads(printed.getvalue()))
+
+    def test_code_in_the_working_folder_is_never_loaded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            trap = f"open({str(folder / 'loaded')!r}, 'w').close()\n"
+            (folder / "lightyear_judge").mkdir()
+            for name in ("json.py", "lightyear_judge/__init__.py", "lightyear_judge/self_test.py"):
+                (folder / name).write_text(trap)
+            java = folder / "bin" / ("java.exe" if os.name == "nt" else "java")
+            java.parent.mkdir()
+            java.write_bytes(b"any file will do")
+            java.chmod(0o755)
+            with contextlib.chdir(folder), patch.dict(
+                os.environ, PYTHONPATH=str(Path(self_test.__file__).resolve().parents[1]),
+                PATH=os.pathsep.join([str(java.parent), os.environ["PATH"]]),
+            ):
+                self.assertEqual(self_test.PASSED, self_test.outcome())
+            self.assertFalse((folder / "loaded").exists())
+
+    def test_a_stopped_self_test_fails_and_leaves_no_files(self):
+        for ending, problem in (
+            (TimeoutExpired("self-test", self_test.TIME_LIMIT), "no answer in 20 seconds"),
+            (CompletedProcess([], -9, b"", b"killed"), "it stopped without a full result"),
+        ):
+            used = []
+
+            def stopped(*args, **more):
+                used.append(Path(more["env"]["TMPDIR"]))
+                (used[0] / "authority.pem").write_bytes(b"half-written")
+                if isinstance(ending, Exception):
+                    raise ending
+                return ending
+
+            with (self.subTest(problem=problem),
+                  patch.object(self_test.subprocess, "run", side_effect=stopped) as started):
+                result = self_test.outcome()
+                self.assertEqual(("failed", problem), (result["status"], result["problems"][0]))
+                self.assertEqual(self_test.TIME_LIMIT, started.call_args.kwargs["timeout"])
+                self.assertFalse(used[0].exists())
 
 
 if __name__ == "__main__":

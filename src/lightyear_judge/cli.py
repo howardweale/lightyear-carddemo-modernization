@@ -20,7 +20,7 @@ def main(argv=None):
     if find_spec("lightyear_business_rules"):
         from lightyear_business_rules.cli import parsers as rule_parsers
         rule_parsers(commands)
-    commands.add_parser("self-test", help="grade made-up programs with known answers")
+    commands.add_parser("self-test", help="grade made-up records with known answers")
     init = commands.add_parser("init")
     init.add_argument("--data-root", type=Path, required=True)
     init.add_argument("--config", type=Path, required=True)
@@ -51,7 +51,9 @@ def main(argv=None):
         result = execute(args)
         print(json.dumps({"status": "written", "sha256": result["content_sha256"], "model_calls": 0}))
     elif args.command == "self-test":
-        return self_test.main()
+        result = self_test.outcome()
+        print(json.dumps(result))
+        return 0 if result == self_test.PASSED else 1
     elif args.command == "init":
         initialize(args.data_root, json.loads(args.config.read_text()))
         print(json.dumps({"status": "initialized", "model_calls": 0}))

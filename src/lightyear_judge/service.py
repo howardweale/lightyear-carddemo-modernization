@@ -108,11 +108,11 @@ def initialize(root, config):
     if config.get("source_check") is not None:
         require_isolation(Path(config["source_check"]["source"]), config["agent_uid"])
     config = require_complete(config, test_files)
+    require_trusted_installation(config["agent_uid"])
     require_self_test()
     root = Path(root).absolute()
     root.mkdir(mode=0o700)
     require_isolation(root, config["agent_uid"])
-    require_trusted_installation(config["agent_uid"])
     require_isolation(Path(config["evaluation"]), config["agent_uid"])
     if "build_minutes" in config:
         raise ValueError("use-attempt-slots-not-build-minutes")
@@ -629,7 +629,11 @@ class Judge:
         path.parent.mkdir(exist_ok=True)
         with path.open("xb") as f:
             f.write(raw)
-        reservation = self.ledger.reserve(self.config["content_sha256"], attempt_id)
+        try:
+            reservation = self.ledger.reserve(self.config["content_sha256"], attempt_id)
+        except Exception:
+            path.unlink()  # Another task took the last shared attempt.
+            raise
         attempt = self.append(
             "accepted",
             inventory_reservation=reservation,
@@ -649,6 +653,7 @@ class Judge:
             subprocess.run(
                 [
                     sys.executable,
+                    "-P",  # Never load code from the folder the service was started in.
                     "-m",
                     "lightyear_judge.worker",
                     str(self.root),

@@ -148,8 +148,9 @@ new submissions pending operator investigation. A crash cannot reset the budget.
 ### Known answers first
 
 The judge grades a small set of made-up records with known answers before it creates a
-task, and again before each submission. If any answer comes out wrong, it refuses, and
-the submission uses up no attempt. To see the details, use the judge account:
+task, and again before each submission. If any answer comes out wrong, or there is no
+answer in 20 seconds, it refuses, and the submission uses up no attempt. To see the
+details, use the judge account:
 
 ```sh
 sudo -u lyjudge /opt/lightyear-verify-venv/bin/lightyear-judge self-test
@@ -254,6 +255,8 @@ preserve the inner signed envelope byte-for-byte.
 `{ok:true, attempt_id:"attempt-…", verdict:"pending"}` before evaluation completes.
 Poll `get_verdict` at intervals of at least two seconds until it is no longer
 pending, then fetch the signed public receipt. `get_budget` remains responsive.
+The exception is the self-test at the start of a submission. Other requests wait for it,
+for about 20 seconds at most.
 There is at most one active candidate per task; idempotent retries return the same
 attempt. A second new submission while pending is refused without consuming it.
 The evaluator is a separate process, so task-private arrival roots cannot race

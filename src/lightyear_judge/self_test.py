@@ -10,6 +10,7 @@ place of its output, so this does not test the sandbox.
 
 from itertools import starmap
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -52,6 +53,7 @@ CASES = {
                        [(ACCOUNT_FILE, "$record", "nonzero-return-code")]),
 }
 PASSED = {"status": "passed", "cases": len(CASES)}
+TIME_LIMIT = 20  # Seconds. A builder's own request gives up after 30.
 
 
 def amount(value, width):
@@ -180,54 +182,85 @@ def unnoticed(path, public):
     evaluation.replay(path, public)
 
 
+def graded(root, delivery, signer, name):
+    """Grade one case like a real program and name everything that differs from its answer."""
+    accounts, interest, code, verdict, findings = CASES[name]
+    evaluation.run = stand_in(accounts, interest, code)
+    jar = root / "program.jar"
+    jar.write_bytes(b"no program is started")
+    result, closed, runs = evaluation.evaluate(
+        root, delivery, jar, signer, review_root=root / "requests")
+    found = [(row["dataset"], row["field"], row["kind"], row["count_band"]) for row in closed]
+    if (result, found) != (verdict, [(*row, "1") for row in findings]):
+        yield f"{name}: expected {verdict} but got {result}, {found}"
+    # A right verdict also needs the saved evidence that leads to it, as a replay does.
+    if len(runs) != 1 or evaluation.summarize(runs) != (result, closed):
+        yield f"{name}: the saved evidence is missing or doesn't lead to the verdict"
+    elif name == "match":
+        yield from misread(Path(runs[0]["path"]))
+        yield from unnoticed(Path(runs[0]["path"]), signer.public)
+
+
 def check():
-    """Grade every case and say what went wrong in plain sentences. None means it passed."""
-    problems = []
+    """Grade every case. Return how many were finished and what went wrong in plain words."""
+    finished, problems = 0, []
     before = evaluation.run, evidence.ARRIVALS
-    with tempfile.TemporaryDirectory(prefix="judge-self-test-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="self-test-") as scratch:
         base = Path(scratch).resolve()
         deliver(base / "delivery")
-        (base / "program.jar").write_bytes(b"no program is started")
         evidence.initialize_key(base / "authority.pem")
         signer = evidence.Signer(base / "authority.pem")
         try:
-            for name, (accounts, interest, code, verdict, findings) in CASES.items():
+            for name in CASES:
                 root = base / name.replace(" ", "-")
                 root.mkdir()
-                evaluation.run = stand_in(accounts, interest, code)
                 try:
-                    result, closed, runs = evaluation.evaluate(
-                        root, base / "delivery", base / "program.jar", signer,
-                        review_root=root / "requests")
-                    found = [(row["dataset"], row["field"], row["kind"], row["count_band"])
-                             for row in closed]
-                    if (result, found) != (verdict, [(*row, "1") for row in findings]):
-                        problems.append(f"{name}: expected {verdict} but got {result}, {found}")
-                    if name == "match":
-                        problems += misread(Path(runs[0]["path"]))
-                        problems += unnoticed(Path(runs[0]["path"]), signer.public)
+                    problems += graded(root, base / "delivery", signer, name)
+                    finished += 1
                 except Exception as error:
                     problems.append(f"{name}: stopped with {type(error).__name__}, {error}")
         finally:
             evaluation.run, evidence.ARRIVALS = before
-    return problems
+    return finished, problems
 
 
 def main():
     """Print the result. The exit code is 1 if any known answer came out wrong."""
-    problems = check()
+    finished, problems = check()
+    if finished != len(CASES):
+        problems.append(f"only {finished} of {len(CASES)} cases were finished")
     print(json.dumps({"status": "failed", "problems": problems} if problems else PASSED))
     return 1 if problems else 0
 
 
-def require_self_test():
-    """Start the self-test as its own process, like the grader, and stop unless it passes.
+def outcome():
+    """Do the self-test in its own process, like the grader, and return what it found.
 
     Grading sets a folder for the whole process, so it can't share the service's process.
+    -P keeps Python from loading code from the folder the service was started in. This
+    process owns the temporary folder, so nothing is left behind if the other one is stopped.
     """
-    done = subprocess.run([sys.executable, "-m", "lightyear_judge.self_test"],
-                          stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
-    if done.returncode != 0 or done.stdout.strip() != json.dumps(PASSED).encode():
+    with tempfile.TemporaryDirectory(prefix="self-test-") as scratch:
+        try:
+            done = subprocess.run(
+                [sys.executable, "-P", "-m", "lightyear_judge.self_test"],
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=TIME_LIMIT,
+                env={**os.environ, "TMPDIR": scratch})
+        except subprocess.TimeoutExpired:
+            return {"status": "failed", "problems": [f"no answer in {TIME_LIMIT} seconds"]}
+    try:
+        result = json.loads(done.stdout)
+        if (done.returncode, result) == (0, PASSED) or result["status"] == "failed":
+            return result
+    except (KeyError, TypeError, ValueError):
+        pass
+    return {"status": "failed", "problems": [
+        "it stopped without a full result", done.stderr.decode("utf-8", "replace")[-500:]]}
+
+
+def require_self_test():
+    """Stop unless every known answer comes out right."""
+    if outcome() != PASSED:
         raise ValueError("self-test-failed")
 
 

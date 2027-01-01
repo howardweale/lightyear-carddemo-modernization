@@ -67,16 +67,34 @@ def install(package, base):
     return target
 
 
+FIND = """
+import importlib.util, json, sys
+
+def present(name):
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError:  # The package it belongs to is not there either.
+        return False
+
+print(json.dumps([name for name in json.load(sys.stdin) if present(name)]))
+"""
+
+
+def modules(source):
+    """Name every project module under a source folder."""
+    parts = (path.relative_to(source).with_suffix("").parts for path in source.rglob("*.py"))
+    return sorted({".".join(p[:-1] if p[-1] == "__init__" else p) for p in parts})
+
+
 def check_alone(base, target, empty):
     """Confirm no other project code can be imported and no left-out command is offered."""
-    names = sorted(p.name for p in (ROOT / "src").iterdir() if (p / "__init__.py").is_file())
-    packed = sorted(p.name for p in (target / "src").iterdir() if (p / "__init__.py").is_file())
-    script = ("import importlib.util, json, sys; "
-              "print(json.dumps([n for n in sys.argv[1:] if importlib.util.find_spec(n)]))")
+    names, packed = modules(ROOT / "src"), modules(target / "src")
     found = json.loads(subprocess.check_output(
-        [str(base / "venv/bin/python"), "-c", script, *names], cwd=empty))
-    require(found == packed and "lightyear_factory" not in found,
-            "unexpected project code is importable: " + ", ".join(found))
+        [str(base / "venv/bin/python"), "-c", FIND], cwd=empty, input=json.dumps(names).encode()))
+    require(found == packed, "unexpected project code is importable: "
+            + ", ".join(sorted(set(found) ^ set(packed))))
+    require(not {"lightyear_factory", "lightyear_mainframe.legacy_twin"} & set(found),
+            "it holds code that writes or alters programs")
     offered = subprocess.check_output([str(base / "venv/bin/lightyear-judge"), "--help"],
                                       cwd=empty, text=True)
     require("serve" in offered and "graph-project" not in offered and "rule-check" not in offered,

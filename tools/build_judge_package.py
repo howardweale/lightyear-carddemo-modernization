@@ -1,9 +1,9 @@
 """Build the standalone judge package from one exact commit.
 
-The package holds the judge and what it needs to run, and none of the code that
-writes programs. It is read from Git, not the working folder, so the same commit
-always gives the same bytes. The build stops if the judge could reach a project
-module that is neither packed nor listed here as left out.
+The package holds the judge and only the project code it uses. Everything is read from
+Git, and the build stops unless this script is the one in the chosen commit, so the
+same commit always gives the same bytes. It also stops if the judge could reach a
+project module that is neither packed nor listed here as left out.
 """
 
 import argparse
@@ -17,9 +17,17 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from lightyear_judge.portable import archive  # noqa: E402
+from lightyear_judge import portable  # noqa: E402
 
 JUDGE = "src/lightyear_judge/"
+# The judge starts here. Everything packed must be reachable from these.
+STARTS = ("lightyear_judge", "lightyear_judge.cli", "lightyear_judge.worker")
+# The project code this build runs, so it must match the chosen commit too.
+BUILDERS = {
+    "tools/build_judge_package.py": Path(__file__),
+    "src/lightyear_judge/__init__.py": Path(portable.__file__).with_name("__init__.py"),
+    "src/lightyear_judge/portable.py": Path(portable.__file__),
+}
 # Graph context and settlement review are separate tools; new judge files are packed.
 LEFT_OUT = tuple(JUDGE + name + ".py" for name in (
     "graph_cli", "graph_projection", "portable",
@@ -32,6 +40,12 @@ NAMED = (
     )),
     *("src/lightyear_toolkit/" + name + ".py" for name in (
         "__init__", "graph_approval", "workspace",
+    )),
+    # The rest of the mainframe package makes altered programs for testing. The judge
+    # never uses it.
+    *("src/lightyear_mainframe/" + name + ".py" for name in (
+        "__init__", "records", "source", "zos_bindings", "zos_bridge",
+        "zos_compare", "zos_evidence", "zos_intake", "zos_logs",
     )),
     *("src/lightyear_common/" + name + ".py" for name in ("__init__", "io", "trust")),
     *("src/carddemo_oracle/" + name + ".py" for name in ("__init__", "compare", "records")),
@@ -53,6 +67,17 @@ ABSENT = {
     ("lightyear_toolkit.workspace", "lightyear_control_tower.catalogue"):
         "the agent toolkit's lane lookup",
 }
+# Ways to load or run code by name, which an import statement would not show.
+LOADERS = {
+    "__import__", "import_module", "module_from_spec", "exec_module", "load_module",
+    "resolve_name", "run_module", "run_path", "spec_from_file_location", "exec", "eval",
+}
+LOADER_MODULES = {
+    "code", "codeop", "importlib", "marshal", "pickle", "pkgutil", "pydoc", "runpy",
+    "shelve", "zipimport",
+}
+# The one import of a loader that is allowed: it only asks whether a part is present.
+MAY_ASK = ("src/lightyear_judge/cli.py", "from importlib.util import find_spec")
 README = """# Lightyear judge
 
 The judge runs a Java program on private test data in a locked-down space, compares
@@ -107,6 +132,14 @@ def contents(root, entries):
     return files
 
 
+def check_builders(root, entries):
+    """Stop unless the project code this build runs is the code in the commit."""
+    for name, path in BUILDERS.items():
+        ours = path.read_bytes().replace(b"\r\n", b"\n")
+        if name not in entries or contents(root, {name: entries[name]})[name] != ours:
+            raise ValueError("Check out the commit you want to pack: it has a different " + name)
+
+
 def choose(entries):
     """Pick the packed files, and stop if a named file has moved or is not a plain file."""
     missing = [name for name in (*NAMED, *LEFT_OUT) if name not in entries]
@@ -116,8 +149,7 @@ def choose(entries):
         name: entry for name, entry in entries.items()
         if name in NAMED
         or name.startswith("spec/mainframe/")
-        or name.endswith(".py") and name not in LEFT_OUT
-        and name.startswith((JUDGE, "src/lightyear_mainframe/"))
+        or name.startswith(JUDGE) and name.endswith(".py") and name not in LEFT_OUT
     }
     odd = [name for name, (mode, _) in chosen.items() if mode not in {"100644", "100755"}]
     if odd:
@@ -132,44 +164,79 @@ def module(path):
 
 
 def imports(path, source):
-    """Yield every name one file imports, including imports inside functions."""
+    """Yield every name one file imports, and whether it has to be a module.
+
+    `from a import b` may name a value in a, so only a has to be one. Imports inside
+    functions count, and so does loading code by a fixed name. Any other use of a loader
+    stops the build, because nobody could tell from the file what it brings in.
+    """
     package = path.removeprefix("src/").split("/")[:-1]
-    for node in ast.walk(ast.parse(source, path)):
+    nodes, plain = list(ast.walk(ast.parse(source, path))), set()
+    for node in nodes:
+        if (isinstance(node, ast.Call) and used_name(node.func) in {"__import__", "import_module"}
+                and len(node.args) == 1 and not node.keywords
+                and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
+                and not node.args[0].value.startswith(".")):
+            plain.add(id(node.func))
+            yield node.args[0].value, True
+    for node in nodes:
+        if used_name(node) in LOADERS and id(node) not in plain or (
+                isinstance(node, ast.alias) and node.asname
+                and node.name.split(".")[-1] in LOADERS):
+            raise ValueError("Can't tell what %s loads" % path)
         if isinstance(node, ast.Import):
-            yield from (alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
+            yield from ((alias.name, True) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and (path, ast.unparse(node)) != MAY_ASK:
             base = package[:len(package) - node.level + 1] if node.level else []
             base = ".".join([*base, *filter(None, [node.module])])
-            yield base
-            yield from (base + "." + alias.name for alias in node.names)
+            yield base, True
+            yield from ((base + "." + alias.name, False) for alias in node.names)
 
 
-def unmet(files, known):
-    """List each (importer, import) the judge can reach that the package lacks."""
+def used_name(node):
+    """Return the last part of a name such as `importlib.import_module`, if it is one."""
+    return node.id if isinstance(node, ast.Name) else getattr(node, "attr", None)
+
+
+def follow(files, known):
+    """Follow the judge's imports: the modules it can reach, and what the package lacks.
+
+    Importing a.b also runs the start-up file of a, so that is followed as well.
+    """
     sources = {module(path): path for path in files if path.endswith(".py")}
-    pending = [name for name in sources if name.split(".")[0] == "lightyear_judge"]
+    pending = [name for name in STARTS if name in sources]
     seen, result = set(pending), set()
     while pending:
         name = pending.pop()
-        for target in imports(sources[name], files[sources[name]]):
-            top = target.split(".")[0]
+        path = sources[name]
+        for target, certain in imports(path, files[path]):
+            parts = target.split(".")
+            top = parts[0]
+            if top in LOADER_MODULES:
+                raise ValueError("%s imports a loader: %s" % (path, target))
+            chain = {".".join(parts[:count + 1]) for count in range(len(parts))}
+            new = (chain & set(sources)) - seen
+            seen |= new
+            pending.extend(new)
             if target in sources:
-                if target not in seen:
-                    seen.add(target)
-                    pending.append(target)
-            elif target in known:
+                result |= {(name, parent) for parent in (chain & known) - set(sources)}
+            elif target in known or certain and top in known:
                 result.add((name, target))
             elif top not in known and top not in sys.stdlib_module_names:
                 result.add((name, top))
-    return result
+    return seen, result
 
 
 def check_imports(files, known):
-    """Stop on an import nobody listed, and on a listed one that no longer exists."""
-    found = {pair for pair in unmet(files, known) if pair[1] != "cryptography"}
+    """Stop on an unlisted import, a listed one that is gone, or a file never used."""
+    seen, missing = follow(files, known)
+    found = {pair for pair in missing if pair[1] != "cryptography"}
     if found != set(ABSENT):
         raise ValueError("Unlisted imports: %s; listed but gone: %s" % (
             sorted(found - set(ABSENT)), sorted(set(ABSENT) - found)))
+    spare = {module(path) for path in files if path.endswith(".py")} - seen
+    if spare:
+        raise ValueError("The judge never uses: " + ", ".join(sorted(spare)))
 
 
 def project(settings):
@@ -202,6 +269,7 @@ def build(root=ROOT, commit="HEAD"):
     commit = git(root, "rev-parse", "--verify", "--end-of-options",
                  commit + "^{commit}").decode("ascii").strip()
     entries = tracked(root, commit)
+    check_builders(root, entries)
     files = contents(root, choose(entries))
     if any(b"\r" in raw for name, raw in files.items() if name.endswith(".py")):
         raise ValueError("Python source must use LF line endings")
@@ -218,7 +286,7 @@ def build(root=ROOT, commit="HEAD"):
     files["pyproject.toml"] = text.encode("utf-8")
     files["README.md"] = README.encode("utf-8")
     files["PACKAGE.json"] = (json.dumps(record, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    return archive(files)
+    return portable.archive(files)
 
 
 def main():

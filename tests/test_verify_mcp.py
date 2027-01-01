@@ -214,8 +214,12 @@ class VerifyAcceptance(unittest.IsolatedAsyncioTestCase):
             },
         }
         config.update(self.graph_config())
-        if not config["fixture"]:
-            config["source_check"] = self.source_check()
+        # The canary above changes the public data, so even practice tasks need the check
+        # and have to name the data as made up.
+        config["source_check"] = self.source_check()
+        if config["fixture"]:
+            from lightyear_judge.source_check import files_sha256, inventory
+            config["synthetic_sha256"] = files_sha256(inventory(self.eval))
         config["public_task"]["development_manifest_sha256"] = sha(self.manifest.read_bytes())
         config_path = self.private / "config.json"
         config_path.write_bytes(canonical(config))
@@ -270,8 +274,8 @@ class VerifyAcceptance(unittest.IsolatedAsyncioTestCase):
         self.responses = []
 
     def source_check(self):
-        """Private tasks need every source file accounted for; here, one public program."""
-        from lightyear_judge.source_check import inventory
+        """Account for every source file; here, one public program in a private folder."""
+        from lightyear_judge.source_check import files_sha256, inventory
 
         source = self.private / "source"
         source.mkdir()
@@ -281,7 +285,11 @@ class VerifyAcceptance(unittest.IsolatedAsyncioTestCase):
             "schema": "source-use-statement/1", "builder": "Acceptance test",
             "used": inventory(source), "left_out": {},
         }))
-        return {"source": str(source), "statement": str(statement)}
+        source.chmod(0o700)
+        for path in (source, *source.iterdir()):
+            os.chown(path, self.judge_uid, self.judge_uid)
+        return {"source": str(source), "statement": str(statement),
+                "approved_sha256": files_sha256(inventory(source))}
 
     def as_user(self, uid):
         return ["setpriv", "--reuid", str(uid), "--regid", str(uid), "--clear-groups"]

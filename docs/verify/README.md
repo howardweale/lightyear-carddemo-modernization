@@ -122,8 +122,10 @@ receipts return only the verdict and the affected dataset identities with the
 single kind `differs`: no field, exception kind, counts or count bands. Do not
 claim rehearsal coverage as Maintec equivalence.
 
-A non-fixture task also needs `source_check`, which shows that every source file was
-used or explained. See [accounting for every source file](source-check.md).
+Every task except a rehearsal on the unchanged files above also needs `source_check`,
+which shows that every source file was used or explained. See
+[accounting for every source file](source-check.md), which also covers practice mode on
+changed data.
 
 For Tower review, put the independently trusted Console public PEM **contents** in
 `tower_public_key` before initialization. This pins the operator authority; a

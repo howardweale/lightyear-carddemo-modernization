@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import secrets
+import shutil
 import threading
 import uuid
 import time
@@ -22,7 +23,7 @@ from .policy import disclosure, project, fingerprint
 from .ledger import Ledger
 from .review import verify_review, request_review
 from .sandbox import require_isolation, require_trusted_installation
-from .source_check import require_complete
+from .source_check import files_sha256, is_practice, list_files, require_complete
 from lightyear_toolkit.graph_approval import receipt_context, load_approved, SHA
 
 METHODS = {
@@ -59,13 +60,27 @@ def public_body(receipt):
 
 
 def inventory(folder):
-    result = {}
-    for path in sorted(Path(folder).rglob("*")):
-        if path.is_symlink():
-            raise ValueError("evaluation-link-refused")
-        if path.is_file():
-            result[path.relative_to(folder).as_posix()] = sha(path.read_bytes())
-    return result
+    """List the private test files with their hashes; anything unreadable stops it."""
+    return list_files(folder, "evaluation")
+
+
+def keep_tests(source, target, approved):
+    """Give a task its own checked copy, so a later change to the original can't reach it."""
+    shutil.copytree(source, target)
+    if inventory(target) != approved:
+        raise ValueError("evaluation-changed-while-copied")
+    return str(target)
+
+
+def require_approved(runs, approved):
+    """Stop unless the graded runs came from exactly the test files the task approved.
+
+    The worker reads the files again to copy them, so they could have changed since.
+    """
+    for arrival in {Path(run["path"]).parent.parent for run in runs}:
+        copied = read_json(arrival / "manifest.json")["files"]
+        if {item["path"]: item["sha256"] for item in copied} != approved:
+            raise ValueError("evaluation-not-the-approved-one")
 
 
 def implementation():
@@ -73,7 +88,7 @@ def implementation():
 
 
 def initialize(root, config):
-    config = require_complete(config)
+    test_files = inventory(config["evaluation"])
     context = config.get("context_projection_sha256")
     if context is not None:
         graph = config["graph_context"]
@@ -82,9 +97,16 @@ def initialize(root, config):
         if (context != manifest["projection_sha256"] or manifest["mode"] != disclosure(config)):
             raise ValueError("context-approval-mismatch")
         certificate = read_json(Path(graph["directory"]) / "graph-leak-certificate.json")
-        if certificate["evaluation_inventory_sha256"] != digest(inventory(config["evaluation"])):
+        if certificate["evaluation_inventory_sha256"] != digest(test_files):
             raise ValueError("context-evaluation-mismatch")
         config = {**config, "context_lane_sha256": manifest["lane_sha256"]}
+    # Practice mode shows more, so other data must be named as made up, by fingerprint.
+    if (config.get("fixture") and not is_practice(test_files)
+            and config.get("synthetic_sha256") != files_sha256(test_files)):
+        raise ValueError("practice-data-not-recognized")
+    if config.get("source_check") is not None:
+        require_isolation(Path(config["source_check"]["source"]), config["agent_uid"])
+    config = require_complete(config, test_files)
     root = Path(root).absolute()
     root.mkdir(mode=0o700)
     require_isolation(root, config["agent_uid"])
@@ -107,7 +129,8 @@ def initialize(root, config):
         "submissions": config.get("submissions", 5),
         "attempt_slots": config.get("attempt_slots", 5),
         "disclosure_mode": disclosure(config),
-        "evaluation_inventory": inventory(config["evaluation"]),
+        "evaluation": keep_tests(config["evaluation"], root / "evaluation", test_files),
+        "evaluation_inventory": test_files,
         "implementation": implementation(),
     }
     config["evaluation_inventory_sha256"] = digest(config["evaluation_inventory"])
@@ -641,6 +664,7 @@ class Judge:
                 or result["attempt_id"] != attempt_id
             ):
                 raise ValueError("worker-result-invalid")
+            require_approved(result["runs"], self.config["evaluation_inventory"])
             with self.lock:
                 self.finish(
                     attempt, result["verdict"], result["diagnostics"], result["runs"]
@@ -819,6 +843,7 @@ def replay(root, key, expected_head):
             ):
                 raise ValueError("native-artifact-binding-failed")
             count += 1
+        require_approved(runs, config["evaluation_inventory"])
         if receipt["status"] == "completed":
             outcome, ds = summarize(runs)
             if not runs or (outcome, project(ds, config["disclosure_mode"])) != (

@@ -23,7 +23,7 @@ from .policy import disclosure, project, fingerprint
 from .ledger import Ledger
 from .review import verify_review, request_review
 from .sandbox import require_isolation, require_trusted_installation
-from .self_test import child_env, require_self_test
+from .self_test import child_env, require_own_path, require_self_test
 from .source_check import files_sha256, is_practice, list_files, require_complete
 from lightyear_toolkit.graph_approval import receipt_context, load_approved, SHA
 
@@ -110,6 +110,7 @@ def initialize(root, config):
     config = require_complete(config, test_files)
     # This also refuses a machine without Java, which the next check relies on.
     require_isolation(Path(config["evaluation"]), config["agent_uid"])
+    require_own_path()
     require_trusted_installation(config["agent_uid"])
     require_self_test()
     root = Path(root).absolute()
@@ -182,6 +183,7 @@ class Judge:
         if self.config["implementation"] != implementation():
             raise ValueError("judge-implementation-changed")
         require_isolation(self.root, self.config["agent_uid"])
+        require_own_path()
         require_trusted_installation(self.config["agent_uid"])
         self.lockfile = (self.root / "service.lock").open("a+b")
         fcntl.flock(self.lockfile, fcntl.LOCK_EX | fcntl.LOCK_NB)

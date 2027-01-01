@@ -85,6 +85,9 @@ installation. Neither account may have sudo/admin access, membership in the
 other account's group, ptrace privileges, or filesystem ACLs granting access to
 private storage. A privileged local user is outside this trust boundary.
 
+Don't set `PYTHONPATH` for the judge account. The judge refuses to start if that makes
+Python look for code outside the judge's own installation.
+
 Copy the approved evaluation delivery into the private evaluation directory as
 the judge account, preserving `run.json`, before/after files and intake metadata.
 For a rehearsal use only `tests/mainframe/fixtures/arrival-rehearsal/INTCALC-run1-*`.

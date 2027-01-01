@@ -163,7 +163,7 @@ class JudgePackageTests(unittest.TestCase):
                 cwd=folder, env={**os.environ, "PYTHONPATH": str(Path(folder) / "src")},
                 capture_output=True, text=True)
         self.assertEqual(0, shown.returncode, shown.stderr)
-        for command in ("init", "serve", "replay", "import-decision", "inventory-budget"):
+        for command in ("self-test", "init", "serve", "replay", "import-decision", "inventory-budget"):
             self.assertIn(command, shown.stdout)
         for command in ("graph-project", "graph-leak-check", "rule-check"):
             self.assertNotIn(command, shown.stdout)

@@ -53,7 +53,8 @@ the private folders, the task file and the `init`, `serve` and `replay` commands
 
 `.github/workflows/judge-package.yml` builds the package twice and compares the bytes.
 It then installs only the package, confirms that no other project code can be
-imported, and grades three small stand-in programs built for the check:
+imported, passes the judge's [self-test](README.md#known-answers-first), and grades
+three small stand-in programs built for the check:
 
 | Program | Expected result |
 | --- | --- |

@@ -16,6 +16,8 @@ from pathlib import Path
 import stat
 import unicodedata
 
+from lightyear_common.canonical_json import canonical_digest
+
 STATEMENT = {"schema", "builder", "used", "left_out"}
 REASON = {"sha256", "reason", "approved_by"}
 # The two public INTCALC runs in tests/mainframe/fixtures/arrival-rehearsal, each by the
@@ -74,7 +76,7 @@ def inventory(folder):
 
 def files_sha256(files):
     """Give one hash for a whole list of files."""
-    return sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return canonical_digest(files)
 
 
 def is_practice(test_files):

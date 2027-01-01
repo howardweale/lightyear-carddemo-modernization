@@ -34,6 +34,7 @@ NAMED = (
         "__init__", "graph_approval", "workspace",
     )),
     *("src/lightyear_common/" + name + ".py" for name in ("__init__", "io", "trust")),
+    "src/lightyear_common/canonical_json.py",
     *("src/carddemo_oracle/" + name + ".py" for name in ("__init__", "compare", "records")),
     "THIRD_PARTY_NOTICES.md",
     "LICENSES/Apache-2.0.txt",

@@ -105,7 +105,7 @@ def check_known_answers(command, empty):
     """Confirm the judge's own self-test passes for its user, outside the repository."""
     done = subprocess.run([*AS_JUDGE, command, "self-test"], cwd=empty, capture_output=True,
                           text=True, timeout=60)
-    require(done.returncode == 0 and json.loads(done.stdout)["status"] == "passed",
+    require(done.returncode == 0 and json.loads(done.stdout) == {"status": "passed", "cases": 7},
             "the self-test did not pass: " + (done.stdout + done.stderr)[-1000:])
 
 

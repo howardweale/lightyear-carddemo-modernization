@@ -22,9 +22,13 @@ class SelfTestTests(unittest.TestCase):
         java.start()
         self.addCleanup(java.stop)
 
+    def check(self):
+        with tempfile.TemporaryDirectory() as folder:
+            return self_test.check(folder)
+
     def test_a_sound_judge_gets_every_answer_right(self):
         before = evaluation.run, evaluation.evidence.ARRIVALS
-        self.assertEqual((len(self_test.CASES), []), self_test.check())
+        self.assertEqual((len(self_test.CASES), []), self.check())
         self.assertEqual(before, (evaluation.run, evaluation.evidence.ARRIVALS))
 
     def test_the_handwritten_records_are_well_formed(self):
@@ -67,15 +71,22 @@ class SelfTestTests(unittest.TestCase):
             (patch.object(evaluation, "evaluate",
                           lambda *args, **more: (*evaluate(*args, **more)[:2], [])),
              set(self_test.CASES)),
+            # The right verdicts, but the evidence names a program nobody submitted.
+            (patch.object(evaluation, "evaluate",
+                          lambda root, delivery, jar, signer, **more:
+                          evaluate(root, delivery, Path(__file__), signer, **more)),
+             set(self_test.CASES)),
         ):
             with self.subTest(expected=expected), broken:
-                self.assertEqual(expected, {row.split(":")[0] for row in self_test.check()[1]})
+                self.assertEqual(expected, {row.split(":")[0] for row in self.check()[1]})
 
     def test_only_a_full_pass_counts(self):
         full = json.dumps(self_test.PASSED).encode()
         fewer = json.dumps({**self_test.PASSED, "cases": 1}).encode()
+        both = full.replace(b"{", b'{"status": "failed", ')
         for code, printed, passes in ((0, full + b"\n", True), (1, full, False),
-                                      (0, b"", False), (0, fewer, False), (0, b"[]", False)):
+                                      (0, b"", False), (0, fewer, False), (0, b"[]", False),
+                                      (0, both, False)):
             with self.subTest(code=code, printed=printed), patch.object(
                 self_test.subprocess, "run", return_value=CompletedProcess([], code, printed, b"")
             ) as started:
@@ -85,7 +96,7 @@ class SelfTestTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "self-test-failed"):
                         self_test.require_self_test()
                 self.assertEqual([sys.executable, "-P", "-m", "lightyear_judge.self_test"],
-                                 started.call_args.args[0])
+                                 started.call_args.args[0][:-1])
 
     def test_the_command_reports_what_went_wrong(self):
         every = len(self_test.CASES)
@@ -98,7 +109,7 @@ class SelfTestTests(unittest.TestCase):
             with (self.subTest(finished=finished, problems=problems),
                   patch.object(self_test, "check", return_value=(finished, list(problems))),
                   contextlib.redirect_stdout(StringIO()) as printed):
-                self.assertEqual(code, self_test.main())
+                self.assertEqual(code, self_test.main("unused"))
                 self.assertEqual(expected, json.loads(printed.getvalue()))
             # The operator's command passes on what the separate process found.
             with (self.subTest(command=expected),
@@ -118,8 +129,9 @@ class SelfTestTests(unittest.TestCase):
             java.parent.mkdir()
             java.write_bytes(b"any file will do")
             java.chmod(0o755)
+            source = str(Path(self_test.__file__).resolve().parents[1])
             with contextlib.chdir(folder), patch.dict(
-                os.environ, PYTHONPATH=str(Path(self_test.__file__).resolve().parents[1]),
+                os.environ, PYTHONPATH=os.pathsep.join(["", ".", source]),
                 PATH=os.pathsep.join([str(java.parent), os.environ["PATH"]]),
             ):
                 self.assertEqual(self_test.PASSED, self_test.outcome())
@@ -133,7 +145,7 @@ class SelfTestTests(unittest.TestCase):
             used = []
 
             def stopped(*args, **more):
-                used.append(Path(more["env"]["TMPDIR"]))
+                used.append(Path(args[0][-1]))
                 (used[0] / "authority.pem").write_bytes(b"half-written")
                 if isinstance(ending, Exception):
                     raise ending

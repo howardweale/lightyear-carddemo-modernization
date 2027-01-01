@@ -8,6 +8,7 @@ Nothing private is read. No program is started either: the prepared answers take
 place of its output, so this does not test the sandbox.
 """
 
+import hashlib
 from itertools import starmap
 import json
 import os
@@ -193,64 +194,84 @@ def graded(root, delivery, signer, name):
     found = [(row["dataset"], row["field"], row["kind"], row["count_band"]) for row in closed]
     if (result, found) != (verdict, [(*row, "1") for row in findings]):
         yield f"{name}: expected {verdict} but got {result}, {found}"
-    # A right verdict also needs the saved evidence that leads to it, as a replay does.
+    # A right verdict also needs saved evidence. An offline replay makes the same checks.
     if len(runs) != 1 or evaluation.summarize(runs) != (result, closed):
         yield f"{name}: the saved evidence is missing or doesn't lead to the verdict"
-    elif name == "match":
-        yield from misread(Path(runs[0]["path"]))
-        yield from unnoticed(Path(runs[0]["path"]), signer.public)
+        return
+    path = Path(runs[0]["path"]).resolve()
+    evaluation.replay(path, signer.public)
+    graded_jar = evidence.read_json(path / "candidate/execution.json")["jar_sha256"]
+    submitted = hashlib.sha256(jar.read_bytes()).hexdigest()
+    if not path.is_relative_to(root) or graded_jar != submitted:
+        yield f"{name}: the saved evidence belongs to another program or folder"
+    if name == "match":
+        yield from misread(path)
+        yield from unnoticed(path, signer.public)
 
 
-def check():
-    """Grade every case. Return how many were finished and what went wrong in plain words."""
+def check(folder):
+    """Grade every case inside an empty folder that the caller removes.
+
+    Return how many cases were finished and what went wrong in plain words.
+    """
     finished, problems = 0, []
     before = evaluation.run, evidence.ARRIVALS
-    with tempfile.TemporaryDirectory(prefix="self-test-") as scratch:
-        base = Path(scratch).resolve()
-        deliver(base / "delivery")
-        evidence.initialize_key(base / "authority.pem")
-        signer = evidence.Signer(base / "authority.pem")
-        try:
-            for name in CASES:
-                root = base / name.replace(" ", "-")
-                root.mkdir()
-                try:
-                    problems += graded(root, base / "delivery", signer, name)
-                    finished += 1
-                except Exception as error:
-                    problems.append(f"{name}: stopped with {type(error).__name__}, {error}")
-        finally:
-            evaluation.run, evidence.ARRIVALS = before
+    base = Path(folder).resolve()
+    deliver(base / "delivery")
+    evidence.initialize_key(base / "authority.pem")
+    signer = evidence.Signer(base / "authority.pem")
+    try:
+        for name in CASES:
+            root = base / name.replace(" ", "-")
+            root.mkdir()
+            try:
+                problems += graded(root, base / "delivery", signer, name)
+                finished += 1
+            except Exception as error:
+                problems.append(f"{name}: stopped with {type(error).__name__}, {error}")
+    finally:
+        evaluation.run, evidence.ARRIVALS = before
     return finished, problems
 
 
-def main():
+def main(folder):
     """Print the result. The exit code is 1 if any known answer came out wrong."""
-    finished, problems = check()
+    finished, problems = check(folder)
     if finished != len(CASES):
         problems.append(f"only {finished} of {len(CASES)} cases were finished")
     print(json.dumps({"status": "failed", "problems": problems} if problems else PASSED))
     return 1 if problems else 0
 
 
+def child_env():
+    """Copy the environment for a process that must load only the judge's own code.
+
+    Start it with -P as well, so Python doesn't look in the folder the service was started
+    in. PYTHONPATH can name that folder too, as "." or an empty entry. Only full paths stay.
+    """
+    paths = os.environ.get("PYTHONPATH", "").split(os.pathsep)
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(filter(os.path.isabs, paths))}
+
+
 def outcome():
     """Do the self-test in its own process, like the grader, and return what it found.
 
     Grading sets a folder for the whole process, so it can't share the service's process.
-    -P keeps Python from loading code from the folder the service was started in. This
-    process owns the temporary folder, so nothing is left behind if the other one is stopped.
+    This process owns the temporary folder, so nothing is left if the other one is stopped.
     """
     with tempfile.TemporaryDirectory(prefix="self-test-") as scratch:
         try:
             done = subprocess.run(
-                [sys.executable, "-P", "-m", "lightyear_judge.self_test"],
+                [sys.executable, "-P", "-m", "lightyear_judge.self_test", scratch],
                 stdin=subprocess.DEVNULL, capture_output=True, timeout=TIME_LIMIT,
-                env={**os.environ, "TMPDIR": scratch})
+                env=child_env())
         except subprocess.TimeoutExpired:
             return {"status": "failed", "problems": [f"no answer in {TIME_LIMIT} seconds"]}
+    if (done.returncode, done.stdout.strip()) == (0, json.dumps(PASSED).encode()):
+        return PASSED
     try:
         result = json.loads(done.stdout)
-        if (done.returncode, result) == (0, PASSED) or result["status"] == "failed":
+        if result["status"] == "failed":
             return result
     except (KeyError, TypeError, ValueError):
         pass
@@ -265,4 +286,4 @@ def require_self_test():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1]))

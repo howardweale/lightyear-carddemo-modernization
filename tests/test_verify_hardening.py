@@ -308,9 +308,18 @@ for i in range(5):
         self.assertFalse(sent["ok"])
         worker.assert_not_called()
         self.assertEqual([], j.accepted())
+        self.assertFalse((j.root / "artifacts").exists())
         self.assertEqual(5, j.budget()["submissions_left"])
 
-    def test_the_installation_is_checked_before_the_self_test_starts(self):
+    def test_the_machine_is_checked_before_the_self_test_starts(self):
+        def no_java(folder, user):
+            if folder == self.eval:
+                raise ValueError("sandbox-runtime-unavailable")
+
+        with patch.object(self.service, "require_isolation", side_effect=no_java):
+            with self.assertRaisesRegex(ValueError, "sandbox-runtime-unavailable"):
+                self.judge()
+        self.service.require_trusted_installation.assert_not_called()
         with patch.object(self.service, "require_trusted_installation",
                           side_effect=ValueError("installation-writable")):
             with self.assertRaisesRegex(ValueError, "installation-writable"):
@@ -335,13 +344,15 @@ for i in range(5):
         import sys
 
         j = self.judge()
-        with patch.object(self.service.subprocess, "run") as worker:
+        with (patch.dict(os.environ, PYTHONPATH=":.:src:/opt/judge/src"),
+              patch.object(self.service.subprocess, "run") as worker):
             sent = j.invoke("submit_candidate", dict(
                 request_id=str(uuid.uuid4()), artifact=base64.b64encode(b"PKjar").decode()))
             j.pool.shutdown(wait=True)
         self.assertTrue(sent["ok"], sent)
         self.assertEqual([sys.executable, "-P", "-m", "lightyear_judge.worker"],
                          worker.call_args.args[0][:4])
+        self.assertEqual("/opt/judge/src", worker.call_args.kwargs["env"]["PYTHONPATH"])
 
     def test_a_result_from_other_test_files_gives_no_verdict(self):
         """The copy that was graded must match the task's list, here and in replay."""

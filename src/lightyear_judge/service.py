@@ -23,7 +23,7 @@ from .policy import disclosure, project, fingerprint
 from .ledger import Ledger
 from .review import verify_review, request_review
 from .sandbox import require_isolation, require_trusted_installation
-from .self_test import require_self_test
+from .self_test import child_env, require_self_test
 from .source_check import files_sha256, is_practice, list_files, require_complete
 from lightyear_toolkit.graph_approval import receipt_context, load_approved, SHA
 
@@ -108,12 +108,13 @@ def initialize(root, config):
     if config.get("source_check") is not None:
         require_isolation(Path(config["source_check"]["source"]), config["agent_uid"])
     config = require_complete(config, test_files)
+    # This also refuses a machine without Java, which the next check relies on.
+    require_isolation(Path(config["evaluation"]), config["agent_uid"])
     require_trusted_installation(config["agent_uid"])
     require_self_test()
     root = Path(root).absolute()
     root.mkdir(mode=0o700)
     require_isolation(root, config["agent_uid"])
-    require_isolation(Path(config["evaluation"]), config["agent_uid"])
     if "build_minutes" in config:
         raise ValueError("use-attempt-slots-not-build-minutes")
     if (
@@ -659,6 +660,7 @@ class Judge:
                     str(self.root),
                     attempt_id,
                 ],
+                env=child_env(),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,

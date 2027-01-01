@@ -76,8 +76,8 @@ LOADER_MODULES = {
     "code", "codeop", "importlib", "marshal", "pickle", "pkgutil", "pydoc", "runpy",
     "shelve", "zipimport",
 }
-# The one packed file that may import a loader: it only asks whether a part is present.
-MAY_ASK = ("src/lightyear_judge/cli.py", "importlib.util.find_spec")
+# The one import of a loader that is allowed: it only asks whether a part is present.
+MAY_ASK = ("src/lightyear_judge/cli.py", "from importlib.util import find_spec")
 README = """# Lightyear judge
 
 The judge runs a Java program on private test data in a locked-down space, compares
@@ -186,7 +186,7 @@ def imports(path, source):
             raise ValueError("Can't tell what %s loads" % path)
         if isinstance(node, ast.Import):
             yield from ((alias.name, True) for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
+        elif isinstance(node, ast.ImportFrom) and (path, ast.unparse(node)) != MAY_ASK:
             base = package[:len(package) - node.level + 1] if node.level else []
             base = ".".join([*base, *filter(None, [node.module])])
             yield base, True
@@ -212,8 +212,7 @@ def follow(files, known):
         for target, certain in imports(path, files[path]):
             parts = target.split(".")
             top = parts[0]
-            if top in LOADER_MODULES and not (
-                    path == MAY_ASK[0] and MAY_ASK[1].startswith(target)):
+            if top in LOADER_MODULES:
                 raise ValueError("%s imports a loader: %s" % (path, target))
             chain = {".".join(parts[:count + 1]) for count in range(len(parts))}
             new = (chain & set(sources)) - seen

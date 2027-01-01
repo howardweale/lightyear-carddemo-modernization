@@ -111,7 +111,8 @@ class JudgePackageTests(unittest.TestCase):
             ("importlib.import_module('.x', package)", "Can't tell"),
             ("load = importlib.import_module", "Can't tell"),
             ("exec(text)", "Can't tell"),
-            ("from importlib import import_module as load", "Can't tell"),
+            ("from importlib import import_module as load", "imports a loader"),
+            ("util.spec_from_file_location('x', name)", "Can't tell"),
             ("from builtins import __import__ as load; load('lightyear_factory')", "Can't tell"),
             ("from builtins import exec as go", "Can't tell"),
             ("import importlib.util", "imports a loader"),
@@ -126,14 +127,16 @@ class JudgePackageTests(unittest.TestCase):
 
     def test_the_command_file_may_only_ask_whether_a_part_is_present(self):
         cli = "src/lightyear_judge/cli.py"
-        for line, reason in (
-            ("import importlib.util\nimportlib.util.spec_from_file_location('x', name)", "Can't tell"),
-            ("from importlib.util import module_from_spec", "imports a loader"),
-            ("import importlib.machinery", "imports a loader"),
-        ):
+        for line in ("import importlib", "import importlib.util", "import importlib.machinery",
+                     "from importlib.util import find_spec, module_from_spec",
+                     "from importlib.util import find_spec as look"):
             files = {**self.files, cli: self.files[cli] + b"\n" + line.encode() + b"\n"}
-            with self.subTest(line=line), self.assertRaisesRegex(ValueError, reason):
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, "imports a loader"):
                 package.check_imports(files, self.known)
+        policy = "src/lightyear_judge/policy.py"
+        files = {**self.files, policy: self.files[policy] + package.MAY_ASK[1].encode() + b"\n"}
+        with self.assertRaisesRegex(ValueError, "imports a loader"):
+            package.check_imports(files, self.known)
 
     def test_a_listed_import_that_is_gone_stops_the_build(self):
         extra = {**package.ABSENT, ("lightyear_judge.http", "lightyear_factory"): "gone"}

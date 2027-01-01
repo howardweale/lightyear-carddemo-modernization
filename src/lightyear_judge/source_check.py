@@ -31,6 +31,11 @@ JSON_LIMIT = 32 * 1024 * 1024
 NAME_LIMIT, REASON_LIMIT = 200, 2000
 
 
+def is_link(path):
+    """Say whether a path is a link, or on Windows a junction, which counts as a folder."""
+    return path.is_symlink() or getattr(path, "is_junction", bool)()
+
+
 def list_files(folder, kind):
     """List every file under a folder with its hash, or stop with a short reason.
 
@@ -40,13 +45,12 @@ def list_files(folder, kind):
     folder, result = Path(folder), {}
     pending = [folder]
     try:
-        if folder.is_symlink():
+        if is_link(folder):
             raise ValueError(kind + "-link-refused")
         while pending:
             for path in pending.pop().iterdir():
                 mode = path.lstat().st_mode
-                # Windows has a second kind of link, which counts as a folder.
-                if stat.S_ISLNK(mode) or getattr(path, "is_junction", bool)():
+                if is_link(path):
                     raise ValueError(kind + "-link-refused")
                 if stat.S_ISDIR(mode):
                     pending.append(path)
@@ -95,7 +99,7 @@ def read(path):
             raise ValueError("source-json-repeated-key")
         return result
 
-    if Path(path).is_symlink():
+    if is_link(Path(path)):
         raise ValueError("source-json-not-a-file")
     flags = os.O_RDONLY
     for name in ("O_BINARY", "O_NOFOLLOW", "O_NONBLOCK"):

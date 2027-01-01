@@ -268,6 +268,32 @@ for i in range(5):
             )["ok"]
         )
 
+    def test_a_task_keeps_its_own_copy_of_the_test_files(self):
+        j = self.judge()
+        own = Path(j.config["evaluation"])
+        self.assertEqual(j.root / "evaluation", own)
+        (self.eval / "input").write_bytes(b"replaced by mistake")
+        self.assertEqual(b"protected-value-82746", (own / "input").read_bytes())
+        self.assertEqual(j.config["evaluation_inventory"], self.service.inventory(own))
+        (own / "input").write_bytes(b"changed inside the task")
+        with patch.object(self.service.subprocess, "run") as worker:
+            sent = j.invoke("submit_candidate", dict(
+                request_id=str(uuid.uuid4()), artifact=base64.b64encode(b"PKjar").decode()))
+        self.assertFalse(sent["ok"])
+        worker.assert_not_called()
+        self.assertEqual(5, j.budget()["submissions_left"])
+
+        real = self.service.shutil.copytree
+
+        def altered(source, target):
+            real(source, target)
+            (target / "input").write_bytes(b"changed on the way")
+
+        with patch.object(self.service.shutil, "copytree", altered):
+            with self.assertRaisesRegex(ValueError, "changed-while-copied"):
+                self.judge("second")
+        self.assertFalse((self.base / "second/task.json").exists())
+
     def test_a_result_from_other_test_files_gives_no_verdict(self):
         """The copy that was graded must match the task's list, here and in replay."""
         from lightyear_toolkit.workspace import sha

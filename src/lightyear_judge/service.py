@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import secrets
+import shutil
 import threading
 import uuid
 import time
@@ -63,6 +64,14 @@ def inventory(folder):
     return list_files(folder, "evaluation")
 
 
+def keep_tests(source, target, approved):
+    """Give a task its own checked copy, so a later change to the original can't reach it."""
+    shutil.copytree(source, target)
+    if inventory(target) != approved:
+        raise ValueError("evaluation-changed-while-copied")
+    return str(target)
+
+
 def require_approved(runs, approved):
     """Stop unless the graded runs came from exactly the test files the task approved.
 
@@ -120,6 +129,7 @@ def initialize(root, config):
         "submissions": config.get("submissions", 5),
         "attempt_slots": config.get("attempt_slots", 5),
         "disclosure_mode": disclosure(config),
+        "evaluation": keep_tests(config["evaluation"], root / "evaluation", test_files),
         "evaluation_inventory": test_files,
         "implementation": implementation(),
     }

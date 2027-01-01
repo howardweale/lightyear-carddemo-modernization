@@ -85,10 +85,10 @@ made-up data, such as a changed copy of the public runs, add that data's fingerp
 `synthetic_sha256`. The first command above prints it for any folder. Without it, `init`
 refuses the task. Never do this for private data.
 
-The judge copies the test files before it grades a program. If that copy is not exactly
-what `init` recorded, the attempt ends as an equipment failure with no verdict, although
-the program may already have started on it. `replay` checks the same thing. Don't change
-the test files while a program is being graded.
+`init` also gives the task its own copy of the test files, in the task's private folder.
+Changing the folder you named has no effect on that task afterwards. The judge compares
+the copy with what `init` recorded before it starts a program and again before it gives a
+verdict, and `replay` checks it too.
 
 ## Limits
 
@@ -96,6 +96,7 @@ the test files while a program is being graded.
   a file was read with care, or that a reason is a good one.
 - Names are recorded as written. The check does not confirm who a person is.
 - The statement covers the source, and is not tied to one particular JAR.
+- On Windows it can miss some kinds of folder link. The judge itself needs Linux.
 - The judge takes your word that data named in `synthetic_sha256` is made up.
 
 The tests replay the file choices of twelve earlier builds. Each was limited to 40 of 56

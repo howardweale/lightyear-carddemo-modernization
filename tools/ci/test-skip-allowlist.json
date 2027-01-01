@@ -52,7 +52,7 @@
   "tests/test_tsql_order_contracts.py": "4970bab5a4163e5fe1d725ed7c645d4fa97cd7e39015691840a5dcff35d49632",
   "tests/test_verify_graph.py": "6dfbd0d24f3a74f424aa341cfb56b8d6c44f093c0028bbedebfcf2984dc2286a",
   "tests/test_verify_graph_activation_check.py": "2807732cf617307346eeaae8396965f3c63088fb54d353f0992529399f59b1b3",
-  "tests/test_verify_hardening.py": "febf50fd75214511522f0391288f223c9a9df567249df1b93226626facce9479",
+  "tests/test_verify_hardening.py": "1613a7fe476261bd5d5204c8822276a313c3c93a9334f907f449207ee9185fbf",
   "tests/test_verify_mcp.py": "6c7c0862bea0564485210570069d7ed0bcf9d811af2bc8576d9f5ab3927d547b",
   "tests/test_verify_smoke.py": "ad52f4b0650b3ecb7682d0f7a32709a0062968f36713e74c4f5cec7f86d7b8f3",
   "tests/test_zos_intake.py": "e6b8bd84732fbfb547452b69fff33eca0931f57bf24351bbd0b0bf0d2f9702ac"

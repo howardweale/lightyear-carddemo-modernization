@@ -8,6 +8,9 @@ new licence. This release supports one operator-owned INTCALC task per judge
 process, JAR submission, and Linux isolation. Source-bundle builds and hosted
 multi-tenant operation are outside this implementation.
 
+New here? Start with the [user guide](user-guide.md). It explains in plain language how to
+set up the judge, hand in a program and read a result. This page has the technical detail.
+
 See the [confidential evaluation milestone](hardening-milestone.md),
 [implementation milestone](milestone.md) and [acceptance record](acceptance.md)
 for the original delivery. The [PR235 follow-up record](pr235-hardening.md) covers

@@ -150,6 +150,8 @@ def stand_ins(base, target, sealed_delivery):
             (held / file).write_bytes(content)
         subprocess.run(["jar", "--create", "--file", name + ".jar", "--main-class", "StandIn",
                         "StandIn.class", "-C", name, "."], cwd=folder, check=True)
+    os.chown(folder, JUDGE, JUDGE)
+    folder.chmod(0o700)  # The builder's account must not find the sealed answers here either.
     return {name: (folder / (name + ".jar")).read_bytes() for name in cases}
 
 
@@ -266,7 +268,7 @@ def check_verdicts(call, programs):
             "a failed run was not reported as inconclusive")
 
 
-def check_replay(command, session, empty):
+def check_replay(command, session, empty, attempts):
     """Recheck the signed record with no network, then prove a changed record is refused."""
     head = json.loads(max((session / "journal").glob("*.json")).read_bytes())["content_sha256"]
 
@@ -280,7 +282,7 @@ def check_replay(command, session, empty):
     require(first.returncode == 0, "offline replay failed: " + first.stderr[-500:])
     result = json.loads(first.stdout)
     require((result["status"], result["attempts"], result["native_verdicts_replayed"])
-            == ("verified", 3, 3), "offline replay did not cover all three attempts")
+            == ("verified", attempts, attempts), "offline replay did not cover every attempt")
     changed = min((session / "arrivals").rglob("candidate/outputs/transactions.txt"))
     kept = changed.read_bytes()
     changed.write_bytes(bytes([kept[0] ^ 1]) + kept[1:])
@@ -324,13 +326,30 @@ def attempt(action):
 
 asked = json.load(sys.stdin)
 found = {path: attempt(lambda: os.close(os.open(path, os.O_RDONLY))) for path in asked["paths"]}
-found["signal"] = attempt(lambda: os.kill(asked["pid"], 0))
-found["port"] = attempt(lambda: socket.create_connection(("127.0.0.1", asked["port"]), 5).close())
+if "pid" in asked:
+    found["signal"] = attempt(lambda: os.kill(asked["pid"], 0))
+    found["port"] = attempt(lambda: socket.create_connection(("127.0.0.1", asked["port"]), 5).close())
 print(json.dumps(found))
 """
 
 
-def check_out_of_reach(private, process, port):
+def tried_by_builder(paths, **asked):
+    """Open each of these as the builder's account, and say what came of it."""
+    missing = [str(path) for path in paths if not path.exists()]
+    require(not missing, "the check looked for something that isn't there: " + ", ".join(missing))
+    return json.loads(subprocess.check_output(
+        [*AS_AGENT, "/usr/bin/python3", "-I", "-c", PROBE], cwd="/", timeout=60,
+        input=json.dumps({"paths": [str(path) for path in paths], **asked}).encode()))
+
+
+def require_refused(found, count):
+    """Stop unless the builder was refused everywhere it tried."""
+    reached = [f"{path} ({result})" for path, result in found.items() if result != "refused"]
+    require(len(found) == count and not reached,
+            "the builder was not refused: " + ", ".join(reached))
+
+
+def check_out_of_reach(private, process, port, program):
     """Try every way in as the builder's account, while the sealed judge is at work."""
     import pwd
 
@@ -339,22 +358,15 @@ def check_out_of_reach(private, process, port):
         private, private / "config.json", private / "statement.json", private / "results",
         private / "results/exports", session, session / "task.json", session / "authority.pem",
         session / "token", session / "artifacts", next((session / "evaluation").rglob("ACCTFILE.bin")),
-        next((private / "evaluation").rglob("ACCTFILE.bin")),
+        next((private / "evaluation").rglob("ACCTFILE.bin")), program,
         Path(pwd.getpwuid(JUDGE).pw_dir) / ".lightyear-verify-ledger",
         home / "environ", home / "mem", home / "fd", home / "cwd", home / "root",
     ]
-    missing = [str(path) for path in closed if not path.exists()]
-    require(not missing, "the check looked for something that isn't there: " + ", ".join(missing))
-    asked = {"paths": [str(path) for path in (*closed, home / "cmdline")],
-             "pid": process, "port": port}
-    found = json.loads(subprocess.check_output(
-        [*AS_AGENT, "/usr/bin/python3", "-I", "-c", PROBE], input=json.dumps(asked).encode(), cwd="/"))
+    found = tried_by_builder([*closed, home / "cmdline"], pid=process, port=port)
     # These two prove that the probe works and looks at the right process.
     require(found.pop("port") == "open", "the builder could not reach the public judge")
     require(found.pop(str(home / "cmdline")) == "open", "the probe missed the sealed judge")
-    reached = [f"{path} ({result})" for path, result in found.items() if result != "refused"]
-    require(len(found) == len(closed) + 1 and not reached,
-            "the builder was not refused: " + ", ".join(reached))
+    require_refused(found, len(closed) + 1)
 
 
 def check_sealed(command, private, program, empty, port):
@@ -385,7 +397,7 @@ def check_sealed(command, private, program, empty, port):
             if not tried and any((session / "artifacts").glob("*.jar")):
                 process.send_signal(signal.SIGSTOP)  # Hold it still while the builder tries.
                 try:
-                    check_out_of_reach(private, process.pid, port)
+                    check_out_of_reach(private, process.pid, port, program)
                 finally:
                     process.send_signal(signal.SIGCONT)
                 tried = True
@@ -401,7 +413,12 @@ def check_sealed(command, private, program, empty, port):
     require(process.returncode == 1 and receipt["verdict"] == "divergent"
             and receipt["diagnostics"] == [{"dataset": "STEP15/TRANSACT", "kind": "differs"}],
             "the sealed receipt was wrong, or said more than which file differs")
-    refused("budget-exhausted", "grade", *task, "--program", str(program))
+    results = [file for folder in (session / "receipts", session / "public-receipts",
+                                   session / "journal", private / "results/exports")
+               for file in folder.glob("*.json")]
+    require(len(results) >= 6, "the sealed judge left fewer records than it should")
+    require_refused(tried_by_builder(results), len(results))
+    refused("sealed-tests-already-used", "grade", *task, "--program", str(program))
     again = private / "second-session"
     refused("sealed-tests-already-used",
             "init", "--data-root", str(again), "--config", str(private / "config.json"))
@@ -439,7 +456,8 @@ def main():
             [door] = open_doors(process)  # One port, so the search itself works.
             check_sealed(command, hidden, base / "stand-ins/sealed.jar", empty,
                          int(door.rsplit(":", 1)[1], 16))
-        check_replay(command, session, empty)
+        check_replay(command, session, empty, 3)
+        check_replay(command, hidden / "session", empty, 1)
     print("JUDGE_PACKAGE: installed alone; self-test, match, one-cent difference, failed run, "
           "offline replay and refused change all as expected")
     print("SEALED_JUDGE: one try, no open port and no detail; the builder's account reached "

@@ -29,6 +29,14 @@ sudo install -d -m 700 -o lyjudge -g lyjudge /var/lib/lightyear-sealed/evaluatio
 sudo install -d -m 700 -o lyjudge -g lyjudge /var/lib/lightyear-sealed/source
 ```
 
+Fill them like this:
+
+- **`evaluation`** gets one folder for each mainframe run, with a name of your choice. Each
+  holds `run.json`, the `before` and `after` folders, and the job's own text files. The
+  practice run in `tests/mainframe/fixtures/arrival-rehearsal/INTCALC-run1-2026-10-05`
+  shows the layout.
+- **`source`** gets every COBOL source file you gave the builder, in the same folders.
+
 Then write `config.json` in that folder:
 
 ```json
@@ -50,13 +58,19 @@ Then write `config.json` in that folder:
 
 `agent_uid` is the builder's account. On a machine without one, use any other account that
 isn't the judge's. See [accounting for every source file](source-check.md) for
-`source_check`. Give everything in the folder to the judge account.
+`source_check`. Give everything in the folder to the judge account:
+
+```sh
+sudo chown -R lyjudge:lyjudge /var/lib/lightyear-sealed
+```
 
 ## Use it once
 
 1. Wait until the builder has finished. Stop its session, and copy its JAR and its
-   statement to the sealed folder.
-2. Create the task, then grade the JAR:
+   statement to the sealed folder as `program.jar` and `statement.json`. Repeat the
+   `chown` command above.
+2. Create the task, then grade the JAR. With the [standalone package](standalone-package.md),
+   the command is `/opt/lightyear-judge-venv/bin/lightyear-judge`.
 
 ```sh
 sudo -u lyjudge /opt/lightyear-verify-venv/bin/lightyear-judge init \
@@ -69,6 +83,9 @@ sudo -u lyjudge /opt/lightyear-verify-venv/bin/lightyear-judge grade \
 It prints the receipt. The exit code is 0 only for a match. Keep the whole folder, because
 the offline replay needs it.
 
+Read the verdict first. If the program fails, the verdict is `indeterminate`, and the
+receipt names `STEP15/ACCTFILE` whether or not that file is right.
+
 After a difference, the test files are used up. Telling the builder what the sealed judge
 said turns them into practice files. A corrected program needs new sealed files.
 
@@ -80,14 +97,29 @@ said turns them into practice files. A corrected program needs new sealed files.
 | `sealed-test-cannot-use-practice-mode` | `fixture` is set, which would show fields |
 | `sealed-test-has-one-try` | The task asks for more than one submission or attempt |
 | `sealed-results-must-stay-private` | A result would go outside the private folder |
-| `sealed-tests-already-used` | Another task used these files, or could have used them more than once |
+| `sealed-tests-already-used` | The one try on these files is used up, or there was once more than one |
 | `sealed-task-is-never-served` | Someone tried to start a sealed task as a service |
 
-An equipment failure uses up the try as well. To be able to approve one more, set
-`tower_public_key` in `config.json` before you create the task. The
-[main guide](README.md) describes that key and the `inventory-budget` command. After the
-approval, create a new task for the same files, with a new session folder and a new
-`exports` folder.
+## After an equipment failure
+
+A fault in the judge uses up the try as well. A person can allow one more, but only if you
+set `tower_public_key` in `config.json` before you created the task. The
+[main guide](README.md#control-tower) describes that key and the decision.
+
+1. Ask for exactly one more try than has been used. The first time, that is 2:
+
+```sh
+sudo -u lyjudge /opt/lightyear-verify-venv/bin/lightyear-judge inventory-budget \
+  --data-root /var/lib/lightyear-sealed/session --new-limit 2
+```
+
+2. After the decision in Control Tower, repeat the command with `--proof` and
+   `--trusted-head`.
+3. Create a new task for the same files, with a new session folder and a new `exports`
+   folder. The old task stays used up.
+
+With a higher number, more than one try would be open, and the judge would refuse these
+files for any sealed test from then on.
 
 ## What it can't check
 

@@ -2,6 +2,7 @@
 
 import base64
 import concurrent.futures
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -382,9 +383,17 @@ for i in range(5):
         self.assertTrue(verify_envelope(receipt, j.signer.public))
         self.assertEqual("divergent", receipt["verdict"])
         self.assertEqual([{"dataset": "STEP15/ACCTFILE", "kind": "differs"}], receipt["diagnostics"])
-        with self.assertRaisesRegex(ValueError, "budget-exhausted"):
+        with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
             sealed.grade(j, b"PKjar")
         j.close()
+
+        def opened_up(folder, user):
+            if folder == self.base:
+                raise ValueError("private-root-must-be-owner-only")
+
+        with patch.object(self.service, "require_isolation", side_effect=opened_up):
+            with self.assertRaisesRegex(ValueError, "private-root-must-be-owner-only"):
+                self.service.Judge(j.root, task="sealed")
         with patch.object(cli, "create_server") as server:
             with self.assertRaisesRegex(ValueError, "sealed-task-is-never-served"):
                 cli.main(["serve", "--data-root", str(j.root), "--task", "sealed"])
@@ -426,6 +435,10 @@ for i in range(5):
             ):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
                     sealed.settings({**good, **change}, private / "session")
+            with contextlib.chdir(self.base):  # Grading may start in another folder.
+                short = {**good, "exports": "private/results/exports"}
+                self.assertEqual(good["exports"],
+                                 sealed.settings(short, private / "session")["exports"])
         with self.assertRaisesRegex(ValueError, "sealed-must-be-true-or-false"):
             self.judge(sealed="yes")
         self.assertFalse((self.base / "task").exists())
@@ -433,15 +446,16 @@ for i in range(5):
     def test_a_sealed_task_needs_test_files_nobody_has_used(self):
         from lightyear_judge import sealed
 
-        for first_limit, limit, used, allowed in (
-            (1, 1, 0, True), (1, 1, 1, False), (5, 5, 0, False), (5, 5, 4, False),
-            (1, 2, 1, True),  # A person approved one more try after an equipment failure.
-            (1, 3, 1, False),
+        use, two, three = {}, {"new_limit": 2}, {"new_limit": 3}
+        for first_limit, events, allowed in (
+            (1, [], True), (1, [use], False), (5, [], False), (5, [use] * 4, False),
+            (1, [use, two], True),  # A person approved one more try after an equipment failure.
+            (1, [use, two, use], False), (1, [use, two, use, three], True),
+            (1, [two, use], False), (1, [use, three], False), (1, [use, three, use], False),
         ):
             ledger = MagicMock()
-            ledger.read.return_value = (
-                {"attempt_slots": first_limit, "effective_limit": limit, "used": used}, [])
-            with self.subTest(first_limit=first_limit, limit=limit, used=used):
+            ledger.read.return_value = ({"attempt_slots": first_limit}, events)
+            with self.subTest(first_limit=first_limit, events=events):
                 if allowed:
                     sealed.require_unused(ledger)
                 else:
@@ -451,6 +465,28 @@ for i in range(5):
         with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
             self.sealed()
         self.assertFalse((self.base / "sealed").exists())
+
+    def test_a_refused_sealed_task_leaves_the_number_of_tries_alone(self):
+        (self.base / "taken").mkdir()
+        with self.assertRaises(FileExistsError):
+            self.sealed("taken")
+        with self.assertRaisesRegex(ValueError, "requires-confidential-mode"):
+            self.sealed(disclosure_mode="field")
+        self.assertFalse((self.base / "sealed").exists())
+        self.assertFalse((self.base / "ledger").exists())
+        self.assertEqual(5, self.judge().budget()["submissions_left"])
+
+    def test_a_sealed_task_looks_again_before_it_grades(self):
+        from lightyear_judge import sealed
+
+        j = self.sealed()
+        other = self.judge("other")  # It shares the files, and their one try.
+        other.ledger.reserve("f" * 64, "other")
+        with patch.object(self.service.subprocess, "run") as worker:
+            with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
+                sealed.grade(j, b"PKjar")
+        worker.assert_not_called()
+        self.assertEqual([], j.accepted())
 
     def test_a_result_from_other_test_files_gives_no_verdict(self):
         """The copy that was graded must match the task's list, here and in replay."""

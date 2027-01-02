@@ -116,12 +116,9 @@ def initialize(root, config):
     require_own_path()
     require_trusted_installation(config["agent_uid"])
     require_self_test()
-    if config.get("sealed"):
-        sealed.require_unused(Ledger(
-            digest(test_files), 1, tower_key=config.get("tower_public_key", "")))
     root = Path(root).absolute()
-    root.mkdir(mode=0o700)
-    require_isolation(root, config["agent_uid"])
+    if root.exists():
+        raise FileExistsError(root)
     if "build_minutes" in config:
         raise ValueError("use-attempt-slots-not-build-minutes")
     if (
@@ -133,12 +130,19 @@ def initialize(root, config):
         raise ValueError("operator-budget-invalid")
     if not Path(config["evaluation"]).resolve().is_relative_to(root.parent.resolve()):
         raise ValueError("evaluation-must-be-in-private-parent")
+    mode = disclosure(config)
+    # After every other check, because a new ledger fixes the number of tries for good.
+    if config.get("sealed"):
+        sealed.require_unused(Ledger(
+            digest(test_files), 1, tower_key=config.get("tower_public_key", "")))
+    root.mkdir(mode=0o700)
+    require_isolation(root, config["agent_uid"])
     config = {
         **config,
         "schema": "lightyear-verify-task/1",
         "submissions": config.get("submissions", 5),
         "attempt_slots": config.get("attempt_slots", 5),
-        "disclosure_mode": disclosure(config),
+        "disclosure_mode": mode,
         "evaluation": keep_tests(config["evaluation"], root / "evaluation", test_files),
         "evaluation_inventory": test_files,
         "implementation": implementation(),
@@ -189,6 +193,8 @@ class Judge:
         if self.config["implementation"] != implementation():
             raise ValueError("judge-implementation-changed")
         require_isolation(self.root, self.config["agent_uid"])
+        if self.config.get("sealed"):  # Its results go next to this folder.
+            require_isolation(self.root.parent, self.config["agent_uid"])
         require_own_path()
         require_trusted_installation(self.config["agent_uid"])
         self.lockfile = (self.root / "service.lock").open("a+b")

@@ -137,7 +137,7 @@ def stand_ins(base, target, sealed_delivery):
     A fourth is one cent wrong on the sealed records.
     """
     folder = base / "stand-ins"
-    folder.mkdir()
+    folder.mkdir(mode=0o700)  # The builder's account must not find the sealed answers here.
     (folder / "StandIn.java").write_text(STAND_IN)
     subprocess.run(["javac", "--release", "17", "StandIn.java"], cwd=folder, check=True)
     right, wrong = answers(target, FIXTURE)
@@ -151,7 +151,6 @@ def stand_ins(base, target, sealed_delivery):
         subprocess.run(["jar", "--create", "--file", name + ".jar", "--main-class", "StandIn",
                         "StandIn.class", "-C", name, "."], cwd=folder, check=True)
     os.chown(folder, JUDGE, JUDGE)
-    folder.chmod(0o700)  # The builder's account must not find the sealed answers here either.
     return {name: (folder / (name + ".jar")).read_bytes() for name in cases}
 
 
@@ -181,6 +180,7 @@ def prepare_sealed(base, target):
     from lightyear_mainframe.records import load_copybook
 
     private = base / "sealed"
+    private.mkdir(mode=0o700)
     delivery = private / "evaluation" / FIXTURE.name
     shutil.copytree(FIXTURE, delivery)
     layout = load_copybook(target / "spec/mainframe/copybooks/CVACT01Y.cpy")

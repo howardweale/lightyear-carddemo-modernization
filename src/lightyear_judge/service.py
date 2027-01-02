@@ -193,8 +193,8 @@ class Judge:
         if self.config["implementation"] != implementation():
             raise ValueError("judge-implementation-changed")
         require_isolation(self.root, self.config["agent_uid"])
-        if self.config.get("sealed"):  # Its results go next to this folder.
-            require_isolation(self.root.parent, self.config["agent_uid"])
+        if self.config.get("sealed"):  # A moved or opened folder could show its results.
+            sealed.settings(self.config, self.root)
         require_own_path()
         require_trusted_installation(self.config["agent_uid"])
         self.lockfile = (self.root / "service.lock").open("a+b")

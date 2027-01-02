@@ -214,6 +214,19 @@ Give the builder two things: the address `http://127.0.0.1:8770`, and the conten
 `/var/lib/lightyear-verify/session/token`. The token works like a password. Give the
 builder nothing else from that folder.
 
+Last, make the builder's work folder. The builder's tools read only this folder, and need a
+list of the public files in it. An empty list is enough to start:
+
+```sh
+sudo install -d -m 755 -o lyagent -g lyagent /srv/dev
+echo '{"files": {}}' | sudo tee /srv/dev/public.json
+```
+
+To let the tools read copybooks and sample records there, add them to the list as the
+[main guide](README.md#public-development-workspace-and-tools) shows.
+
+A later task needs a new task folder and a new `exports` folder.
+
 ### 3. Run the final test
 
 [A public judge and a sealed one](two-judges.md) has the full steps. In short:
@@ -255,8 +268,8 @@ create the task. Without that key, you can't continue the task or add tries. See
 [Control Tower](README.md#control-tower) for the public judge, and
 [after an equipment failure](two-judges.md#after-an-equipment-failure) for the sealed one.
 
-**Check an old result.** `replay` compares the saved results again and checks every record
-for changes. It doesn't start the program. It needs the fingerprint of the last entry in
+**Check an old result.** `replay` compares the saved results again and checks the judge's
+records for changes. It doesn't start the program. It needs the fingerprint of the last entry in
 the judge's journal. Stop the service, then get it:
 
 ```sh
@@ -280,11 +293,12 @@ afterwards.
 
 **What to keep.** Keep the whole private folder, the judge's software, and the folder
 `.lightyear-verify-ledger` in the judge account's home, which counts the tries. Don't
-delete or edit anything in them.
+delete, edit or move anything in them. If you restore a backup, put it back in the same
+place, or the judge will refuse it.
 
 **Updates.** A task works only with the exact judge, Java and bubblewrap it was created
-with. After an update to any of them, open tasks stop and old results can't be replayed.
-Finish and check your results first, or keep the old machine.
+with. After an update to any of them, older tasks take no more submissions and their results
+can't be replayed. Finish and check your results first, or keep the old machine.
 
 ## For the builder
 
@@ -304,7 +318,7 @@ java -Xmx256m -jar program.jar \
 - **Read** `tcatbal.txt`, `discgrp.txt`, `cardxref.txt` and `acctdata.txt` from the input
   folder.
 - **Write** `acctdata.txt` and `transactions.txt` to the output folder.
-- **Use the same record layouts** as the COBOL copybooks, as ASCII text.
+- **Use the same record layouts** as the COBOL copybooks. See [the files](#the-files).
 - **Use the date and time you are given**, not the computer's clock. They can differ from
   the ones above.
 - **Do what the COBOL does**, even where it looks wrong. That is what `source-faithful`
@@ -319,11 +333,33 @@ temporary files, use `/tmp`.
 | Limit | Value |
 | --- | --- |
 | Time, for all the test files together | 300 seconds |
-| Java memory | 256 MB |
-| Each output file | 16 MB |
+| Java heap memory | 256 MB |
+| Each output file | 16 MB, and 32 MB for all of them |
 | Temporary files | 64 MB |
 | JAR | 64 MB |
 | Network | None |
+
+### The files
+
+Every file is plain ASCII text with one record on each line. The
+[copybooks](../../spec/mainframe/copybooks) say where each field starts.
+
+| File | Copybook | Characters on each line |
+| --- | --- | --- |
+| `tcatbal.txt` | `CVTRA01Y` | 50 |
+| `discgrp.txt` | `CVTRA02Y` | 50 |
+| `cardxref.txt` | `CVACT03Y` | 50 |
+| `acctdata.txt`, in and out | `CVACT01Y` | 300 |
+| `transactions.txt`, out | `CVTRA05Y` | 350 |
+
+- **Keep every line at exactly this length**, with its spaces. Public copies of these files
+  can have shorter or longer lines. The ones the judge gives you don't.
+- **End every line with a line break, the last one too.** Without it, the verdict is
+  `indeterminate`.
+- **Write amounts without a decimal point.** The last character holds the last digit and the
+  sign together: `{` and `A` to `I` are 0 to 9 for a positive amount, and `}` and `J` to `R`
+  are 0 to 9 for a negative one. In an 11-character field, 123.45 is `0000001234E` and
+  -123.45 is `0000001234N`.
 
 [`candidate-java`](../../candidate-java/README.md) is a finished example of this program.
 To find out how well a builder works on its own, don't show it that folder.
@@ -333,15 +369,22 @@ To find out how well a builder works on its own, don't show it that folder.
 The builder's tools work with Claude Code, Codex and other agents that support MCP. The
 [main guide](README.md#harness-configuration) shows how to connect each one, and how to
 list the public files it may read. Put the token in the environment variable
-`LIGHTYEAR_VERIFY_TOKEN`.
+`LIGHTYEAR_VERIFY_TOKEN` before you start the agent.
 
 1. Call `get_task` to see the assignment and how many tries are left.
 2. Test your program on your own files first. Each submission uses up a try.
-3. Call `submit_candidate` with the path of your JAR, inside your work folder, and a new
-   UUID. You get an attempt ID back.
+3. Put your JAR in the work folder. Call `submit_candidate` with its path inside that
+   folder, and a new UUID. You get an attempt ID back.
 4. Call `get_verdict` with that ID, at most every two seconds, until it no
    longer says `pending`.
 5. Call `get_receipt` with the same ID, and keep what it returns, unchanged.
+
+For a JAR at `/srv/dev/build/program.jar`, step 3 looks like this:
+
+```text
+submit_candidate(path="build/program.jar", request_id="3f2b8c1e-5a74-4d0e-9b61-7c2f0e8a1d95")
+{"ok": true, "attempt_id": "attempt-5d0c...", "verdict": "pending"}
+```
 
 If you lose the connection while submitting, send the same JAR again with the **same**
 UUID. You get the same attempt back and lose no try. A new UUID uses up another one.
@@ -362,9 +405,13 @@ hidden files from it. The reply shows how many tries are left. Check these:
 - No tries are left.
 - Your last submission is still being graded.
 - The judge has paused and the operator has to decide.
-- The file isn't a JAR, or is larger than 64 MB.
+- The file isn't a JAR.
 - The UUID isn't in the usual lowercase form, or you used it before with a different JAR.
 - The judge failed its own check. Ask the operator.
+
+`path-refused` and `file-refused` come from your own tools, before the judge sees anything.
+Use a path inside the work folder, such as `build/program.jar`, not a full one, and a JAR of
+at most 64 MB.
 
 `judge-unavailable` means the service isn't started, the address or token is wrong, or you
 sent more than 120 requests in a minute.
@@ -391,11 +438,11 @@ up no try.
 | `evaluation-must-be-in-private-parent` | Put the test files and the task in the same private folder |
 | `operator-budget-invalid` | Use a number of tries from 1 to 100 |
 | `confidential-data-requires-confidential-mode` | Remove `disclosure_mode`. Only practice files can show fields |
-| `FileExistsError` | That task folder already exists. Choose a new name, and keep the old folder |
+| `FileExistsError` | That task folder already exists. Choose a new name for it and for `exports`, and keep the old ones |
 | `BlockingIOError` | Another judge is already using this task. Stop that one first |
 | `judge-implementation-changed` | The judge, Java or bubblewrap has changed since the task was created. Put the old version back, or create a new task |
 | `evaluation-changed` | Someone changed the task's test files. Find out who and why before you go on |
-| `budget-exhausted` | No tries are left. See [Control Tower](README.md#control-tower) for adding some |
+| `budget-exhausted` | This task has no tries left. More need a person's decision and a new task. See [Control Tower](README.md#control-tower) |
 | `operator-review-required` | A program is still being graded, or the judge has paused for your decision |
 | `journal-head-mismatch` | The service added entries after you wrote the fingerprint down, or entries are missing |
 | Any message with `sealed` | See [what the sealed judge refuses](two-judges.md#what-the-judge-refuses) |

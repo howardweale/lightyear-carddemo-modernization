@@ -37,6 +37,11 @@ Fill them like this:
   shows the layout.
 - **`source`** gets every COBOL source file you gave the builder, in the same folders.
 
+**Decide now whether you want a way back after a fault in the judge.** A fault uses up the
+one try. A person can allow one more in Control Tower, but only if the first task for these
+files has `tower_public_key` in its `config.json`. You can't add it later. See
+[after an equipment failure](#after-an-equipment-failure).
+
 Then write `config.json` in that folder:
 
 ```json
@@ -96,15 +101,25 @@ said turns them into practice files. A corrected program needs new sealed files.
 | `sealed-must-be-true-or-false` | The setting is anything but `true` or `false` |
 | `sealed-test-cannot-use-practice-mode` | `fixture` is set, which would show fields |
 | `sealed-test-has-one-try` | The task asks for more than one submission or attempt |
-| `sealed-results-must-stay-private` | A result would go outside the private folder |
+| `sealed-results-must-stay-private` | A result would go outside the private folder. This also happens if you move or copy the task |
 | `sealed-tests-already-used` | The one try on these files is used up, or there was once more than one |
 | `sealed-task-is-never-served` | Someone tried to start a sealed task as a service |
 
 ## After an equipment failure
 
-A fault in the judge uses up the try as well. A person can allow one more, but only if you
-set `tower_public_key` in `config.json` before you created the task. The
-[main guide](README.md#control-tower) describes that key and the decision.
+A fault in the judge uses up the try as well. To keep the option of one more, add this line
+to `config.json` before you create the first task. It holds the full text of Control Tower's
+public key file, with each line break written as `\n`:
+
+```json
+"tower_public_key": "-----BEGIN PUBLIC KEY-----\n<the key>\n-----END PUBLIC KEY-----\n"
+```
+
+The [main guide](README.md#control-tower) describes the decision. Its example is for a public
+judge. For the sealed one, use `sealed-intcalc` as the scope and
+`/var/lib/lightyear-sealed/results` as the workspace. Only the judge's account can open that
+folder, so use Control Tower from that account. Not yet covered by a check in CI: this whole
+path with a real decision.
 
 1. Ask for exactly one more try than has been used. The first time, that is 2:
 
@@ -115,8 +130,9 @@ sudo -u lyjudge /opt/lightyear-verify-venv/bin/lightyear-judge inventory-budget 
 
 2. After the decision in Control Tower, repeat the command with `--proof` and
    `--trusted-head`.
-3. Create a new task for the same files, with a new session folder and a new `exports`
-   folder. The old task stays used up.
+3. Create a new task for the same files. In `config.json`, change `exports` to
+   `/var/lib/lightyear-sealed/results/exports-2`. In the `init` and `grade` commands, use
+   `/var/lib/lightyear-sealed/session-2`. The old task stays used up.
 
 With a higher number, more than one try would be open, and the judge would refuse these
 files for any sealed test from then on.

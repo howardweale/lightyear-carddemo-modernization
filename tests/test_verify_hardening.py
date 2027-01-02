@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import threading
 import time
@@ -362,8 +363,10 @@ for i in range(5):
                          worker.call_args.kwargs["env"]["PYTHONPATH"])
 
     def sealed(self, name="sealed", **extra):
-        with patch("lightyear_judge.sealed.require_isolation"):
-            return self.judge(name, sealed=True, **extra)
+        private = patch("lightyear_judge.sealed.require_isolation")
+        private.start()
+        self.addCleanup(private.stop)
+        return self.judge(name, sealed=True, **extra)
 
     def test_a_sealed_task_has_one_try_no_service_and_little_to_say(self):
         from lightyear_judge import cli, sealed
@@ -386,14 +389,14 @@ for i in range(5):
         with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
             sealed.grade(j, b"PKjar")
         j.close()
-
-        def opened_up(folder, user):
-            if folder == self.base:
-                raise ValueError("private-root-must-be-owner-only")
-
-        with patch.object(self.service, "require_isolation", side_effect=opened_up):
-            with self.assertRaisesRegex(ValueError, "private-root-must-be-owner-only"):
+        with patch.object(sealed, "require_isolation", side_effect=ValueError("opened-up")) as private:
+            with self.assertRaisesRegex(ValueError, "opened-up"):
                 self.service.Judge(j.root, task="sealed")
+        private.assert_called_once_with(self.base, 65534)
+        moved = self.base / "elsewhere/sealed"  # Its results would still go to the old place.
+        shutil.copytree(j.root, moved)
+        with self.assertRaisesRegex(ValueError, "sealed-results-must-stay-private"):
+            self.service.Judge(moved, task="sealed")
         with patch.object(cli, "create_server") as server:
             with self.assertRaisesRegex(ValueError, "sealed-task-is-never-served"):
                 cli.main(["serve", "--data-root", str(j.root), "--task", "sealed"])

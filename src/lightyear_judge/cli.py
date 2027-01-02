@@ -5,7 +5,7 @@ import json
 import sys
 from importlib.util import find_spec
 from pathlib import Path
-from . import self_test
+from . import sealed, self_test
 from .service import Judge, initialize, replay
 from .http import create_server
 
@@ -28,6 +28,10 @@ def main(argv=None):
     serve.add_argument("--data-root", type=Path, required=True)
     serve.add_argument("--task", required=True)
     serve.add_argument("--port", type=int, default=8770)
+    once = commands.add_parser("grade", help="use the one try of a sealed task")
+    once.add_argument("--data-root", type=Path, required=True)
+    once.add_argument("--task", required=True)
+    once.add_argument("--program", type=Path, required=True)
     audit = commands.add_parser("replay")
     audit.add_argument("--data-root", type=Path, required=True)
     audit.add_argument("--public-key", type=Path, required=True)
@@ -59,6 +63,9 @@ def main(argv=None):
         print(json.dumps({"status": "initialized", "model_calls": 0}))
     elif args.command == "serve":
         judge = Judge(args.data_root, task=args.task)
+        if judge.config.get("sealed"):
+            judge.close()
+            raise ValueError("sealed-task-is-never-served")
         server = create_server(judge, args.port)
         print(
             json.dumps(
@@ -71,6 +78,15 @@ def main(argv=None):
         finally:
             server.server_close()
             judge.close()
+    elif args.command == "grade":
+        program = args.program.read_bytes()
+        judge = Judge(args.data_root, task=args.task)
+        try:
+            receipt = sealed.grade(judge, program)
+        finally:
+            judge.close()
+        print(json.dumps(receipt))
+        return 0 if receipt["verdict"] == "equivalent" else 1
     elif args.command == "inventory-budget":
         from .review import inventory_budget
         from lightyear_mainframe.zos_evidence import read_json

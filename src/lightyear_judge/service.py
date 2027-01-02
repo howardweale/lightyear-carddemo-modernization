@@ -23,6 +23,7 @@ from .policy import disclosure, project, fingerprint
 from .ledger import Ledger
 from .review import verify_review, request_review
 from .sandbox import require_isolation, require_trusted_installation
+from . import sealed
 from .self_test import child_env, require_own_path, require_self_test
 from .source_check import files_sha256, is_practice, list_files, require_complete
 from lightyear_toolkit.graph_approval import receipt_context, load_approved, SHA
@@ -108,11 +109,16 @@ def initialize(root, config):
     if config.get("source_check") is not None:
         require_isolation(Path(config["source_check"]["source"]), config["agent_uid"])
     config = require_complete(config, test_files)
+    if config.get("sealed", False) is not False:
+        config = sealed.settings(config, root)
     # This also refuses a machine without Java, which the next check relies on.
     require_isolation(Path(config["evaluation"]), config["agent_uid"])
     require_own_path()
     require_trusted_installation(config["agent_uid"])
     require_self_test()
+    if config.get("sealed"):
+        sealed.require_unused(Ledger(
+            digest(test_files), 1, tower_key=config.get("tower_public_key", "")))
     root = Path(root).absolute()
     root.mkdir(mode=0o700)
     require_isolation(root, config["agent_uid"])

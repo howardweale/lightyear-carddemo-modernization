@@ -10,7 +10,7 @@ import threading
 import time
 import unittest
 import uuid
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from lightyear_judge.policy import disclosure, project, fingerprint
 from lightyear_judge.source_check import files_sha256, inventory
@@ -359,6 +359,98 @@ for i in range(5):
                          worker.call_args.args[0][:4])
         self.assertEqual(str(Path(self.service.__file__).resolve().parents[1]),
                          worker.call_args.kwargs["env"]["PYTHONPATH"])
+
+    def sealed(self, name="sealed", **extra):
+        with patch("lightyear_judge.sealed.require_isolation"):
+            return self.judge(name, sealed=True, **extra)
+
+    def test_a_sealed_task_has_one_try_no_service_and_little_to_say(self):
+        from lightyear_judge import cli, sealed
+
+        j = self.sealed()
+        self.assertIs(True, j.config["sealed"])
+        self.assertEqual(1, j.budget()["submissions_left"])
+
+        def worker(args, **kwargs):
+            atomic_new(j.root / "worker-results" / (args[-1] + ".json"), j.signer.sign(dict(
+                task=j.config["content_sha256"], attempt_id=args[-1], verdict="divergent",
+                runs=[], diagnostics=[dict(dataset="STEP15/ACCTFILE", field="SECRET",
+                                           kind="value-differs", count_band=">10")])))
+
+        with patch.object(self.service.subprocess, "run", side_effect=worker):
+            receipt = sealed.grade(j, b"PKjar")
+        self.assertTrue(verify_envelope(receipt, j.signer.public))
+        self.assertEqual("divergent", receipt["verdict"])
+        self.assertEqual([{"dataset": "STEP15/ACCTFILE", "kind": "differs"}], receipt["diagnostics"])
+        with self.assertRaisesRegex(ValueError, "budget-exhausted"):
+            sealed.grade(j, b"PKjar")
+        j.close()
+        with patch.object(cli, "create_server") as server:
+            with self.assertRaisesRegex(ValueError, "sealed-task-is-never-served"):
+                cli.main(["serve", "--data-root", str(j.root), "--task", "sealed"])
+        server.assert_not_called()
+
+    def test_only_a_sealed_match_ends_without_an_error_code(self):
+        from lightyear_judge import cli, sealed
+
+        program = self.base / "program.jar"
+        program.write_bytes(b"PKjar")
+        command = ["grade", "--data-root", "unused", "--task", "sealed", "--program", str(program)]
+        for verdict, code in (("equivalent", 0), ("divergent", 1), ("indeterminate", 1)):
+            with (self.subTest(verdict=verdict), patch.object(cli, "Judge") as judge,
+                  patch.object(sealed, "grade", return_value={"verdict": verdict}) as grade,
+                  patch("builtins.print")):
+                self.assertEqual(code, cli.main(command))
+                grade.assert_called_once_with(judge.return_value, b"PKjar")
+                judge.return_value.close.assert_called_once_with()
+        with self.assertRaisesRegex(ValueError, "task-not-sealed"):
+            sealed.grade(self.judge(), b"PKjar")
+
+    def test_a_sealed_task_refuses_settings_that_would_weaken_it(self):
+        from lightyear_judge import sealed
+
+        private = self.base / "private"
+        good = dict(sealed=True, agent_uid=65534, exports=str(private / "results/exports"),
+                    tower_workspace=str(private / "results"))
+        with patch.object(sealed, "require_isolation") as isolated:
+            self.assertEqual({**good, "submissions": 1, "attempt_slots": 1},
+                             sealed.settings(good, private / "session"))
+            isolated.assert_called_once_with(private, 65534)
+            for change, reason in (
+                (dict(sealed="yes"), "sealed-must-be-true-or-false"),
+                (dict(fixture=True), "sealed-test-cannot-use-practice-mode"),
+                (dict(submissions=2), "sealed-test-has-one-try"),
+                (dict(attempt_slots=5), "sealed-test-has-one-try"),
+                (dict(exports=str(self.base / "tower/exports")), "sealed-results-must-stay-private"),
+                (dict(tower_workspace=str(private / "..")), "sealed-results-must-stay-private"),
+            ):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                    sealed.settings({**good, **change}, private / "session")
+        with self.assertRaisesRegex(ValueError, "sealed-must-be-true-or-false"):
+            self.judge(sealed="yes")
+        self.assertFalse((self.base / "task").exists())
+
+    def test_a_sealed_task_needs_test_files_nobody_has_used(self):
+        from lightyear_judge import sealed
+
+        for first_limit, limit, used, allowed in (
+            (1, 1, 0, True), (1, 1, 1, False), (5, 5, 0, False), (5, 5, 4, False),
+            (1, 2, 1, True),  # A person approved one more try after an equipment failure.
+            (1, 3, 1, False),
+        ):
+            ledger = MagicMock()
+            ledger.read.return_value = (
+                {"attempt_slots": first_limit, "effective_limit": limit, "used": used}, [])
+            with self.subTest(first_limit=first_limit, limit=limit, used=used):
+                if allowed:
+                    sealed.require_unused(ledger)
+                else:
+                    with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
+                        sealed.require_unused(ledger)
+        self.judge()
+        with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
+            self.sealed()
+        self.assertFalse((self.base / "sealed").exists())
 
     def test_a_result_from_other_test_files_gives_no_verdict(self):
         """The copy that was graded must match the task's list, here and in replay."""

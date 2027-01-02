@@ -148,6 +148,9 @@ overwrites an existing task. Restarting the service preserves budgets and journa
 an interrupted accepted attempt is consumed, becomes indeterminate, and blocks
 new submissions pending operator investigation. A crash cannot reset the budget.
 
+This is the public judge, which a builder uses while it works. For the final test, set up
+[a second, sealed judge](two-judges.md).
+
 ### Known answers first
 
 The judge grades a small set of made-up records with known answers before it creates a

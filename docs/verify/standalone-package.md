@@ -66,6 +66,11 @@ It rechecks the judge's records with no network, changes one byte of a stored re
 confirm the recheck refuses it, and restores it. The stand-ins copy known answers, so
 this tests the package and says nothing about any translated program.
 
+It also sets up a [public judge and a sealed one](two-judges.md) on the same machine. A
+builder's account reaches the public judge and is refused everywhere it tries on the
+sealed one: its folders, its key, its results and its running process. The sealed judge
+opens no port, allows no second try, and names only the file that differs.
+
 ## Limits
 
 - Not yet published. The project's own code has no public licence, so the check does

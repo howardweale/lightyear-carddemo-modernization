@@ -3,6 +3,9 @@
 Nothing here runs the judge as root. The judge runs as user 1000 from an empty
 folder, and only public practice records are used. The programs it grades are small
 stand-ins that write known answers, so this proves the package, not a translation.
+
+It also sets up a public judge and a sealed one side by side, and checks that a
+builder's account can reach the first and has no way to reach the second.
 """
 
 import argparse
@@ -13,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -24,8 +28,9 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/mainframe/fixtures/arrival-rehearsal/INTCALC-run1-2026-10-05"
 JUDGE, AGENT = 1000, 65534
-TASK = "package-intcalc"
+TASK, SEALED = "package-intcalc", "sealed-intcalc"
 AS_JUDGE = ["setpriv", "--reuid", str(JUDGE), "--regid", str(JUDGE), "--clear-groups"]
+AS_AGENT = ["setpriv", "--reuid", str(AGENT), "--regid", str(AGENT), "--clear-groups"]
 STAND_IN = """
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -110,17 +115,15 @@ def check_known_answers(command, empty):
             "the self-test did not pass: " + (done.stdout + done.stderr)[-1000:])
 
 
-def answers(target):
+def answers(target, delivery):
     """Turn the recorded results into the text files a rewritten program would write."""
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(target / "src"))
     from lightyear_mainframe.records import load_copybook, to_ascii_fixed
 
     accounts = load_copybook(target / "spec/mainframe/copybooks/CVACT01Y.cpy")
     transactions = load_copybook(target / "spec/mainframe/copybooks/CVTRA05Y.cpy")
-    raw = bytearray((FIXTURE / "after/TRANSACT.bin").read_bytes())
+    raw = bytearray((delivery / "after/TRANSACT.bin").read_bytes())
     right = {
-        "acctdata.txt": to_ascii_fixed(accounts, (FIXTURE / "after/ACCTFILE.bin").read_bytes()),
+        "acctdata.txt": to_ascii_fixed(accounts, (delivery / "after/ACCTFILE.bin").read_bytes()),
         "transactions.txt": to_ascii_fixed(transactions, bytes(raw)),
     }
     amount = next(f for f in transactions.fields if f.path.endswith("TRAN-AMT"))
@@ -128,14 +131,18 @@ def answers(target):
     return right, {**right, "transactions.txt": to_ascii_fixed(transactions, bytes(raw))}
 
 
-def stand_ins(base, target):
-    """Build three programs: right, one cent wrong, and right but reporting failure."""
+def stand_ins(base, target, sealed_delivery):
+    """Build three programs: right, one cent wrong, and right but reporting failure.
+
+    A fourth is one cent wrong on the sealed records.
+    """
     folder = base / "stand-ins"
     folder.mkdir()
     (folder / "StandIn.java").write_text(STAND_IN)
     subprocess.run(["javac", "--release", "17", "StandIn.java"], cwd=folder, check=True)
-    right, wrong = answers(target)
-    cases = {"right": right, "one-cent": wrong, "fails": {**right, "fail": b""}}
+    right, wrong = answers(target, FIXTURE)
+    cases = {"right": right, "one-cent": wrong, "fails": {**right, "fail": b""},
+             "sealed": answers(target, sealed_delivery)[1]}
     for name, files in cases.items():
         held = folder / name
         held.mkdir()
@@ -166,9 +173,48 @@ def prepare(base):
     return private
 
 
+def prepare_sealed(base, target):
+    """Give the judge's user a second private folder, with records the public judge never had."""
+    from lightyear_judge.source_check import files_sha256, inventory
+    from lightyear_mainframe.records import load_copybook
+
+    private = base / "sealed"
+    delivery = private / "evaluation" / FIXTURE.name
+    shutil.copytree(FIXTURE, delivery)
+    layout = load_copybook(target / "spec/mainframe/copybooks/CVACT01Y.cpy")
+    address = next(f for f in layout.fields if f.path.endswith("ACCT-ADDR-ZIP"))
+    for image in ("before", "after"):
+        file = delivery / image / "ACCTFILE.bin"
+        raw = bytearray(file.read_bytes())
+        raw[address.offset:address.offset + address.length] = (
+            "SEALED".ljust(address.length).encode("cp037"))
+        file.write_bytes(raw)
+    (private / "source").mkdir()
+    (private / "source/PROGRAM.cbl").write_text("A made-up source file.\n")
+    source = inventory(private / "source")
+    (private / "statement.json").write_text(json.dumps({
+        "schema": "source-use-statement/1", "builder": "Package check",
+        "used": source, "left_out": {}}))
+    (private / "config.json").write_text(json.dumps({
+        "task_id": SEALED, "agent_uid": AGENT, "sealed": True,
+        "evaluation": str(private / "evaluation"),
+        "exports": str(private / "results/exports"), "tower_workspace": str(private / "results"),
+        "public_task": {"source": "CBACT04C", "target": "Java"},
+        "source_check": {"source": str(private / "source"),
+                         "statement": str(private / "statement.json"),
+                         "approved_sha256": files_sha256(source)},
+    }))
+    (private / "results/exports").mkdir(parents=True)
+    for path in (private, *private.rglob("*")):
+        os.chown(path, JUDGE, JUDGE)
+    for folder in (private, private / "evaluation", private / "source"):
+        folder.chmod(0o700)
+    return private, delivery
+
+
 @contextmanager
 def serving(command, session, empty):
-    """Run the judge's service as its own user and yield a function that calls it."""
+    """Run the judge's service as its own user. Yield a function that calls it, and its process."""
     process = subprocess.Popen(
         [*AS_JUDGE, command, "serve", "--data-root", str(session), "--task", TASK, "--port", "0"],
         cwd=empty, stdout=subprocess.PIPE)
@@ -186,7 +232,7 @@ def serving(command, session, empty):
             require(result["ok"], method + " was refused")
             return result
 
-        yield call
+        yield call, process.pid
     finally:
         process.terminate()
         process.wait(timeout=30)
@@ -245,6 +291,123 @@ def check_replay(command, session, empty):
     require(replay().returncode == 0, "the restored record did not verify")
 
 
+def open_doors(pid):
+    """List the sockets on which a process, or anything it started, accepts connections."""
+    family, doors = [str(pid)], set()
+    for member in family:  # Grows as children are found.
+        home = Path("/proc") / member
+        try:
+            for thread in home.glob("task/*/children"):
+                family += thread.read_text().split()
+            held = {os.readlink(file) for file in home.glob("fd/*")}
+            for name in ("tcp", "tcp6", "udp", "udp6"):
+                for row in map(str.split, (home / "net" / name).read_text().splitlines()[1:]):
+                    if row[3] in ("0A", "07") and f"socket:[{row[9]}]" in held:
+                        doors.add(f"{name} {row[1]}")
+            for row in map(str.split, (home / "net/unix").read_text().splitlines()[1:]):
+                if row[3] == "00010000" and f"socket:[{row[6]}]" in held:
+                    doors.add("unix " + " ".join(row[7:]))
+        except (FileNotFoundError, ProcessLookupError):
+            continue  # It ended while we looked.
+    return doors
+
+
+PROBE = """
+import json, os, socket, sys
+
+def attempt(action):
+    try:
+        action()
+        return "open"
+    except OSError as error:
+        return "refused" if isinstance(error, PermissionError) else type(error).__name__
+
+asked = json.load(sys.stdin)
+found = {path: attempt(lambda: os.close(os.open(path, os.O_RDONLY))) for path in asked["paths"]}
+found["signal"] = attempt(lambda: os.kill(asked["pid"], 0))
+found["port"] = attempt(lambda: socket.create_connection(("127.0.0.1", asked["port"]), 5).close())
+print(json.dumps(found))
+"""
+
+
+def check_out_of_reach(private, process, port):
+    """Try every way in as the builder's account, while the sealed judge is at work."""
+    import pwd
+
+    session, home = private / "session", Path("/proc") / str(process)
+    closed = [
+        private, private / "config.json", private / "statement.json", private / "results",
+        private / "results/exports", session, session / "task.json", session / "authority.pem",
+        session / "token", session / "artifacts", next((session / "evaluation").rglob("ACCTFILE.bin")),
+        next((private / "evaluation").rglob("ACCTFILE.bin")),
+        Path(pwd.getpwuid(JUDGE).pw_dir) / ".lightyear-verify-ledger",
+        home / "environ", home / "mem", home / "fd", home / "cwd", home / "root",
+    ]
+    missing = [str(path) for path in closed if not path.exists()]
+    require(not missing, "the check looked for something that isn't there: " + ", ".join(missing))
+    asked = {"paths": [str(path) for path in (*closed, home / "cmdline")],
+             "pid": process, "port": port}
+    found = json.loads(subprocess.check_output(
+        [*AS_AGENT, "/usr/bin/python3", "-I", "-c", PROBE], input=json.dumps(asked).encode(), cwd="/"))
+    # These two prove that the probe works and looks at the right process.
+    require(found.pop("port") == "open", "the builder could not reach the public judge")
+    require(found.pop(str(home / "cmdline")) == "open", "the probe missed the sealed judge")
+    reached = [f"{path} ({result})" for path, result in found.items() if result != "refused"]
+    require(len(found) == len(closed) + 1 and not reached,
+            "the builder was not refused: " + ", ".join(reached))
+
+
+def check_sealed(command, private, program, empty, port):
+    """Grade once behind closed doors. Prove there is no way in, no second try and no detail."""
+    session = private / "session"
+    task = ["--data-root", str(session), "--task", SEALED]
+
+    def judge(*arguments):
+        return subprocess.run([*AS_JUDGE, command, *arguments], cwd=empty,
+                              capture_output=True, text=True, timeout=120)
+
+    def refused(reason, *arguments):
+        done = judge(*arguments)
+        require(done.returncode != 0 and reason in done.stderr,
+                f"{arguments[0]} was not refused with {reason}: " + done.stderr[-500:])
+
+    made = judge("init", "--data-root", str(session), "--config", str(private / "config.json"))
+    require(made.returncode == 0, "the sealed task was not created: " + made.stderr[-500:])
+    refused("sealed-task-is-never-served", "serve", *task, "--port", "0")
+    process = subprocess.Popen([*AS_JUDGE, command, "grade", *task, "--program", str(program)],
+                               cwd=empty, stdout=subprocess.PIPE)
+    doors, tried = set(), False
+    try:
+        deadline = time.monotonic() + 340
+        while process.poll() is None:
+            require(time.monotonic() < deadline, "no sealed verdict in time")
+            doors |= open_doors(process.pid)
+            if not tried and any((session / "artifacts").glob("*.jar")):
+                process.send_signal(signal.SIGSTOP)  # Hold it still while the builder tries.
+                try:
+                    check_out_of_reach(private, process.pid, port)
+                finally:
+                    process.send_signal(signal.SIGCONT)
+                tried = True
+            time.sleep(0.02)
+        receipt = json.loads(process.stdout.read())
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=30)
+        process.stdout.close()
+    require(tried, "the sealed judge finished before the builder could try")
+    require(not doors, "the sealed judge accepted connections: " + ", ".join(sorted(doors)))
+    require(process.returncode == 1 and receipt["verdict"] == "divergent"
+            and receipt["diagnostics"] == [{"dataset": "STEP15/TRANSACT", "kind": "differs"}],
+            "the sealed receipt was wrong, or said more than which file differs")
+    refused("budget-exhausted", "grade", *task, "--program", str(program))
+    again = private / "second-session"
+    refused("sealed-tests-already-used",
+            "init", "--data-root", str(again), "--config", str(private / "config.json"))
+    require(not again.exists(), "a refused sealed task left a folder behind")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
@@ -262,17 +425,25 @@ def main():
         empty.mkdir()
         target = install(package, base)
         check_alone(base, target, empty)
-        programs = stand_ins(base, target)
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(target / "src"))
+        hidden, delivery = prepare_sealed(base, target)
+        programs = stand_ins(base, target, delivery)
         private = prepare(base)
         command, session = str(base / "venv/bin/lightyear-judge"), private / "session"
         check_known_answers(command, empty)
         subprocess.run([*AS_JUDGE, command, "init", "--data-root", str(session),
                         "--config", str(private / "config.json")], cwd=empty, check=True)
-        with serving(command, session, empty) as call:
+        with serving(command, session, empty) as (call, process):
             check_verdicts(call, programs)
+            [door] = open_doors(process)  # One port, so the search itself works.
+            check_sealed(command, hidden, base / "stand-ins/sealed.jar", empty,
+                         int(door.rsplit(":", 1)[1], 16))
         check_replay(command, session, empty)
     print("JUDGE_PACKAGE: installed alone; self-test, match, one-cent difference, failed run, "
           "offline replay and refused change all as expected")
+    print("SEALED_JUDGE: one try, no open port and no detail; the builder's account reached "
+          "the public judge and was refused everywhere else")
 
 
 if __name__ == "__main__":

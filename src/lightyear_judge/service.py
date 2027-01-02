@@ -23,6 +23,7 @@ from .policy import disclosure, project, fingerprint
 from .ledger import Ledger
 from .review import verify_review, request_review
 from .sandbox import require_isolation, require_trusted_installation
+from . import sealed
 from .self_test import child_env, require_own_path, require_self_test
 from .source_check import files_sha256, is_practice, list_files, require_complete
 from lightyear_toolkit.graph_approval import receipt_context, load_approved, SHA
@@ -108,14 +109,16 @@ def initialize(root, config):
     if config.get("source_check") is not None:
         require_isolation(Path(config["source_check"]["source"]), config["agent_uid"])
     config = require_complete(config, test_files)
+    if config.get("sealed", False) is not False:
+        config = sealed.settings(config, root)
     # This also refuses a machine without Java, which the next check relies on.
     require_isolation(Path(config["evaluation"]), config["agent_uid"])
     require_own_path()
     require_trusted_installation(config["agent_uid"])
     require_self_test()
     root = Path(root).absolute()
-    root.mkdir(mode=0o700)
-    require_isolation(root, config["agent_uid"])
+    if root.exists():
+        raise FileExistsError(root)
     if "build_minutes" in config:
         raise ValueError("use-attempt-slots-not-build-minutes")
     if (
@@ -127,12 +130,19 @@ def initialize(root, config):
         raise ValueError("operator-budget-invalid")
     if not Path(config["evaluation"]).resolve().is_relative_to(root.parent.resolve()):
         raise ValueError("evaluation-must-be-in-private-parent")
+    mode = disclosure(config)
+    # After every other check, because a new ledger fixes the number of tries for good.
+    if config.get("sealed"):
+        sealed.require_unused(Ledger(
+            digest(test_files), 1, tower_key=config.get("tower_public_key", "")))
+    root.mkdir(mode=0o700)
+    require_isolation(root, config["agent_uid"])
     config = {
         **config,
         "schema": "lightyear-verify-task/1",
         "submissions": config.get("submissions", 5),
         "attempt_slots": config.get("attempt_slots", 5),
-        "disclosure_mode": disclosure(config),
+        "disclosure_mode": mode,
         "evaluation": keep_tests(config["evaluation"], root / "evaluation", test_files),
         "evaluation_inventory": test_files,
         "implementation": implementation(),
@@ -183,6 +193,8 @@ class Judge:
         if self.config["implementation"] != implementation():
             raise ValueError("judge-implementation-changed")
         require_isolation(self.root, self.config["agent_uid"])
+        if self.config.get("sealed"):  # A moved or opened folder could show its results.
+            sealed.settings(self.config, self.root)
         require_own_path()
         require_trusted_installation(self.config["agent_uid"])
         self.lockfile = (self.root / "service.lock").open("a+b")

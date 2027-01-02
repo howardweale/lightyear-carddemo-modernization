@@ -2,15 +2,17 @@
 
 import base64
 import concurrent.futures
+import contextlib
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import threading
 import time
 import unittest
 import uuid
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from lightyear_judge.policy import disclosure, project, fingerprint
 from lightyear_judge.source_check import files_sha256, inventory
@@ -359,6 +361,135 @@ for i in range(5):
                          worker.call_args.args[0][:4])
         self.assertEqual(str(Path(self.service.__file__).resolve().parents[1]),
                          worker.call_args.kwargs["env"]["PYTHONPATH"])
+
+    def sealed(self, name="sealed", **extra):
+        private = patch("lightyear_judge.sealed.require_isolation")
+        private.start()
+        self.addCleanup(private.stop)
+        return self.judge(name, sealed=True, **extra)
+
+    def test_a_sealed_task_has_one_try_no_service_and_little_to_say(self):
+        from lightyear_judge import cli, sealed
+
+        j = self.sealed()
+        self.assertIs(True, j.config["sealed"])
+        self.assertEqual(1, j.budget()["submissions_left"])
+
+        def worker(args, **kwargs):
+            atomic_new(j.root / "worker-results" / (args[-1] + ".json"), j.signer.sign(dict(
+                task=j.config["content_sha256"], attempt_id=args[-1], verdict="divergent",
+                runs=[], diagnostics=[dict(dataset="STEP15/ACCTFILE", field="SECRET",
+                                           kind="value-differs", count_band=">10")])))
+
+        with patch.object(self.service.subprocess, "run", side_effect=worker):
+            receipt = sealed.grade(j, b"PKjar")
+        self.assertTrue(verify_envelope(receipt, j.signer.public))
+        self.assertEqual("divergent", receipt["verdict"])
+        self.assertEqual([{"dataset": "STEP15/ACCTFILE", "kind": "differs"}], receipt["diagnostics"])
+        with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
+            sealed.grade(j, b"PKjar")
+        j.close()
+        with patch.object(sealed, "require_isolation", side_effect=ValueError("opened-up")) as private:
+            with self.assertRaisesRegex(ValueError, "opened-up"):
+                self.service.Judge(j.root, task="sealed")
+        private.assert_called_once_with(self.base, 65534)
+        moved = self.base / "elsewhere/sealed"  # Its results would still go to the old place.
+        shutil.copytree(j.root, moved)
+        with self.assertRaisesRegex(ValueError, "sealed-results-must-stay-private"):
+            self.service.Judge(moved, task="sealed")
+        with patch.object(cli, "create_server") as server:
+            with self.assertRaisesRegex(ValueError, "sealed-task-is-never-served"):
+                cli.main(["serve", "--data-root", str(j.root), "--task", "sealed"])
+        server.assert_not_called()
+
+    def test_only_a_sealed_match_ends_without_an_error_code(self):
+        from lightyear_judge import cli, sealed
+
+        program = self.base / "program.jar"
+        program.write_bytes(b"PKjar")
+        command = ["grade", "--data-root", "unused", "--task", "sealed", "--program", str(program)]
+        for verdict, code in (("equivalent", 0), ("divergent", 1), ("indeterminate", 1)):
+            with (self.subTest(verdict=verdict), patch.object(cli, "Judge") as judge,
+                  patch.object(sealed, "grade", return_value={"verdict": verdict}) as grade,
+                  patch("builtins.print")):
+                self.assertEqual(code, cli.main(command))
+                grade.assert_called_once_with(judge.return_value, b"PKjar")
+                judge.return_value.close.assert_called_once_with()
+        with self.assertRaisesRegex(ValueError, "task-not-sealed"):
+            sealed.grade(self.judge(), b"PKjar")
+
+    def test_a_sealed_task_refuses_settings_that_would_weaken_it(self):
+        from lightyear_judge import sealed
+
+        private = self.base / "private"
+        good = dict(sealed=True, agent_uid=65534, exports=str(private / "results/exports"),
+                    tower_workspace=str(private / "results"))
+        with patch.object(sealed, "require_isolation") as isolated:
+            self.assertEqual({**good, "submissions": 1, "attempt_slots": 1},
+                             sealed.settings(good, private / "session"))
+            isolated.assert_called_once_with(private, 65534)
+            for change, reason in (
+                (dict(sealed="yes"), "sealed-must-be-true-or-false"),
+                (dict(fixture=True), "sealed-test-cannot-use-practice-mode"),
+                (dict(submissions=2), "sealed-test-has-one-try"),
+                (dict(attempt_slots=5), "sealed-test-has-one-try"),
+                (dict(exports=str(self.base / "tower/exports")), "sealed-results-must-stay-private"),
+                (dict(tower_workspace=str(private / "..")), "sealed-results-must-stay-private"),
+            ):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                    sealed.settings({**good, **change}, private / "session")
+            with contextlib.chdir(self.base):  # Grading may start in another folder.
+                short = {**good, "exports": "private/results/exports"}
+                self.assertEqual(good["exports"],
+                                 sealed.settings(short, private / "session")["exports"])
+        with self.assertRaisesRegex(ValueError, "sealed-must-be-true-or-false"):
+            self.judge(sealed="yes")
+        self.assertFalse((self.base / "task").exists())
+
+    def test_a_sealed_task_needs_test_files_nobody_has_used(self):
+        from lightyear_judge import sealed
+
+        use, two, three = {}, {"new_limit": 2}, {"new_limit": 3}
+        for first_limit, events, allowed in (
+            (1, [], True), (1, [use], False), (5, [], False), (5, [use] * 4, False),
+            (1, [use, two], True),  # A person approved one more try after an equipment failure.
+            (1, [use, two, use], False), (1, [use, two, use, three], True),
+            (1, [two, use], False), (1, [use, three], False), (1, [use, three, use], False),
+        ):
+            ledger = MagicMock()
+            ledger.read.return_value = ({"attempt_slots": first_limit}, events)
+            with self.subTest(first_limit=first_limit, events=events):
+                if allowed:
+                    sealed.require_unused(ledger)
+                else:
+                    with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
+                        sealed.require_unused(ledger)
+        self.judge()
+        with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
+            self.sealed()
+        self.assertFalse((self.base / "sealed").exists())
+
+    def test_a_refused_sealed_task_leaves_the_number_of_tries_alone(self):
+        (self.base / "taken").mkdir()
+        with self.assertRaises(FileExistsError):
+            self.sealed("taken")
+        with self.assertRaisesRegex(ValueError, "requires-confidential-mode"):
+            self.sealed(disclosure_mode="field")
+        self.assertFalse((self.base / "sealed").exists())
+        self.assertFalse((self.base / "ledger").exists())
+        self.assertEqual(5, self.judge().budget()["submissions_left"])
+
+    def test_a_sealed_task_looks_again_before_it_grades(self):
+        from lightyear_judge import sealed
+
+        j = self.sealed()
+        other = self.judge("other")  # It shares the files, and their one try.
+        other.ledger.reserve("f" * 64, "other")
+        with patch.object(self.service.subprocess, "run") as worker:
+            with self.assertRaisesRegex(ValueError, "sealed-tests-already-used"):
+                sealed.grade(j, b"PKjar")
+        worker.assert_not_called()
+        self.assertEqual([], j.accepted())
 
     def test_a_result_from_other_test_files_gives_no_verdict(self):
         """The copy that was graded must match the task's list, here and in replay."""
